@@ -1,4 +1,4 @@
-import { fetchAPI, ACCESS_TOKEN_KEY } from "./api.js";
+import { fetchAPI, ACCESS_TOKEN_KEY, clearProfileCached } from "./api.js";
 import { toast } from "./toast.js";
 
 export async function logout(){
@@ -8,5 +8,6 @@ export async function logout(){
         return;
     }
     window.sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+    clearProfileCached()
     window.location.replace("/Auth/Login/login.html");
 }

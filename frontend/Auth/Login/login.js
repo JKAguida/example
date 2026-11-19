@@ -1,5 +1,5 @@
 import { validations, validateField } from "../../shared/form-validations.js";
-import { fetchAPI, ACCESS_TOKEN_KEY } from "../../shared/api.js";
+import { fetchAPI, ACCESS_TOKEN_KEY, clearProfileCached } from "../../shared/api.js";
 import { toast } from "../../shared/toast.js";
 
 window.document.addEventListener('DOMContentLoaded', init);
@@ -69,6 +69,7 @@ function handleSubmit() {
             form.reset();
             toast(null, 'success', response.data.msg);
             window.sessionStorage.setItem(ACCESS_TOKEN_KEY, response.data.data.accessToken);
+            clearProfileCached()
         }
         form.classList.remove('hidden');
         spinner.classList.add('hidden');
