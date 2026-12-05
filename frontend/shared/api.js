@@ -74,15 +74,23 @@ async function refresh(refreshPromise) {
     }
 }
 
+/**
+ * Guard de las páginas protegidas. Siempre devuelve un objeto con `state`, nunca lanza:
+ *   'ok'         → hay sesión; el perfil viene en `profile`
+ *   'no-session' → no hay sesión; quien lleva al login es refresh()
+ *   'error'      → no se pudo saber (servidor caído, 500, respuesta ilegible); la sesión puede seguir viva
+ */
 export async function me() {
     const hasProfile = hasProfileValid();
     if (hasProfile) {
-        return hasProfile;
+        return { state: 'ok', profile: hasProfile };
     }
 
     const response = await fetchAPI('/auth/me', null, 'GET');
 
-    if (response.status === 200) return saveProfile(response.data.data);
+    if (response.status === 200) return { state: 'ok', profile: saveProfile(response.data.data) };
+    if (response.status === 401) return { state: 'no-session' };
+    return { state: 'error' };
 }
 
 function hasProfileValid() {
@@ -90,12 +98,34 @@ function hasProfileValid() {
     const accessTokenValid = window.sessionStorage.getItem(ACCESS_TOKEN_KEY) || false;
     if (!userSaved) return false;
 
-    const { saved_at, profile } = JSON.parse(userSaved);
-    if (!profile || Date.now() - saved_at > PROFILE_EXPIRATION || !accessTokenValid) {
+    const copy = parseProfileCopy(userSaved);
+    // Una fecha futura no la pudo escribir saveProfile con el reloj bien: sin este chequeo no caducaría.
+    const fromFuture = copy && copy.saved_at > Date.now();
+    if (!copy || fromFuture || Date.now() - copy.saved_at > PROFILE_EXPIRATION || !accessTokenValid) {
         clearProfileCached();
         return false;
     }
-    return profile;
+    return copy.profile;
+}
+
+/**
+ * Lo que hay en localStorage lo pudo dejar otra versión de la app, una extensión o el propio usuario
+ * desde las herramientas del navegador: se revisa su forma antes de usarlo.
+ * Devuelve { saved_at, profile } si la tiene, o null si no.
+ */
+function parseProfileCopy(text) {
+    let copy;
+    try {
+        copy = JSON.parse(text);
+    } catch {
+        return null;
+    }
+    if (!isObject(copy) || !Number.isFinite(copy.saved_at) || !isObject(copy.profile)) return null;
+    return copy;
+}
+
+function isObject(value) {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function saveProfile(profile) {

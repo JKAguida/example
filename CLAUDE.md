@@ -79,7 +79,7 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
 
 ---
 
-## Estado (último commit: 2026-11-19)
+## Estado (último commit: 2026-12-04)
 
 **Bounded Context Auth — TERMINADO.** Identidad, roles y autorización completos, con frontend funcionando end-to-end.
 
@@ -100,21 +100,23 @@ PHPStan nivel 7 sin errores                      ✓
 **En curso:** primera vista protegida del front (`frontend/Auth/Me/`).
 
 - Hecho: componentes `jk-header`, `jk-footer` y `jk-navigation`, y el guard `me()` en `frontend/shared/api.js`
-- Falta en la página: `me.js` llama al guard pero no pinta el perfil; el header no tiene estilos ni botón
-  de cerrar sesión (`logout.js` existe y nadie lo importa); el login no lleva a ninguna parte tras el éxito
+- Falta en la página: `me.js` llama al guard y avisa si no se pudo cargar, pero no pinta el perfil; el
+  header no tiene estilos ni botón de cerrar sesión (`logout.js` existe y nadie lo importa); el login no
+  lleva a ninguna parte tras el éxito
+- Hecho el 2026-12-05: el guard valida la copia guardada antes de usarla y devuelve siempre un estado
+  (ver Decisiones → Frontend)
 - Pendiente del guard, por orden:
-  1. La copia guardada no se valida: un valor que no sea JSON hace lanzar a `me()` en cada carga, y una
-     copia sin `saved_at` no caduca nunca
-  2. `me()` devuelve `undefined` para todo lo que no es éxito (servidor caído, 500, usuario borrado,
-     redirección en curso)
-  3. Guard inverso para el login (si ya hay sesión, ir a la app). Hoy entraría en bucle porque el redirect
+  1. Guard inverso para el login (si ya hay sesión, ir a la app). Hoy entraría en bucle porque el redirect
      al login vive dentro de `refresh()`; falta decidir si `refresh()` actúa o solo informa
-  4. `refresh()` recibe la promesa por parámetro y `fetchAPI` la crea: la nota no tiene un único dueño
+  2. `refresh()` recibe la promesa por parámetro y `fetchAPI` la crea: la nota no tiene un único dueño
+- Dos datos para esas decisiones, sin resolver:
+  - `refresh()` trata como "sin sesión" cualquier respuesta que no sea 200: un 500 o el servidor caído
+    durante el refresh también borran el token y mandan al login (leído en el código, sin ejecutar)
+  - Si el refresh funciona pero `/auth/me` sigue en 401, `me()` devuelve `'no-session'` y nadie redirige
+    (visto con servidor simulado; no se conoce un camino real que lo provoque)
 
 **Orden propuesto el 2026-12-04 (sin aprobar todavía por el usuario):** pendientes del guard → terminar la
 vista de perfil → tests automatizados (hoy no hay ninguno) → Training.
-Decisión abierta del pendiente 1: validar solo la estructura de la copia (JSON válido, `saved_at` numérico,
-`profile` objeto; es la recomendada) o también los campos del perfil.
 
 **Siguiente bounded context:** Training (rutinas de ejercicio + progreso).
 
@@ -295,6 +297,14 @@ Principios que sostienen esa tabla:
   solo necesita la cookie httpOnly. Se descartó `localStorage` para el token por la guía de OWASP
 - Copia del perfil en `localStorage` con fecha, solo para mostrar: nunca decide permisos. El guard no se
   fía de ella si la pestaña no tiene access token. Se borra en login, logout y refresh fallido
+- Esa copia se valida por **estructura** (JSON válido, `saved_at` numérico, `profile` objeto), no por
+  campos: así `api.js` no necesita saber qué lleva un perfil. También se descarta si `saved_at` es una
+  fecha futura (reloj adelantado al guardar), porque no caducaría. La que no pasa se borra y se pide el
+  perfil al servidor (decidido el 2026-12-05)
+- **`me()` informa, la página decide.** Devuelve siempre `{ state }` y nunca lanza: `'ok'` (con `profile`),
+  `'no-session'` (401) o `'error'` (servidor caído, 500, respuesta ilegible; la sesión puede seguir viva).
+  Mismo estilo que `fetchAPI`. `api.js` no pinta interfaz: el aviso lo muestra cada página
+  (decidido el 2026-12-05)
 - `fetchAPI` refresca ante `ACCESS_TOKEN_EXPIRED` en cualquier ruta, y ante `TOKEN_INVALID` **solo** en
   `/auth/me`: el backend usa ese mismo `code` para los tokens de verificación (confirmar cuenta,
   recuperar contraseña), y refrescar ahí mandaría al login a un visitante anónimo
