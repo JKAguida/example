@@ -103,20 +103,17 @@ PHPStan nivel 7 sin errores                      ✓
 - Falta en la página: `me.js` llama al guard y avisa si no se pudo cargar, pero no pinta el perfil; el
   header no tiene estilos ni botón de cerrar sesión (`logout.js` existe y nadie lo importa); el login no
   lleva a ninguna parte tras el éxito
-- Hecho el 2026-12-05: el guard valida la copia guardada antes de usarla y devuelve siempre un estado
-  (ver Decisiones → Frontend)
-- Pendiente del guard, por orden:
-  1. Guard inverso para el login (si ya hay sesión, ir a la app). Hoy entraría en bucle porque el redirect
-     al login vive dentro de `refresh()`; falta decidir si `refresh()` actúa o solo informa
-  2. `refresh()` recibe la promesa por parámetro y `fetchAPI` la crea: la nota no tiene un único dueño
-- Dos datos para esas decisiones, sin resolver:
+- Hecho el 2026-12-05, los cuatro pendientes del guard (ver Decisiones → Frontend): valida la copia
+  guardada, devuelve siempre un estado, el login tiene su guard (`hasSession()`) y `refresh()` solo informa
+- Dos casos del guard vistos y sin resolver:
   - `refresh()` trata como "sin sesión" cualquier respuesta que no sea 200: un 500 o el servidor caído
-    durante el refresh también borran el token y mandan al login (leído en el código, sin ejecutar)
+    durante el refresh también borran el token, y `fetchAPI` manda al login (leído en el código; ejecutado
+    solo desde `hasSession()` con servidor simulado)
   - Si el refresh funciona pero `/auth/me` sigue en 401, `me()` devuelve `'no-session'` y nadie redirige
     (visto con servidor simulado; no se conoce un camino real que lo provoque)
 
-**Orden propuesto el 2026-12-04 (sin aprobar todavía por el usuario):** pendientes del guard → terminar la
-vista de perfil → tests automatizados (hoy no hay ninguno) → Training.
+**Orden propuesto el 2026-12-04 (sin aprobar todavía por el usuario):** pendientes del guard (cerrados el
+2026-12-05) → terminar la vista de perfil → tests automatizados (hoy no hay ninguno) → Training.
 
 **Siguiente bounded context:** Training (rutinas de ejercicio + progreso).
 
@@ -305,6 +302,11 @@ Principios que sostienen esa tabla:
   `'no-session'` (401) o `'error'` (servidor caído, 500, respuesta ilegible; la sesión puede seguir viva).
   Mismo estilo que `fetchAPI`. `api.js` no pinta interfaz: el aviso lo muestra cada página
   (decidido el 2026-12-05)
+- **`refresh()` solo informa; quien manda al login es `fetchAPI`**, en un único lugar, para que cualquier
+  petición futura lo herede. `refresh()` devuelve `true`/`false`, limpia token y copia si falla y es el
+  único dueño de la nota `refreshInProgress` (no recibe parámetros). El login usa `hasSession()`, que le
+  pregunta a `refresh()` directamente y tampoco redirige: la página decide ir a la app. No pasa por
+  `me()` porque eso provocaba un bucle de recargas (decidido el 2026-12-05)
 - `fetchAPI` refresca ante `ACCESS_TOKEN_EXPIRED` en cualquier ruta, y ante `TOKEN_INVALID` **solo** en
   `/auth/me`: el backend usa ese mismo `code` para los tokens de verificación (confirmar cuenta,
   recuperar contraseña), y refrescar ahí mandaría al login a un visitante anónimo
@@ -341,7 +343,9 @@ Principios que sostienen esa tabla:
   aceptó a cambio de no guardar el token en `localStorage`
 - **Refresh simultáneo entre pestañas** (deducido del código, sin probar): el candado es una variable del
   módulo, vale dentro de una pestaña. Dos pestañas que refrescan a la vez con la misma cookie chocan con la
-  rotación: la segunda recibe `TOKEN_INVALID` y va al login aunque la sesión siga viva
+  rotación: la segunda recibe `TOKEN_INVALID` y va al login aunque la sesión siga viva. Desde que el login
+  tiene guard, ahí debería renovar con la cookie nueva y volver a la app, pero a la página de inicio y no
+  a la que estaba (también deducido)
 - **El cliente HTTP conoce una ruta**: el caso especial de `/auth/me` en `fetchAPI` existe porque
   "no traes access token" y "tu enlace de verificación no vale" comparten `code`. La salida limpia es un
   `code` propio para "no autenticado" en el middleware

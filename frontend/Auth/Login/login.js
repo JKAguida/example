@@ -1,5 +1,5 @@
 import { validations, validateField } from "../../shared/form-validations.js";
-import { fetchAPI, ACCESS_TOKEN_KEY, clearProfileCached } from "../../shared/api.js";
+import { fetchAPI, hasSession, ACCESS_TOKEN_KEY, clearProfileCached } from "../../shared/api.js";
 import { toast } from "../../shared/toast.js";
 
 window.document.addEventListener('DOMContentLoaded', init);
@@ -8,6 +8,7 @@ let loginForm = null;
 let spinner = null;
 
 function init() {
+    redirectIfSession();
     console.log("[DEBUG]: login loaded");
     spinner = window.document.getElementById('spinner');
     spinner.classList.add('hidden');
@@ -24,6 +25,14 @@ function init() {
         }
     }
     handleSubmit();
+}
+
+// Guard del login: quien ya tiene sesión va directo a la app. Sin `await` en init() a propósito,
+// para que el formulario quede listo sin esperar la respuesta del servidor.
+async function redirectIfSession() {
+    if (await hasSession()) {
+        window.location.replace("/Auth/Me/me.html");
+    }
 }
 
 function handleSubmit() {
