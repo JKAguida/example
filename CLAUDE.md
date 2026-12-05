@@ -101,8 +101,10 @@ PHPStan nivel 7 sin errores                      ✓
 
 - Hecho: componentes `jk-header`, `jk-footer` y `jk-navigation`, y el guard `me()` en `frontend/shared/api.js`
 - Falta en la página: `me.js` llama al guard y avisa si no se pudo cargar, pero no pinta el perfil; el
-  header no tiene estilos ni botón de cerrar sesión (`logout.js` existe y nadie lo importa); el login no
-  lleva a ninguna parte tras el éxito
+  header no tiene estilos ni botón de cerrar sesión (`logout.js` existe y nadie lo importa). Mientras no
+  haya botón, quien inicia sesión no puede volver al formulario de login: el guard lo devuelve a la app
+- Hecho el 2026-12-05: tras un login correcto se va a `/Auth/Me/me.html` (constante `HOME_PAGE` en
+  `login.js`, la misma que usa el guard del login)
 - Hecho el 2026-12-05, los cuatro pendientes del guard (ver Decisiones → Frontend): valida la copia
   guardada, devuelve siempre un estado, el login tiene su guard (`hasSession()`) y `refresh()` solo informa
 - Dos casos del guard vistos y sin resolver:

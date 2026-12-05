@@ -4,6 +4,9 @@ import { toast } from "../../shared/toast.js";
 
 window.document.addEventListener('DOMContentLoaded', init);
 
+/** A dónde va quien tiene sesión: al terminar el login o al abrir esta página con una sesión viva. */
+const HOME_PAGE = "/Auth/Me/me.html";
+
 let loginForm = null;
 let spinner = null;
 
@@ -31,7 +34,7 @@ function init() {
 // para que el formulario quede listo sin esperar la respuesta del servidor.
 async function redirectIfSession() {
     if (await hasSession()) {
-        window.location.replace("/Auth/Me/me.html");
+        window.location.replace(HOME_PAGE);
     }
 }
 
@@ -76,9 +79,11 @@ function handleSubmit() {
 
         if (response.ok && response.status) {
             form.reset();
-            toast(null, 'success', response.data.msg);
             window.sessionStorage.setItem(ACCESS_TOKEN_KEY, response.data.data.accessToken);
             clearProfileCached()
+            // Con `return` el spinner sigue a la vista mientras carga la app, en vez de volver a mostrar el formulario.
+            window.location.replace(HOME_PAGE);
+            return;
         }
         form.classList.remove('hidden');
         spinner.classList.add('hidden');
