@@ -101,10 +101,11 @@ PHPStan nivel 7 sin errores                      ✓
 
 - Hecho: componentes `jk-header`, `jk-footer` y `jk-navigation`, y el guard `me()` en `frontend/shared/api.js`
 - Falta en la página: `me.js` llama al guard y avisa si no se pudo cargar, pero no pinta el perfil; el
-  header no tiene estilos ni botón de cerrar sesión (`logout.js` existe y nadie lo importa). Mientras no
-  haya botón, quien inicia sesión no puede volver al formulario de login: el guard lo devuelve a la app
+  header y su botón de cerrar sesión no tienen estilos propios (`.layout__header`, `.logo`, `.nav` y
+  `.header__logout` están vacías o sin definir en `app.css`)
 - Hecho el 2026-12-05: tras un login correcto se va a `/Auth/Me/me.html` (constante `HOME_PAGE` en
-  `login.js`, la misma que usa el guard del login)
+  `login.js`, la misma que usa el guard del login); botón "Cerrar sesión" en `jk-header`, que llama a
+  `logout.js`. Con eso el ciclo entrar → perfil → salir ya se puede recorrer
 - Hecho el 2026-12-05, los cuatro pendientes del guard (ver Decisiones → Frontend): valida la copia
   guardada, devuelve siempre un estado, el login tiene su guard (`hasSession()`) y `refresh()` solo informa
 - Dos casos del guard vistos y sin resolver:
@@ -292,6 +293,8 @@ Principios que sostienen esa tabla:
   Se construyen con `createElement` + `textContent`, nunca `innerHTML` con datos
 - Cada componente pinta en `connectedCallback` y empieza con `replaceChildren()`: puede ejecutarse varias
   veces y debe dejar siempre lo mismo. Cada módulo importa sus propias dependencias
+- El botón de cerrar sesión vive en `jk-header`, no en `jk-navigation`: el footer también pinta la
+  navegación y el botón saldría dos veces. Se apaga mientras responde el servidor (decidido el 2026-12-05)
 - Access token en `sessionStorage` (por pestaña). Una pestaña nueva lo recupera con `/auth/refresh`, que
   solo necesita la cookie httpOnly. Se descartó `localStorage` para el token por la guía de OWASP
 - Copia del perfil en `localStorage` con fecha, solo para mostrar: nunca decide permisos. El guard no se
