@@ -100,9 +100,10 @@ PHPStan nivel 7 sin errores                      ✓
 **En curso:** primera vista protegida del front (`frontend/Auth/Me/`).
 
 - Hecho: componentes `jk-header`, `jk-footer` y `jk-navigation`, y el guard `me()` en `frontend/shared/api.js`
-- Falta en la página: `me.js` llama al guard y avisa si no se pudo cargar, pero no pinta el perfil; el
-  header y su botón de cerrar sesión no tienen estilos propios (`.layout__header`, `.logo`, `.nav` y
-  `.header__logout` están vacías o sin definir en `app.css`)
+- Falta en la página: solo los estilos. El header, su botón de cerrar sesión y el perfil no tienen
+  ninguno (`.layout__header`, `.logo`, `.nav`, `.header__logout` y `.profile*` están vacías o sin definir;
+  `me.css` está vacío)
+- Hecho el 2026-12-05: `me.js` pinta nombre, apellidos, email y roles en `<main>`
 - Hecho el 2026-12-05: tras un login correcto se va a `/Auth/Me/me.html` (constante `HOME_PAGE` en
   `login.js`, la misma que usa el guard del login); botón "Cerrar sesión" en `jk-header`, que llama a
   `logout.js`. Con eso el ciclo entrar → perfil → salir ya se puede recorrer
@@ -293,6 +294,11 @@ Principios que sostienen esa tabla:
   Se construyen con `createElement` + `textContent`, nunca `innerHTML` con datos
 - Cada componente pinta en `connectedCallback` y empieza con `replaceChildren()`: puede ejecutarse varias
   veces y debe dejar siempre lo mismo. Cada módulo importa sus propias dependencias
+- Los Custom Elements se reservan para lo que comparten varias páginas (header, footer, navegación). El
+  contenido propio de una página lo pinta su script: el perfil vive en `me.js`, no en un `<jk-profile>`.
+  Como la copia guardada solo se valida por estructura, la página tolera campos ausentes (pinta un guion).
+  `ROLE_LABELS` en `me.js` traduce los valores de `RoleType` a texto; un rol desconocido se muestra tal
+  cual (decidido el 2026-12-05)
 - El botón de cerrar sesión vive en `jk-header`, no en `jk-navigation`: el footer también pinta la
   navegación y el botón saldría dos veces. Se apaga mientras responde el servidor (decidido el 2026-12-05)
 - Access token en `sessionStorage` (por pestaña). Una pestaña nueva lo recupera con `/auth/refresh`, que
