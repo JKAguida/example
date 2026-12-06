@@ -97,12 +97,13 @@ GET /auth/me (datos del usuario + roles)         ✓
 PHPStan nivel 7 sin errores                      ✓
 ```
 
-**En curso:** primera vista protegida del front (`frontend/Auth/Me/`).
+**Primera vista protegida del front (`frontend/Auth/Me/`) — escrita, falta la revisión del usuario.**
 
 - Hecho: componentes `jk-header`, `jk-footer` y `jk-navigation`, y el guard `me()` en `frontend/shared/api.js`
-- Falta en la página: solo los estilos. El header, su botón de cerrar sesión y el perfil no tienen
-  ninguno (`.layout__header`, `.logo`, `.nav`, `.header__logout` y `.profile*` están vacías o sin definir;
-  `me.css` está vacío)
+- Falta: que el usuario recorra el ciclo con su cuenta contra la API real. Todo lo que depende de una
+  sesión iniciada solo se probó contra una API falsa, porque Claude no tiene cuenta. Los enlaces de
+  `jk-navigation` siguen siendo de relleno (`PATHS_NAVIGATION` con `#`)
+- Hecho el 2026-12-05: estilos del header, footer y perfil, con menú de hamburguesa por debajo de 768px
 - Hecho el 2026-12-05: `me.js` pinta nombre, apellidos, email y roles en `<main>`
 - Hecho el 2026-12-05: tras un login correcto se va a `/Auth/Me/me.html` (constante `HOME_PAGE` en
   `login.js`, la misma que usa el guard del login); botón "Cerrar sesión" en `jk-header`, que llama a
@@ -117,7 +118,8 @@ PHPStan nivel 7 sin errores                      ✓
     (visto con servidor simulado; no se conoce un camino real que lo provoque)
 
 **Orden propuesto el 2026-12-04 (sin aprobar todavía por el usuario):** pendientes del guard (cerrados el
-2026-12-05) → terminar la vista de perfil → tests automatizados (hoy no hay ninguno) → Training.
+2026-12-05) → terminar la vista de perfil (escrita el 2026-12-05) → tests automatizados (hoy no hay
+ninguno) → Training.
 
 **Siguiente bounded context:** Training (rutinas de ejercicio + progreso).
 
@@ -299,6 +301,14 @@ Principios que sostienen esa tabla:
   Como la copia guardada solo se valida por estructura, la página tolera campos ausentes (pinta un guion).
   `ROLE_LABELS` en `me.js` traduce los valores de `RoleType` a texto; un rol desconocido se muestra tal
   cual (decidido el 2026-12-05)
+- **Menú de hamburguesa en `jk-header`** por debajo de 768px (el mismo corte que el resto del CSS, que es
+  mobile-first). El estado abierto/cerrado vive en un solo sitio, el `aria-expanded` del botón: lo escribe
+  el componente, lo lee `app.css` (`.header__toggle[aria-expanded="true"] + .header__menu`) y lo anuncian
+  los lectores de pantalla. Escape cierra y devuelve el foco al botón. No se cierra al hacer clic fuera.
+  El header marca su navegación con `header__nav` para plegar solo esa y no la del footer
+  (decidido el 2026-12-05)
+- En `app.css` el orden importa cuando dos clases pesan lo mismo: `.header__logout` va después de `.btn`
+  para poder cambiarle relleno y tamaño de letra, igual que `.form__btn--primary`
 - El botón de cerrar sesión vive en `jk-header`, no en `jk-navigation`: el footer también pinta la
   navegación y el botón saldría dos veces. Se apaga mientras responde el servidor (decidido el 2026-12-05)
 - Access token en `sessionStorage` (por pestaña). Una pestaña nueva lo recupera con `/auth/refresh`, que

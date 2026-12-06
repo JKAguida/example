@@ -1,0 +1,53 @@
+.profile {
+    width: 100%;
+    max-width: 60rem;
+    margin-inline: auto;
+}
+
+/* Misma tarjeta que los formularios: fondo oscuro, borde claro */
+.profile__data {
+    padding: 1rem 2rem;
+    background-color: var(--secondary-bg);
+    border: 1.5px solid #ffffff88;
+    border-radius: .5rem;
+    color: var(--secondary-color);
+}
+
+.profile__row {
+    display: flex;
+    flex-direction: column;
+    gap: .4rem;
+    padding-block: 1.4rem;
+    border-bottom: 1px solid #ffffff33;
+}
+
+.profile__row:last-child {
+    border-bottom: none;
+}
+
+.profile__label {
+    font-size: 1.3rem;
+    font-weight: bold;
+    letter-spacing: .1rem;
+    text-transform: uppercase;
+}
+
+.profile__value {
+    font-size: 1.8rem;
+    /* Un email largo se parte en lugar de desbordar la tarjeta */
+    overflow-wrap: anywhere;
+}
+
+/* Tablet (768px+): etiqueta y valor en la misma línea */
+@media (min-width: 768px) {
+    .profile__row {
+        flex-direction: row;
+        align-items: baseline;
+        gap: 2rem;
+    }
+
+    .profile__label {
+        flex-shrink: 0;
+        width: 14rem;
+    }
+}
