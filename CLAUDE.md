@@ -46,8 +46,8 @@ error recurrentes. Sirve como contexto, ya no como regla
 ## Comandos
 
 No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07, por
-ahora el dominio, es decir value objects y entidades, el caso de uso `AccountConfirm` y el adaptador
-`PasswordHash`). Lo demás se prueba levantando la app.
+ahora el dominio, es decir value objects y entidades, los casos de uso `AccountConfirm` y `Login` y el
+adaptador `PasswordHash`). Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -145,9 +145,15 @@ los value objects de Auth y `UUIDv7` de Shared (los enums `RoleType` y `TokenTyp
 probar) y las cuatro entidades. De `VerificationToken`, el orden tipo → caducidad de `ensureTokenValid()`
 (un token caducado y del flujo equivocado debe salir como `TOKEN_INVALID`); de `User`, que `register()`
 deja un solo `UserRegistered`, que `pullDomainEvents()` vacía la lista y que los cambios mueven
-`updatedAt` y no `createdAt`. Casos de uso: hecho `AccountConfirm` (suite `application`, con dobles a
-mano: ver Decisiones → Tests). Siguen los demás; los dobles de `AccountConfirm` (usuarios, tokens de
-verificación, transacción) los reutilizan otros 7.
+`updatedAt` y no `createdAt`. Casos de uso (suite `application`, con dobles a mano: ver Decisiones →
+Tests): hechos `AccountConfirm` y `Login`. De `Login` queda fijado que "email inexistente" y "contraseña
+incorrecta" salen con la misma excepción y el mismo mensaje, la cookie (`httpOnly`, `secure`,
+`SameSite=Lax`, 7 días), el rehash silencioso y que una cookie fallida borra la sesión. Siguen los demás.
+
+- Visto al probar `Login`, sin decidir: comprueba la confirmación de la cuenta **antes** que la contraseña,
+  así que quien solo conoce un email puede saber, sin la contraseña, que la cuenta existe y está sin
+  confirmar. La deuda aceptada dice que "cuenta no confirmada" revela que la cuenta existe, pero no si el
+  orden fue a propósito. Los tests no fijan el orden (comprobado: invertirlo no rompe ninguno)
 
 - Hecho el 2026-12-07: `RawPassword::create()` medía bytes y dejaba pasar contraseñas de 4 caracteres con
   "ñ" o tildes, o de 2 emojis. Corregido con el test primero (ver Decisiones → Dominio). Probado también
@@ -453,6 +459,12 @@ Principios que sostienen esa tabla:
     no con interruptores dentro del fake
   - Límite: el fake no hace cumplir lo que hace MySQL (email único, rollback real). Eso, y que fake y
     adaptador se comporten igual, lo cubrirán tests de contrato en la suite `integration`
+  - Los puertos cuyo adaptador real es lento o externo también llevan fake: `FakePasswordHash` (su "hash"
+    es la contraseña con un prefijo `hash:actual:` o `hash:viejo:`, así cada test elige si hay rehash) y
+    `FakeTokenGenerator` (devuelve `access-token:<userId>`). Los tests de aplicación no dependen de
+    infraestructura; el hashing y la firma reales los prueban sus adaptadores (decidido el 2026-12-07)
+  - Un fake puede tener un método solo para los tests cuando el puerto no deja consultar algo que hay
+    que comprobar (`InMemoryRefreshTokenRepository::count()`)
 - Namespace `Tests\` en `autoload-dev`: el autoload de producción no carga los tests
 - Configuración estricta: deprecations, notices, warnings y tests "risky" cuentan como fallo, y cada clase
   declara qué cubre con `#[CoversClass]`
