@@ -46,8 +46,8 @@ error recurrentes. Sirve como contexto, ya no como regla
 ## Comandos
 
 No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07, por
-ahora el dominio, es decir value objects y entidades, y el adaptador `PasswordHash`). Lo demás se prueba
-levantando la app.
+ahora el dominio, es decir value objects y entidades, el caso de uso `AccountConfirm` y el adaptador
+`PasswordHash`). Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -57,7 +57,7 @@ vendor/bin/phpstan analyse          # nivel 7 sobre src/, public/ y bin/; hoy da
 vendor/bin/phpstan analyse src/Auth/Application/UseCase/Login.php    # un solo archivo
 
 composer test                       # todas las suites de PHPUnit
-vendor/bin/phpunit --testsuite domain                       # una suite (domain o integration)
+vendor/bin/phpunit --testsuite domain                       # una suite (domain, application o integration)
 vendor/bin/phpunit --testdox                                # con los nombres de los casos legibles
 vendor/bin/phpunit tests/Auth/Domain/ValueObject/EmailTest.php    # un solo archivo
 
@@ -145,7 +145,9 @@ los value objects de Auth y `UUIDv7` de Shared (los enums `RoleType` y `TokenTyp
 probar) y las cuatro entidades. De `VerificationToken`, el orden tipo → caducidad de `ensureTokenValid()`
 (un token caducado y del flujo equivocado debe salir como `TOKEN_INVALID`); de `User`, que `register()`
 deja un solo `UserRegistered`, que `pullDomainEvents()` vacía la lista y que los cambios mueven
-`updatedAt` y no `createdAt`. Siguen los casos de uso.
+`updatedAt` y no `createdAt`. Casos de uso: hecho `AccountConfirm` (suite `application`, con dobles a
+mano: ver Decisiones → Tests). Siguen los demás; los dobles de `AccountConfirm` (usuarios, tokens de
+verificación, transacción) los reutilizan otros 7.
 
 - Hecho el 2026-12-07: `RawPassword::create()` medía bytes y dejaba pasar contraseñas de 4 caracteres con
   "ñ" o tildes, o de 2 emojis. Corregido con el test primero (ver Decisiones → Dominio). Probado también
@@ -436,6 +438,21 @@ Principios que sostienen esa tabla:
   que la usa, con `#[UsesClass]`; los casos de la regla van en el test del que la tiene
 - Lo que depende de la hora se prueba sin reloj falso: se acota entre un "antes" y un "después" medidos en
   el test (caducidad de un token nuevo) o se usan fechas lejos del límite (un minuto antes o después)
+- **Casos de uso con dobles escritos a mano, sin mocks** (decidido el 2026-12-07). Se comprueba el
+  resultado ("el usuario quedó verificado"), no las llamadas ("se llamó a `save()`"), para que los tests
+  no se rompan al reorganizar el código. Es la escuela "clásica" (Fowler, *Mocks Aren't Stubs*) y lo que
+  recomienda *Software Engineering at Google*; los mocks de PHPUnit son más comunes en la industria, y se
+  descartaron por eso mismo. Detalles:
+  - Viven en `tests/Doubles/`, con la ruta del puerto que implementan
+    (`tests/Doubles/Auth/Domain/Repository/InMemoryUserRepository.php`). No están en ninguna suite
+  - **Fake** (`InMemory…`): funciona de verdad, en memoria. **Espía** (`…Spy`): solo anota lo que recibe,
+    para los efectos hacia fuera (transacción; después correo y eventos)
+  - Los fakes guardan y devuelven **copias rehechas con `reconstitute()`**, como el repositorio real al
+    leer de MySQL. Comprobado: sin copias, un caso de uso que olvida `save()` pasa los tests
+  - Un fallo de infraestructura se provoca con una subclase anónima del fake (por eso no son `final`),
+    no con interruptores dentro del fake
+  - Límite: el fake no hace cumplir lo que hace MySQL (email único, rollback real). Eso, y que fake y
+    adaptador se comporten igual, lo cubrirán tests de contrato en la suite `integration`
 - Namespace `Tests\` en `autoload-dev`: el autoload de producción no carga los tests
 - Configuración estricta: deprecations, notices, warnings y tests "risky" cuentan como fallo, y cada clase
   declara qué cubre con `#[CoversClass]`

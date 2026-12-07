@@ -27,6 +27,9 @@
             <directory>tests/Auth/Domain</directory>
             <directory>tests/Shared/Domain</directory>
         </testsuite>
+        <testsuite name="application">
+            <directory>tests/Auth/Application</directory>
+        </testsuite>
         <testsuite name="integration">
             <directory>tests/Auth/Infrastructure</directory>
         </testsuite>
