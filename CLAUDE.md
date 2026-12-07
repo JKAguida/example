@@ -81,6 +81,20 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
 - `create-admin` pasa por el mismo flujo que el registro: la cuenta nace sin verificar y manda el correo de
   confirmación. Sin SMTP funcionando el admin no puede iniciar sesión
 - `JWT_SECRET_WORD` sigue en `.env.template` pero ningún código la lee (el JWT es RS256 con las llaves `.pem`)
+- Si el equipo usa una base que **ya tiene datos de antes del 2026-12-07**, revisar los ids: desde ese día
+  `UUIDv7::fromString()` solo acepta v7 canónicos, y uno distinto da 500 al cargarse. Cada fila debe salir
+  en 0 (consulta probada en MySQL 8.4; con la expresión en una variable `@v7` falla por mezcla de collations):
+
+```sql
+SELECT 'users.userId' AS columna, COUNT(*) AS fuera_de_regla FROM users WHERE NOT REGEXP_LIKE(userId, '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', 'c')
+UNION ALL SELECT 'roles.roleId', COUNT(*) FROM roles WHERE NOT REGEXP_LIKE(roleId, '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', 'c')
+UNION ALL SELECT 'user_roles.roleId', COUNT(*) FROM user_roles WHERE NOT REGEXP_LIKE(roleId, '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', 'c')
+UNION ALL SELECT 'user_roles.userId', COUNT(*) FROM user_roles WHERE NOT REGEXP_LIKE(userId, '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', 'c')
+UNION ALL SELECT 'verification_tokens.tokenId', COUNT(*) FROM verification_tokens WHERE NOT REGEXP_LIKE(tokenId, '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', 'c')
+UNION ALL SELECT 'verification_tokens.userId', COUNT(*) FROM verification_tokens WHERE NOT REGEXP_LIKE(userId, '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', 'c')
+UNION ALL SELECT 'refresh_tokens.tokenId', COUNT(*) FROM refresh_tokens WHERE NOT REGEXP_LIKE(tokenId, '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', 'c')
+UNION ALL SELECT 'refresh_tokens.userId', COUNT(*) FROM refresh_tokens WHERE NOT REGEXP_LIKE(userId, '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', 'c');
+```
 
 ---
 
@@ -137,11 +151,13 @@ probar). Siguen las entidades, luego los casos de uso.
 - Hecho el 2026-12-07: `RoleId::equals()` pedía un `UserId` (comparar dos `RoleId` daba `TypeError`).
   Ahora pide un `RoleId`, con el test primero. Se eligió frente a borrarlo, aunque nadie lo llama, para que
   todos los ids tengan `equals()`. Sin camino real que probar: no tiene llamadores
-- Visto al escribir los tests, sin decidir (se comprobó ejecutando el value object; no tiene test
-  todavía, porque fijaría el comportamiento actual):
-  4. `UUIDv7::fromString()` acepta cualquier UUID, no solo los de versión 7: el nulo, un v4, uno entre
-     llaves (que se guarda con las llaves) o en mayúsculas (y entonces `equals()` no lo iguala al mismo
-     id en minúsculas)
+- Hecho el 2026-12-07: `UUIDv7::fromString()` aceptaba cualquier UUID (`Uuid::isValid()`): otra
+  versión, el nulo, entre llaves (se guardaba con las llaves) o en mayúsculas (y `equals()` no lo igualaba
+  al mismo id en minúsculas). Ahora exige el formato exacto de `generate()`, con el test primero (ver
+  Decisiones → Dominio). Antes se comprobó que los 9 ids guardados en la base de este equipo lo cumplen, y
+  después se cargaron con los repositorios reales el usuario, sus 2 roles y los 2 roles del sistema, y se
+  probó un login con contraseña incorrecta en una copia de la API (401). Los `refresh_tokens` no se
+  cargaron por su repositorio (pide el valor del token); sus ids se revisaron con la consulta de Comandos
 
 - Hecho el 2026-12-07: `UserName` y `LastName` medían bytes y aceptaban nombres de solo espacios.
   Corregidos con el test primero (ver Decisiones → Dominio)
@@ -254,6 +270,11 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
   aceptado: si la regla se endurece, los usuarios con datos que ya no la cumplen reciben un 500 en cada
   carga hasta que se corrijan sus datos; antes de endurecerla hay que revisar la base. El mensaje no copia
   el valor, que es un dato personal (decidido el 2026-12-07)
+- `UUIDv7::fromString()` acepta solo el formato exacto que produce `generate()`: versión 7, variante RFC,
+  minúsculas y con guiones (expresión propia, terminada en `\z`). Lo demás es `CorruptedPersistedDataException`.
+  Misma idea que los `fromString()` de los nombres: el value object garantiza su regla al leer, y un mismo
+  id solo puede escribirse de una forma, así `equals()` es fiable. Precio: una base con ids de otro formato
+  da 500; la consulta para revisarla está en Comandos (decidido el 2026-12-07)
 - `RefreshToken` entidad separada de `VerificationToken` (ciclos de vida distintos); guarda userAgent e ip
 - `User::register()` recibe el `UserId` desde el Use Case (idempotencia)
 - Domain events: `User` acumula en `$domainEvents[]`, el llamador hace `pullDomainEvents()`
