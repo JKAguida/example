@@ -15,7 +15,6 @@ use Tests\Shared\Domain\ValueObject\UUIDv7Test;
 
 /**
  * RoleId delega el formato en UUIDv7, que tiene sus propios tests: aquí solo se comprueba que lo usa.
- * Falta equals(): hoy pide un UserId en vez de un RoleId (ver CLAUDE.md, Estado).
  */
 #[CoversClass(RoleId::class)]
 #[UsesClass(UUIDv7::class)]
@@ -47,5 +46,17 @@ final class RoleIdTest extends TestCase
         $this->expectException(CorruptedPersistedDataException::class);
 
         RoleId::fromString('no-es-un-uuid');
+    }
+
+    #[Test]
+    public function two_ids_with_the_same_value_are_equal(): void
+    {
+        self::assertTrue(RoleId::fromString(self::STORED)->equals(RoleId::fromString(self::STORED)));
+    }
+
+    #[Test]
+    public function two_different_ids_are_not_equal(): void
+    {
+        self::assertFalse(RoleId::fromString(self::STORED)->equals(RoleId::generate()));
     }
 }

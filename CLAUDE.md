@@ -134,10 +134,11 @@ probar). Siguen las entidades, luego los casos de uso.
   (500), con el test primero (ver Decisiones → Dominio). Probado: el adaptador real con un hash roto sale
   como 500 `CORRUPTED_DATA` por el manejador real, y el hash Argon2id del usuario real sigue pasando (login
   con contraseña incorrecta en una copia de la API: 401). No se probó un login con un hash roto en la base
-- Visto al escribir los tests, sin decidir (cada uno se comprobó ejecutando el value object; ninguno tiene
-  test todavía, porque fijaría el comportamiento actual):
-  3. `RoleId::equals()` pide un `UserId`: comparar dos `RoleId` da `TypeError`, y comparar un `RoleId`
-     con un `UserId` funciona. Nadie lo llama hoy
+- Hecho el 2026-12-07: `RoleId::equals()` pedía un `UserId` (comparar dos `RoleId` daba `TypeError`).
+  Ahora pide un `RoleId`, con el test primero. Se eligió frente a borrarlo, aunque nadie lo llama, para que
+  todos los ids tengan `equals()`. Sin camino real que probar: no tiene llamadores
+- Visto al escribir los tests, sin decidir (se comprobó ejecutando el value object; no tiene test
+  todavía, porque fijaría el comportamiento actual):
   4. `UUIDv7::fromString()` acepta cualquier UUID, no solo los de versión 7: el nulo, un v4, uno entre
      llaves (que se guarda con las llaves) o en mayúsculas (y entonces `equals()` no lo iguala al mismo
      id en minúsculas)

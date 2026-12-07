@@ -19,8 +19,8 @@ final class RoleId {
         return new self(UUIDv7::fromString($str));
     }
 
-    public function equals(UserId $tokenId):bool {
-        return $this->value() === $tokenId->value();
+    public function equals(RoleId $roleId):bool {
+        return $this->value() === $roleId->value();
     }
 
     public function value():string {
