@@ -46,10 +46,8 @@ error recurrentes. Sirve como contexto, ya no como regla
 ## Comandos
 
 No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07, por
-ahora el dominio, es decir value objects y entidades, los casos de uso `AccountConfirm`, `Login`,
-`Refresh`, `Logout`, `LogoutAll`, `RegisterUser`, `RegisterUserWithRole`, `CreateAdminUser`,
-`PasswordRecovery`, `VerifyResetPasswordToken`, `ResetPassword` y `ResendConfirmationAccountToken`, el
-servicio `CreateUserService` y el adaptador `PasswordHash`). Lo demás se prueba levantando la app.
+ahora el dominio, es decir value objects y entidades, los trece casos de uso de Auth, el servicio
+`CreateUserService` y el adaptador `PasswordHash`). Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -104,7 +102,7 @@ UNION ALL SELECT 'refresh_tokens.userId', COUNT(*) FROM refresh_tokens WHERE NOT
 
 ---
 
-## Estado (último commit: 2026-12-04)
+## Estado (último commit: 2026-12-07)
 
 **Bounded Context Auth — TERMINADO.** Identidad, roles y autorización completos, con frontend funcionando end-to-end.
 
@@ -182,8 +180,17 @@ hace algo con una cuenta sin confirmar (un email sin cuenta o una cuenta ya conf
 no fallan), que el token nuevo sustituye al anterior sin tocar el de recuperación ni los de otros
 usuarios y que el aviso lleva el token guardado. Probado en una copia de la API: un email sin cuenta y
 la cuenta ya confirmada dan el mismo 200, uno mal escrito 400 `INVALID_INPUT`, sin tokens nuevos ni
-correos. No se probó con una cuenta sin confirmar (no hay ninguna, y mandaría un correo). Falta
-`GetUser`.
+correos. No se probó con una cuenta sin confirmar (no hay ninguna, y mandaría un correo). De `GetUser`,
+que devuelve nombre, apellidos, email y roles (por su valor) del usuario del token y no de otro, y que
+un id sin cuenta sale como `TOKEN_INVALID`. Ejecutado con los repositorios reales, solo lectura: los
+datos coinciden con los guardados y salen los dos roles; `/auth/me` sin token da 401 `TOKEN_INVALID`.
+No se probó `/auth/me` con un access token real.
+
+**Con eso los trece casos de uso de Auth tienen tests** (2026-12-07). Sin tests automáticos quedan: los
+repositorios de MySQL (y los tests de contrato que comprueben que cada fake se comporta como su
+adaptador), el JWT (`JWTGenerate`, `JWTVerify`), el envío de correo y sus listeners, `CookieManager`, la
+capa HTTP (`Request`, `Response`, `HandlerExceptions`, `PayloadValidator`, routers, middlewares y
+controllers), el `EventDispatcher`, el contenedor de DI, `EnvironmentLoader` y `bin/cli.php`.
 
 - Hecho el 2026-12-07: `ResendConfirmationAccountToken` era el único caso de uso que llamaba a `begin()`
   **dentro** del `try`. Si la transacción no se podía abrir, el `catch` pedía un rollback que también
