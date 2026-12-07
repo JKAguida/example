@@ -138,8 +138,11 @@ uso.
   guardado que no cumple la regla aparece en el log, hasta 15 caracteres. Afecta a todo error con excepción
   encadenada, no solo a los nombres. La salida sería fijar esos dos ajustes en los bootstraps o que el
   manejador no registre la traza
-- Visto al instalar PHPUnit, sin decidir: `composer audit` reporta 8 avisos de seguridad en
-  `phpmailer/phpmailer` 7.1.1, todos corregidos en 7.4.0 (inyección de cabeceras y de direcciones, ReDoS)
+- Hecho el 2026-12-07: `phpmailer/phpmailer` 7.1.1 → 7.5.0 por 8 avisos de seguridad (inyección de
+  cabeceras y de direcciones, ReDoS, lectura de datos tras el TLS). Solo cambió `composer.lock`; `composer
+  audit` queda limpio. Las 18 piezas de PHPMailer que usa `SmtpMailer` son idénticas en las dos versiones
+  y el mensaje que arma es el mismo (comprobado sin red, con `preSend()`). Falta enviar un correo real:
+  la negociación STARTTLS con el servidor SMTP solo se prueba así
 
 **Orden propuesto el 2026-12-04 (sin aprobar todavía por el usuario):** pendientes del guard (cerrados el
 2026-12-05) → terminar la vista de perfil (escrita el 2026-12-05) → tests automatizados (empezados el
