@@ -150,10 +150,11 @@ Tests): hechos `AccountConfirm` y `Login`. De `Login` queda fijado que "email in
 incorrecta" salen con la misma excepción y el mismo mensaje, la cookie (`httpOnly`, `secure`,
 `SameSite=Lax`, 7 días), el rehash silencioso y que una cookie fallida borra la sesión. Siguen los demás.
 
-- Visto al probar `Login`, sin decidir: comprueba la confirmación de la cuenta **antes** que la contraseña,
-  así que quien solo conoce un email puede saber, sin la contraseña, que la cuenta existe y está sin
-  confirmar. La deuda aceptada dice que "cuenta no confirmada" revela que la cuenta existe, pero no si el
-  orden fue a propósito. Los tests no fijan el orden (comprobado: invertirlo no rompe ninguno)
+- Hecho el 2026-12-07: `Login` comprobaba la confirmación de la cuenta antes que la contraseña, así que
+  quien solo conocía un email podía saber, sin la contraseña, que la cuenta existía y estaba sin confirmar.
+  Ahora la contraseña va primero, con el test primero (ver Decisiones → Manejo de errores). Probado en una
+  copia de la API: contraseña incorrecta y email inexistente siguen dando el mismo 401 `BAD_CREDENTIALS`.
+  El caso "sin confirmar" solo lo cubren los tests: la base de este equipo no tiene cuentas sin confirmar
 
 - Hecho el 2026-12-07: `RawPassword::create()` medía bytes y dejaba pasar contraseñas de 4 caracteres con
   "ñ" o tildes, o de 2 emojis. Corregido con el test primero (ver Decisiones → Dominio). Probado también
@@ -336,6 +337,9 @@ Principios que sostienen esa tabla:
   `previous` encadenado); lo que ve el cliente lo decide el handler desde el mapa. En 5xx divergen siempre
 - **Diseñar desde el catch**, no desde el throw: la pregunta no es "qué salió mal" sino "cuántas
   salidas distintas necesita el handler"
+- **Lo que revela que una cuenta existe va después de la contraseña.** En `Login`: existe → contraseña →
+  confirmada. Quien falla la contraseña recibe `BAD_CREDENTIALS`, igual que con un email inexistente, y
+  solo quien la acierta ve `NOT_VERIFIED`, con su enlace para reenviar el correo (decidido el 2026-12-07)
 - **Clasificar por origen del dato**: `Email::create($input)` es culpa del cliente (400);
   `TokenExpiration::fromString($filaBD)` es dato corrupto (500). La convención `create()` vs
   `fromString()` ya codificaba la distinción
@@ -509,7 +513,8 @@ Principios que sostienen esa tabla:
 - **Logs de depuración**: `[DEBUG_ORIGIN]` por request, 2 `console.log` en `api.js` (uno imprime el
   access token). Se dejan a propósito durante el desarrollo
 - **Fugas aceptadas a propósito** (UX > OWASP estricto): `TOKEN_EXPIRED` y "cuenta no confirmada"
-  revelan que el token/la cuenta existen
+  revelan que el token/la cuenta existen. Desde el 2026-12-07 "cuenta no confirmada" solo se le dice a quien
+  acierta la contraseña
 - **Copia del perfil compartida, token por pestaña**: si dos personas usan el mismo navegador a la vez en
   dos pestañas, una puede ver el perfil de la otra mientras sus peticiones salen con su propio token. Se
   aceptó a cambio de no guardar el token en `localStorage`

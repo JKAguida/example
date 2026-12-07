@@ -160,6 +160,20 @@ final class LoginTest extends TestCase
         $this->assertNoSessionWasOpened();
     }
 
+    /**
+     * "Cuenta no confirmada" revela que la cuenta existe: solo se le dice a quien acierta la contraseña.
+     * Con una contraseña incorrecta, una cuenta sin confirmar falla igual que un email que no existe.
+     */
+    #[Test]
+    public function an_account_that_is_not_confirmed_with_a_wrong_password_is_rejected_as_bad_credentials(): void
+    {
+        $this->storeUser(verified: false);
+
+        $this->loginExpecting(InvalidCredentialsException::class, self::EMAIL, 'otra contraseña distinta');
+
+        $this->assertNoSessionWasOpened();
+    }
+
     #[Test]
     public function a_malformed_email_is_rejected_as_client_input(): void
     {

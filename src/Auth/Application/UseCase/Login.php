@@ -31,10 +31,11 @@ final class Login {
         // Buscar al usuario
         $userExist = $this->userRepository->findByEmail(Email::create($data->email()));
         if(!$userExist) throw new InvalidCredentialsException();
-        // Validar la confirmacion de la cuenta
-        if(!$userExist->isVerified()) throw new AccountNotVerifiedException("La cuenta no ha sido confirmada");
         // Validar la contraseña
         if( !$this->passwordHash->verify(RawPassword::fromString($data->rawPassword()),$userExist->password()) ) throw new InvalidCredentialsException();
+        // Validar la confirmacion de la cuenta. Va después de la contraseña: "no confirmada" revela que la
+        // cuenta existe, así que solo se le dice a quien la acierta.
+        if(!$userExist->isVerified()) throw new AccountNotVerifiedException("La cuenta no ha sido confirmada");
         
         $this->transactionManager->begin();
         try {
