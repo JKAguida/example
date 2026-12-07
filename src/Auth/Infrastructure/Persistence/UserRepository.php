@@ -75,9 +75,9 @@ final class UserRepository implements UserRepositoryInterface {
     private static function reconstitute(array $user):User{
         return User::reconstitute(
             UserId::fromString($user['userId']),
-            UserName::create($user['userName']),
-            LastName::create($user['lastName']),
-            Email::create($user['email']),
+            UserName::fromString($user['userName']),
+            LastName::fromString($user['lastName']),
+            Email::fromString($user['email']),
             Password::create($user['pass']),
             (bool)$user['isVerified'],
             new DateTimeImmutable($user['createdAt']),

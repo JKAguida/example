@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Auth\Domain\ValueObject;
 
 use App\Auth\Domain\ValueObject\LastName;
+use App\Shared\Domain\Exception\CorruptedPersistedDataException;
 use App\Shared\Domain\Exception\InvalidInputException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -12,8 +13,9 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Misma regla que UserName (ver UserNameTest). Todos los rechazos son InvalidInputException:
- * los apellidos los escribe el cliente (400 INVALID_INPUT).
+ * Misma regla que UserName (ver UserNameTest).
+ * create() recibe lo que escribe el cliente: sus rechazos son InvalidInputException (400 INVALID_INPUT).
+ * fromString() recibe lo que está guardado: sus rechazos son CorruptedPersistedDataException (500).
  */
 #[CoversClass(LastName::class)]
 final class LastNameTest extends TestCase
@@ -121,5 +123,46 @@ final class LastNameTest extends TestCase
             'salto de línea'           => ["López\nPérez"],
             'bytes que no son UTF-8'   => ["\xA1\xA1\xA1"],
         ];
+    }
+
+    #[Test]
+    public function it_loads_a_stored_last_name_that_follows_the_rule(): void
+    {
+        self::assertSame('López Pérez', LastName::fromString('López Pérez')->value());
+    }
+
+    #[Test]
+    #[DataProvider('storedLastNamesThatBreakTheRule')]
+    public function it_treats_a_stored_last_name_that_breaks_the_rule_as_corrupted_data(string $stored): void
+    {
+        $this->expectException(CorruptedPersistedDataException::class);
+
+        LastName::fromString($stored);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function storedLastNamesThatBreakTheRule(): array
+    {
+        return [
+            '2 letras'               => ['Ñu'],
+            'solo espacios'          => ['   '],
+            '33 letras'              => [str_repeat('ñ', 33)],
+            'número'                 => ['López2'],
+            'bytes que no son UTF-8' => ["\xA1\xA1\xA1"],
+        ];
+    }
+
+    #[Test]
+    public function the_corrupted_data_error_keeps_the_reason_but_not_the_last_name(): void
+    {
+        try {
+            LastName::fromString('Ñu');
+            self::fail('Se esperaba CorruptedPersistedDataException');
+        } catch (CorruptedPersistedDataException $e) {
+            $previous = $e->getPrevious();
+            self::assertInstanceOf(InvalidInputException::class, $previous);
+            self::assertStringNotContainsString('Ñu', $e->getMessage());
+            self::assertStringNotContainsString('Ñu', $previous->getMessage());
+        }
     }
 }

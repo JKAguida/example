@@ -128,10 +128,16 @@ uso.
 
 - Hecho el 2026-12-07: `UserName` y `LastName` medían bytes y aceptaban nombres de solo espacios.
   Corregidos con el test primero (ver Decisiones → Dominio)
-- Visto al corregirlos, sin decidir: no tienen `fromString()`, y `UserRepository` reconstruye los nombres
-  guardados con `create()`, la regla del cliente. Un nombre guardado que no la pase da 400 INVALID_INPUT
-  en vez de tratarse como dato del servidor, contra "Clasificar por origen del dato". Hoy no afecta a nadie:
-  el único usuario de la base local pasa la regla nueva
+- Hecho el 2026-12-07: `UserName::fromString()`, `LastName::fromString()` y `Email::fromString()` para
+  los valores guardados. `UserRepository::reconstitute()` ya no usa la regla del cliente en ningún campo
+  (ver Decisiones → Dominio)
+- Visto, sin decidir: **el log puede copiar datos personales por la traza.** `HandlerExceptions` registra la
+  excepción previa entera, traza incluida, y PHP puede poner en la traza los argumentos de cada función.
+  En este equipo no pasa: `zend.exception_ignore_args = 1` y `zend.exception_string_param_max_len = 0`,
+  los valores de producción. Con los de `php.ini-development` (`Off` y `15`) se comprobó que un nombre
+  guardado que no cumple la regla aparece en el log, hasta 15 caracteres. Afecta a todo error con excepción
+  encadenada, no solo a los nombres. La salida sería fijar esos dos ajustes en los bootstraps o que el
+  manejador no registre la traza
 - Visto al instalar PHPUnit, sin decidir: `composer audit` reporta 8 avisos de seguridad en
   `phpmailer/phpmailer` 7.1.1, todos corregidos en 7.4.0 (inyección de cabeceras y de direcciones, ReDoS)
 
@@ -213,6 +219,13 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
   letras (incluidas áéíóú, ñ y ü) separadas por el espacio simple, así que tabuladores y saltos de línea no
   pasan; la expresión lleva `u` para leer UTF-8 y rechazar bytes inválidos; de 3 a 32 letras contadas con
   `mb_strlen`, no bytes (decidido el 2026-12-07)
+- `UserName::fromString()`, `LastName::fromString()` y `Email::fromString()` son para lo guardado en la
+  base: aplican la misma regla que `create()` (la llaman) y, si no se cumple, lanzan
+  `CorruptedPersistedDataException` (500 + log) con la `InvalidInputException` como previa. Se eligió validar al leer, como `UserId` y
+  `TokenExpiration`: el value object siempre garantiza su regla y un dato corrupto se detecta. Precio
+  aceptado: si la regla se endurece, los usuarios con datos que ya no la cumplen reciben un 500 en cada
+  carga hasta que se corrijan sus datos; antes de endurecerla hay que revisar la base. El mensaje no copia
+  el valor, que es un dato personal (decidido el 2026-12-07)
 - `RefreshToken` entidad separada de `VerificationToken` (ciclos de vida distintos); guarda userAgent e ip
 - `User::register()` recibe el `UserId` desde el Use Case (idempotencia)
 - Domain events: `User` acumula en `$domainEvents[]`, el llamador hace `pullDomainEvents()`

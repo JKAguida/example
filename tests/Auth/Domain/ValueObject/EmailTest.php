@@ -5,12 +5,17 @@ declare(strict_types=1);
 namespace Tests\Auth\Domain\ValueObject;
 
 use App\Auth\Domain\ValueObject\Email;
+use App\Shared\Domain\Exception\CorruptedPersistedDataException;
 use App\Shared\Domain\Exception\InvalidInputException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
+/**
+ * create() recibe lo que escribe el cliente: sus rechazos son InvalidInputException (400 INVALID_INPUT).
+ * fromString() recibe lo que está guardado: sus rechazos son CorruptedPersistedDataException (500).
+ */
 #[CoversClass(Email::class)]
 final class EmailTest extends TestCase
 {
@@ -77,5 +82,52 @@ final class EmailTest extends TestCase
         $beto = Email::create('beto@example.com');
 
         self::assertFalse($ana->equals($beto));
+    }
+
+    #[Test]
+    public function it_loads_a_stored_email_that_follows_the_rule(): void
+    {
+        self::assertSame('ana@example.com', Email::fromString('ana@example.com')->value());
+    }
+
+    /**
+     * Un email guardado que no es un email es un problema del servidor, no del cliente:
+     * debe salir como 500 CORRUPTED_DATA y no como 400 INVALID_INPUT.
+     */
+    #[Test]
+    #[DataProvider('storedEmailsThatBreakTheRule')]
+    public function it_treats_a_stored_email_that_breaks_the_rule_as_corrupted_data(string $stored): void
+    {
+        $this->expectException(CorruptedPersistedDataException::class);
+
+        Email::fromString($stored);
+    }
+
+    /** @return array<string, array{string}> */
+    public static function storedEmailsThatBreakTheRule(): array
+    {
+        return [
+            'vacío'       => [''],
+            'sin arroba'  => ['ana.example.com'],
+            'sin dominio' => ['ana@'],
+        ];
+    }
+
+    /**
+     * Los mensajes dicen qué regla falló (en la excepción previa) sin copiar el email, que es un dato
+     * personal. Comprueba los mensajes, no la traza: ver la nota sobre trazas en CLAUDE.md.
+     */
+    #[Test]
+    public function the_corrupted_data_error_keeps_the_reason_but_not_the_email(): void
+    {
+        try {
+            Email::fromString('ana.example.com');
+            self::fail('Se esperaba CorruptedPersistedDataException');
+        } catch (CorruptedPersistedDataException $e) {
+            $previous = $e->getPrevious();
+            self::assertInstanceOf(InvalidInputException::class, $previous);
+            self::assertStringNotContainsString('ana.example.com', $e->getMessage());
+            self::assertStringNotContainsString('ana.example.com', $previous->getMessage());
+        }
     }
 }

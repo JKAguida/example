@@ -2,6 +2,7 @@
 
 namespace App\Auth\Domain\ValueObject;
 use App\Shared\Domain\Exception\InvalidInputException;
+use App\Shared\Domain\Exception\CorruptedPersistedDataException;
 
 final class UserName {
     private readonly string $value;
@@ -21,6 +22,22 @@ final class UserName {
             // mb_strlen cuenta letras: "ñ" ocupa 2 bytes, y strlen la contaría dos veces.
             $letters = mb_strlen($name,'UTF-8');
             return $letters < 3 || $letters > 32 ? throw new InvalidInputException("El nombre debe tener al menos 3 letras y un máximo de 32") : new self($name);
+        }
+    }
+
+    /**
+     * Para el valor guardado en la base. Misma regla que create(), pero si no la cumple el problema es
+     * del servidor y no del cliente: CorruptedPersistedDataException (500 + log), no InvalidInputException.
+     * El mensaje no copia el nombre, que es un dato personal; la regla que falló va en la excepción previa.
+     */
+    public static function fromString(string $value) : self {
+        try {
+            return self::create($value);
+        } catch (InvalidInputException $e) {
+            throw new CorruptedPersistedDataException(
+                message:"Un nombre guardado en la base no cumple la regla de UserName. Motivo: ",
+                previous:$e
+            );
         }
     }
 
