@@ -17,6 +17,7 @@ use App\Auth\Domain\ValueObject\TokenType;
 use App\Auth\Domain\ValueObject\TokenValue;
 use App\Auth\Domain\ValueObject\UserId;
 use App\Auth\Domain\ValueObject\UserName;
+use App\Shared\Application\Port\TransactionManagerInterface;
 use App\Shared\Domain\Event\DomainEventInterface;
 use App\Shared\Domain\Exception\InvalidInputException;
 use App\Shared\Domain\ValueObject\UUIDv7;
@@ -236,6 +237,45 @@ final class ResendConfirmationAccountTokenTest extends TestCase
         self::assertSame('el servidor de correo no responde', $error->getMessage());
         self::assertSame(['begin', 'commit'], $this->transaction->calls());
         self::assertNotNull($this->storedConfirmationToken());
+    }
+
+    /**
+     * begin() va antes del try. Dentro, un fallo al abrir la transacción acabaría en el rollback del catch,
+     * que también falla porque no hay transacción abierta (así responde PDO), y ese segundo error taparía
+     * en el log la causa real.
+     */
+    #[Test]
+    public function if_the_transaction_cannot_be_opened_that_error_goes_out_and_not_the_one_of_the_rollback(): void
+    {
+        $databaseDown = new class implements TransactionManagerInterface {
+            public function begin(): void
+            {
+                throw new RuntimeException('la base no responde');
+            }
+
+            public function commit(): void
+            {
+            }
+
+            public function rollback(): void
+            {
+                throw new RuntimeException('There is no active transaction');
+            }
+        };
+        $this->storeUser(verified: false);
+        $useCase = new ResendConfirmationAccountToken($this->users, $this->tokens, $databaseDown, $this->events);
+
+        $error = null;
+        try {
+            $useCase->execute(self::EMAIL);
+        } catch (\Throwable $e) {
+            $error = $e;
+        }
+
+        self::assertNotNull($error, 'Se esperaba que el reenvío fallara');
+        self::assertSame('la base no responde', $error->getMessage());
+        self::assertNull($this->storedConfirmationToken());
+        self::assertSame([], $this->events->dispatched());
     }
 
     private function resend(string $email): void

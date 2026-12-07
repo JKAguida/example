@@ -31,8 +31,10 @@ final class ResendConfirmationAccountToken {
             $userExists->userId()
         );
 
+        // begin() va fuera del try: si falla, no hay transacción que deshacer, y el rollback del catch
+        // lanzaría otro error que taparía a este.
+        $this->transactionManager->begin();
         try {
-            $this->transactionManager->begin();
             $this->verificationTokenRepository->deleteAllByTokenType($userExists->userId(),TokenType::EmailConfirmation);
             $this->verificationTokenRepository->save($verificationToken);
             $this->transactionManager->commit();

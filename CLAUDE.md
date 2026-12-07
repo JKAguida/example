@@ -185,12 +185,14 @@ la cuenta ya confirmada dan el mismo 200, uno mal escrito 400 `INVALID_INPUT`, s
 correos. No se probó con una cuenta sin confirmar (no hay ninguna, y mandaría un correo). Falta
 `GetUser`.
 
-- Visto al probar `ResendConfirmationAccountToken`, sin decidir: es el único caso de uso que llama a
-  `begin()` **dentro** del `try` (los otros ocho lo llaman antes). Si la transacción no se puede abrir,
-  el `catch` pide un rollback que también falla ("There is no active transaction") y ese segundo error
-  tapa al primero: en el log no queda la causa real. El cliente recibe un 500 igual. Ejecutado: el
-  `rollback()` del adaptador real sin transacción lanza esa excepción, y con un gestor de transacciones
-  que falla al abrir, de este caso de uso sale el error del rollback y de `PasswordRecovery` el original
+- Hecho el 2026-12-07: `ResendConfirmationAccountToken` era el único caso de uso que llamaba a `begin()`
+  **dentro** del `try`. Si la transacción no se podía abrir, el `catch` pedía un rollback que también
+  fallaba ("There is no active transaction") y ese segundo error tapaba al primero en el log; el
+  cliente recibía un 500 igual. Ahora `begin()` va antes del `try`, con el test primero (ver Decisiones
+  → Aplicación). Ejecutado: el `rollback()` del adaptador real sin transacción lanza esa excepción; con
+  un gestor de transacciones que falla al abrir, antes salía el error del rollback y ahora el original.
+  Los otros ocho ya lo tenían fuera (leído en el código; ejecutado solo en `PasswordRecovery`), pero
+  ningún test lo fija en ellos
 
 - Visto al probar `VerifyResetPasswordToken`, sin decidir: **el token de recuperación viaja en la URL**
   (`GET /auth/verify-reset-token?confirmation=…`) y el servidor web lo escribe entero en su registro de
@@ -405,6 +407,9 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
   ya en sus tests porque el fake lo rechaza igual (decidido el 2026-12-07)
 - Transacciones vía `TransactionManagerInterface`; eventos y cookies **después** del commit
   (son efectos irreversibles)
+- `begin()` va **antes** del `try`, nunca dentro: si abrir la transacción falla no hay nada que
+  deshacer, y el `rollback()` del `catch` lanzaría "There is no active transaction" (así responde PDO),
+  tapando en el log la causa real (decidido el 2026-12-07)
 - El repositorio reconstituye entidades; el Use Case nunca llama a `reconstitute()`
 
 ### Manejo de errores
