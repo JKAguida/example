@@ -46,8 +46,8 @@ error recurrentes. Sirve como contexto, ya no como regla
 ## Comandos
 
 No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07, por
-ahora el dominio, es decir value objects y entidades, los casos de uso `AccountConfirm`, `Login` y
-`Refresh` y el adaptador `PasswordHash`). Lo demás se prueba levantando la app.
+ahora el dominio, es decir value objects y entidades, los casos de uso `AccountConfirm`, `Login`,
+`Refresh`, `Logout` y `LogoutAll` y el adaptador `PasswordHash`). Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -150,7 +150,14 @@ Tests): hechos `AccountConfirm`, `Login` y `Refresh`. De `Login` queda fijado qu
 "contraseña incorrecta" salen con la misma excepción y el mismo mensaje, la cookie (`httpOnly`, `secure`,
 `SameSite=Lax`, 7 días), el rehash silencioso y que una cookie fallida borra la sesión. De `Refresh`, la
 rotación: la sesión vieja se borra, la nueva lleva el navegador y la ip de la petición, y un refresh token
-ya usado no vuelve a servir. Siguen los demás.
+ya usado no vuelve a servir. De `Logout`, que es idempotente y cierra solo la sesión de ese navegador; de
+`LogoutAll`, que cierra todas las del usuario de la cookie y ninguna de otro (el IDOR que se cerró).
+Siguen los demás.
+
+- Visto al probar `LogoutAll`, sin decidir: **no es idempotente**, aunque la línea "Logout / LogoutAll
+  (idempotente, por cookie)" de arriba lo diga. Sin cookie, o con una sesión que ya no existe, lanza
+  `TOKEN_INVALID` y no borra la cookie. Los tests no fijan ese caso (comprobado: cambiarlo por un `return`
+  no rompe ninguno). El front todavía no llama a `/auth/logout-all-sessions`
 
 - Visto al probar `Refresh`, sin decidir: la rotación no detecta la **reutilización**. Si alguien roba un
   refresh token y lo usa antes que su dueño, se queda con la sesión, y al dueño simplemente le sale
