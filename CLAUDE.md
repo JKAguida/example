@@ -48,8 +48,8 @@ error recurrentes. Sirve como contexto, ya no como regla
 No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07, por
 ahora el dominio, es decir value objects y entidades, los casos de uso `AccountConfirm`, `Login`,
 `Refresh`, `Logout`, `LogoutAll`, `RegisterUser`, `RegisterUserWithRole`, `CreateAdminUser`,
-`PasswordRecovery`, `VerifyResetPasswordToken` y `ResetPassword`, el servicio `CreateUserService` y el
-adaptador `PasswordHash`). Lo demás se prueba levantando la app.
+`PasswordRecovery`, `VerifyResetPasswordToken`, `ResetPassword` y `ResendConfirmationAccountToken`, el
+servicio `CreateUserService` y el adaptador `PasswordHash`). Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -177,7 +177,20 @@ nada más de la cuenta: una sin confirmar sigue sin confirmar (así estaba; qued
 Probado en una copia de la API con un token que no existe: 401 `TOKEN_INVALID`, también con una
 contraseña corta. No se probó un cambio de contraseña real por HTTP (haría falta un token, y pedirlo
 manda un correo). Límite conocido: cerrar las sesiones borra los refresh tokens, pero un access token
-ya emitido sigue valiendo hasta que caduca (15 minutos). Siguen los demás.
+ya emitido sigue valiendo hasta que caduca (15 minutos). De `ResendConfirmationAccountToken`, que solo
+hace algo con una cuenta sin confirmar (un email sin cuenta o una cuenta ya confirmada no hacen nada y
+no fallan), que el token nuevo sustituye al anterior sin tocar el de recuperación ni los de otros
+usuarios y que el aviso lleva el token guardado. Probado en una copia de la API: un email sin cuenta y
+la cuenta ya confirmada dan el mismo 200, uno mal escrito 400 `INVALID_INPUT`, sin tokens nuevos ni
+correos. No se probó con una cuenta sin confirmar (no hay ninguna, y mandaría un correo). Falta
+`GetUser`.
+
+- Visto al probar `ResendConfirmationAccountToken`, sin decidir: es el único caso de uso que llama a
+  `begin()` **dentro** del `try` (los otros ocho lo llaman antes). Si la transacción no se puede abrir,
+  el `catch` pide un rollback que también falla ("There is no active transaction") y ese segundo error
+  tapa al primero: en el log no queda la causa real. El cliente recibe un 500 igual. Ejecutado: el
+  `rollback()` del adaptador real sin transacción lanza esa excepción, y con un gestor de transacciones
+  que falla al abrir, de este caso de uso sale el error del rollback y de `PasswordRecovery` el original
 
 - Visto al probar `VerifyResetPasswordToken`, sin decidir: **el token de recuperación viaja en la URL**
   (`GET /auth/verify-reset-token?confirmation=…`) y el servidor web lo escribe entero en su registro de
@@ -625,7 +638,8 @@ Principios que sostienen esa tabla:
   test de `RegisterUser` el 2026-12-07): la persona recibe un error, pero el commit ya pasó y su cuenta
   existe; si repite el registro le sale "email ya registrado" y tiene que pedir el reenvío del correo. En
   `PasswordRecovery` el mismo fallo solo aparece con emails que tienen cuenta (los demás reciben 200), así
-  que mientras el correo esté caído deja ver qué emails están registrados. La salida es una cola
+  que mientras el correo esté caído deja ver qué emails están registrados; en
+  `ResendConfirmationAccountToken`, qué cuentas están sin confirmar. La salida es una cola
 - **`'refreshTokenJKApp'`** literal en 7 lugares
 - **Logs de depuración**: `[DEBUG_ORIGIN]` por request, 2 `console.log` en `api.js` (uno imprime el
   access token). Se dejan a propósito durante el desarrollo
