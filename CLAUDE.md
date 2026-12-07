@@ -47,8 +47,9 @@ error recurrentes. Sirve como contexto, ya no como regla
 
 No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07, por
 ahora el dominio, es decir value objects y entidades, los casos de uso `AccountConfirm`, `Login`,
-`Refresh`, `Logout`, `LogoutAll`, `RegisterUser`, `RegisterUserWithRole` y `CreateAdminUser`, el servicio
-`CreateUserService` y el adaptador `PasswordHash`). Lo demás se prueba levantando la app.
+`Refresh`, `Logout`, `LogoutAll`, `RegisterUser`, `RegisterUserWithRole`, `CreateAdminUser` y
+`PasswordRecovery`, el servicio `CreateUserService` y el adaptador `PasswordHash`). Lo demás se prueba
+levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -161,7 +162,12 @@ cuentas, el permiso se mira antes que el rol pedido, un rol que no existe es err
 pedido se suma al base dentro de la misma transacción, sin repetirlo si es el propio rol base. De
 `CreateAdminUser` (el CLI `create-admin`), que la cuenta lleva el rol de admin además del base, que sin
 el rol de admin guardado falla antes de abrir la transacción y que manda el mismo aviso que un registro.
-Siguen los demás.
+De `PasswordRecovery`, que un email sin cuenta no hace nada y no falla (misma respuesta que uno con
+cuenta), que el token nuevo sustituye al anterior sin tocar el de confirmación ni los de otros usuarios,
+que el aviso lleva el token guardado y que una cuenta sin confirmar también puede pedirlo (así estaba;
+quedó fijado tal cual). Probado en una copia de la API: un email sin cuenta da 200 con el mensaje de
+siempre y uno mal escrito 400 `INVALID_INPUT`, sin tokens nuevos en la base. No se probó con un email
+que tiene cuenta (mandaría un correo). Siguen los demás.
 
 - Hecho el 2026-12-07: **`bin/cli.php` recortaba la contraseña** que se teclea en `create-admin`
   (`trim()` al leerla y otra vez al armar el DTO). Ni el front ni el backend la recortan, así que una
@@ -599,8 +605,9 @@ Principios que sostienen esa tabla:
   mucho más rápido que el que verifica contraseña o manda correo
 - **Correo síncrono dentro de la petición**: un SMTP caído tumba el registro. Más exacto (fijado por un
   test de `RegisterUser` el 2026-12-07): la persona recibe un error, pero el commit ya pasó y su cuenta
-  existe; si repite el registro le sale "email ya registrado" y tiene que pedir el reenvío del correo. La
-  salida es una cola
+  existe; si repite el registro le sale "email ya registrado" y tiene que pedir el reenvío del correo. En
+  `PasswordRecovery` el mismo fallo solo aparece con emails que tienen cuenta (los demás reciben 200), así
+  que mientras el correo esté caído deja ver qué emails están registrados. La salida es una cola
 - **`'refreshTokenJKApp'`** literal en 7 lugares
 - **Logs de depuración**: `[DEBUG_ORIGIN]` por request, 2 `console.log` en `api.js` (uno imprime el
   access token). Se dejan a propósito durante el desarrollo
