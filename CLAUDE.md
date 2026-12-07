@@ -42,15 +42,20 @@ error recurrentes. Sirve como contexto, ya no como regla
 
 ## Comandos
 
-No hay build, ni tests automatizados (no hay PHPUnit), ni runner de migraciones. La única verificación
-automática es PHPStan; lo demás se prueba levantando la app.
+No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07, solo
+el dominio de Auth y todavía parcial). Lo demás se prueba levantando la app.
 
 ```bash
-composer install                    # dependencias + autoload PSR-4 (App\ → src/)
+composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
 composer dump-autoload              # regenerar el autoload
 
 vendor/bin/phpstan analyse          # nivel 7 sobre src/, public/ y bin/; hoy da "No errors"
 vendor/bin/phpstan analyse src/Auth/Application/UseCase/Login.php    # un solo archivo
+
+composer test                       # todas las suites de PHPUnit
+vendor/bin/phpunit --testsuite domain                       # una suite
+vendor/bin/phpunit --testdox                                # con los nombres de los casos legibles
+vendor/bin/phpunit tests/Auth/Domain/ValueObject/EmailTest.php    # un solo archivo
 
 php -S localhost:8000 -t public     # API. El front tiene http://localhost:8000 fijo en frontend/shared/api.js
 php -S localhost:3000 -t frontend   # front estático (sirve cualquier servidor con raíz en frontend/)
@@ -117,9 +122,18 @@ PHPStan nivel 7 sin errores                      ✓
   - Si el refresh funciona pero `/auth/me` sigue en 401, `me()` devuelve `'no-session'` y nadie redirige
     (visto con servidor simulado; no se conoce un camino real que lo provoque)
 
+**En curso (desde 2026-12-07): tests automatizados del backend.** PHPUnit 12 instalado; primer test:
+`Email`. Siguen el resto de value objects de Auth, luego entidades, luego casos de uso.
+
+- Visto al preparar los tests, sin decidir: `UserName` y `LastName` miden con `strlen` (bytes), no
+  letras. Aceptan "Añ" (2 letras), rechazan 17 "ñ" por pasar de 32, y aceptan un nombre de solo espacios
+  (ejecutado a mano con `UserName`; `LastName` tiene el mismo código)
+- Visto al instalar PHPUnit, sin decidir: `composer audit` reporta 8 avisos de seguridad en
+  `phpmailer/phpmailer` 7.1.1, todos corregidos en 7.4.0 (inyección de cabeceras y de direcciones, ReDoS)
+
 **Orden propuesto el 2026-12-04 (sin aprobar todavía por el usuario):** pendientes del guard (cerrados el
-2026-12-05) → terminar la vista de perfil (escrita el 2026-12-05) → tests automatizados (hoy no hay
-ninguno) → Training.
+2026-12-05) → terminar la vista de perfil (escrita el 2026-12-05) → tests automatizados (empezados el
+2026-12-07) → Training.
 
 **Siguiente bounded context:** Training (rutinas de ejercicio + progreso).
 
@@ -331,6 +345,22 @@ Principios que sostienen esa tabla:
 - `fetchAPI` refresca ante `ACCESS_TOKEN_EXPIRED` en cualquier ruta, y ante `TOKEN_INVALID` **solo** en
   `/auth/me`: el backend usa ese mismo `code` para los tokens de verificación (confirmar cuenta,
   recuperar contraseña), y refrescar ahí mandaría al login a un visitante anónimo
+
+### Tests
+- `tests/` **replica la estructura de `src/`** (`tests/Auth/Domain/ValueObject/EmailTest.php` prueba
+  `src/Auth/Domain/ValueObject/Email.php`). La capa ya va en la ruta y de ella sale la suite de
+  `phpunit.xml`: `Domain` y `Application` sin base de datos ni red; `Infrastructure` serán los de
+  integración. Se descartó separar primero por tipo (`tests/Unit/...`) porque repetía la clasificación que
+  ya dan las capas (decidido el 2026-12-07)
+- Namespace `Tests\` en `autoload-dev`: el autoload de producción no carga los tests
+- Configuración estricta: deprecations, notices, warnings y tests "risky" cuentan como fallo, y cada clase
+  declara qué cubre con `#[CoversClass]`
+- Nombres de los métodos en inglés y en forma de frase (`it_rejects_a_malformed_email_as_client_input`),
+  porque `--testdox` los convierte en la lista legible. Los nombres de los data sets, en español
+- Un test que destapa un bug del dominio se reporta al usuario y se decide aparte; el test no se ajusta
+  para que pase
+- Un test nuevo se comprueba rompiendo a propósito el código que prueba: si no falla, no prueba nada
+- PHPStan no analiza `tests/` (no está en `phpstan.neon`); el primer test sí pasa limpio a nivel 7
 
 ### Infraestructura y operación
 - UTC en toda la app (`date_default_timezone_set` en ambos bootstraps) y en la BD
