@@ -48,8 +48,8 @@ error recurrentes. Sirve como contexto, ya no como regla
 No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07, por
 ahora el dominio, es decir value objects y entidades, los casos de uso `AccountConfirm`, `Login`,
 `Refresh`, `Logout`, `LogoutAll`, `RegisterUser`, `RegisterUserWithRole`, `CreateAdminUser`,
-`PasswordRecovery` y `VerifyResetPasswordToken`, el servicio `CreateUserService` y el adaptador
-`PasswordHash`). Lo demás se prueba levantando la app.
+`PasswordRecovery`, `VerifyResetPasswordToken` y `ResetPassword`, el servicio `CreateUserService` y el
+adaptador `PasswordHash`). Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -170,7 +170,14 @@ siempre y uno mal escrito 400 `INVALID_INPUT`, sin tokens nuevos en la base. No 
 que tiene cuenta (mandaría un correo). De `VerifyResetPasswordToken`, que solo mira (el token no se
 gasta, porque después sirve para `ResetPassword`) y sus tres rechazos: no existe, es de otro flujo o
 caducó. Probado en una copia de la API: un token que no existe da 401 `TOKEN_INVALID` y sin el
-parámetro 400 `INCOMPLETE_PAYLOAD`. Siguen los demás.
+parámetro 400 `INCOMPLETE_PAYLOAD`. De `ResetPassword`, que en una transacción guarda la contraseña
+nueva, gasta el token y cierra todas las sesiones del usuario (y ninguna de otro); que el token se mira
+antes que la contraseña; que una contraseña que no cumple la regla no gasta el token; y que no cambia
+nada más de la cuenta: una sin confirmar sigue sin confirmar (así estaba; quedó fijado tal cual).
+Probado en una copia de la API con un token que no existe: 401 `TOKEN_INVALID`, también con una
+contraseña corta. No se probó un cambio de contraseña real por HTTP (haría falta un token, y pedirlo
+manda un correo). Límite conocido: cerrar las sesiones borra los refresh tokens, pero un access token
+ya emitido sigue valiendo hasta que caduca (15 minutos). Siguen los demás.
 
 - Visto al probar `VerifyResetPasswordToken`, sin decidir: **el token de recuperación viaja en la URL**
   (`GET /auth/verify-reset-token?confirmation=…`) y el servidor web lo escribe entero en su registro de
