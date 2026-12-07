@@ -16,7 +16,7 @@ Motivación real: migrar un proyecto laboral existente de "código espagueti" a 
 **How to apply:** The user owns the design decisions (bounded contexts, ports, adapters, domain entities).
 Propose options with their trade-offs and wait for the choice; never decide silently.
 
-### Modo de trabajo: desarrollo asistido por IA (rama `feat-to-claudio`, desde 2026-12-04)
+### Modo de trabajo: desarrollo asistido por IA (desde 2026-12-04; empezó en la rama `feat-to-claudio`, ya fusionada)
 
 El usuario dirige y revisa; Claude escribe el código. Objetivo declarado: aprender a construir software y
 poder demostrar sus habilidades al postularse a empresas. Lo que tiene que quedar demostrable es su
@@ -32,6 +32,9 @@ criterio (decidir, revisar, verificar), así que cada cambio debe poder explicar
 - **Respetar las decisiones ya tomadas** en este archivo (arquitectura, tabla de errores, deuda aceptada).
   Si un cambio contradice una, avisar antes. Registrar aquí cada decisión nueva que tome
 - **Una decisión a la vez.** Las revisiones con muchos hallazgos y opciones juntas lo saturaron (2026-11-19)
+- **Se trabaja en `main`, sin worktrees.** Claude no hace commits: deja los cambios sin commit y el usuario
+  los revisa y hace el commit. Se descartaron los worktrees por grupo de tests: los grupos van en serie y
+  todos tocan CLAUDE.md (decidido el 2026-12-07)
 - Conversar en español
 
 Etapa anterior, modo tutor (Claude no escribía código): sigue en la rama `feat-to-learn`.
@@ -43,7 +46,7 @@ error recurrentes. Sirve como contexto, ya no como regla
 ## Comandos
 
 No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07, por
-ahora los value objects, la entidad `VerificationToken` y el adaptador `PasswordHash`). Lo demás se prueba
+ahora el dominio, es decir value objects y entidades, y el adaptador `PasswordHash`). Lo demás se prueba
 levantando la app.
 
 ```bash
@@ -139,9 +142,10 @@ PHPStan nivel 7 sin errores                      ✓
 
 **En curso (desde 2026-12-07): tests automatizados del backend.** PHPUnit 12 instalado. Con tests: todos
 los value objects de Auth y `UUIDv7` de Shared (los enums `RoleType` y `TokenType` no tienen lógica que
-probar), y la entidad `VerificationToken`, incluido el orden tipo → caducidad de `ensureTokenValid()`
-(un token caducado y del flujo equivocado debe salir como `TOKEN_INVALID`). Siguen las otras entidades
-(`User`, `RefreshToken`, `Role`), luego los casos de uso.
+probar) y las cuatro entidades. De `VerificationToken`, el orden tipo → caducidad de `ensureTokenValid()`
+(un token caducado y del flujo equivocado debe salir como `TOKEN_INVALID`); de `User`, que `register()`
+deja un solo `UserRegistered`, que `pullDomainEvents()` vacía la lista y que los cambios mueven
+`updatedAt` y no `createdAt`. Siguen los casos de uso.
 
 - Hecho el 2026-12-07: `RawPassword::create()` medía bytes y dejaba pasar contraseñas de 4 caracteres con
   "ñ" o tildes, o de 2 emojis. Corregido con el test primero (ver Decisiones → Dominio). Probado también
