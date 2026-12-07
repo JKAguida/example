@@ -47,8 +47,8 @@ error recurrentes. Sirve como contexto, ya no como regla
 
 No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07, por
 ahora el dominio, es decir value objects y entidades, los casos de uso `AccountConfirm`, `Login`,
-`Refresh`, `Logout`, `LogoutAll` y `RegisterUser`, el servicio `CreateUserService` y el adaptador
-`PasswordHash`). Lo demás se prueba levantando la app.
+`Refresh`, `Logout`, `LogoutAll`, `RegisterUser` y `RegisterUserWithRole`, el servicio
+`CreateUserService` y el adaptador `PasswordHash`). Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -156,7 +156,18 @@ ya usado no vuelve a servir. De `Logout`, que es idempotente y cierra solo la se
 también es idempotente y que borra la cookie al final. De `CreateUserService`, qué deja una cuenta nueva:
 sin confirmar, contraseña hasheada, token de confirmación, solo el rol base y el evento `UserRegistered`
 pendiente. De `RegisterUser`, lo suyo: una transacción, el evento una sola vez y después del commit, y
-rollback sin aviso si algo falla. Siguen los demás.
+rollback sin aviso si algo falla. De `RegisterUserWithRole`, la autorización fina: solo un admin crea
+cuentas, el permiso se mira antes que el rol pedido, un rol que no existe es error del cliente, y el rol
+pedido se suma al base dentro de la misma transacción. Siguen los demás.
+
+- Visto al probar `RegisterUserWithRole`, sin decidir: **si el admin pide `user_role`, el rol base se
+  asigna dos veces** a la cuenta nueva (una en `CreateUserService`, otra en el caso de uso). `user_roles`
+  tiene clave primaria `(roleId, userId)` y PDO lanza excepciones, así que el segundo `INSERT` fallaría,
+  la transacción se desharía y saldría un 500 `SERVER_ERROR`: un admin no podría crear un usuario normal.
+  Ejecutado en memoria que se pide dos veces la misma pareja; leídos de la base real la clave primaria y
+  el modo de errores. **No ejecutado contra MySQL** (sería escribir en la base). Los tests no fijan ese
+  caso, y el fake no lo detecta porque acepta la asignación repetida. El front todavía no llama a
+  `/auth/create-user`
 
 - Visto al probar `RegisterUser`, sin decidir: el registro **revela si un email ya tiene cuenta** (409
   `UNIQUE_EXCEPTION`, como dice la tabla de errores), mientras que `Login` lo esconde. No figura en la
