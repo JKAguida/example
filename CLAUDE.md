@@ -42,8 +42,8 @@ error recurrentes. Sirve como contexto, ya no como regla
 
 ## Comandos
 
-No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07, solo
-el dominio de Auth y todavía parcial). Lo demás se prueba levantando la app.
+No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07, por
+ahora solo los value objects). Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -122,9 +122,21 @@ PHPStan nivel 7 sin errores                      ✓
   - Si el refresh funciona pero `/auth/me` sigue en 401, `me()` devuelve `'no-session'` y nadie redirige
     (visto con servidor simulado; no se conoce un camino real que lo provoque)
 
-**En curso (desde 2026-12-07): tests automatizados del backend.** PHPUnit 12 instalado. Con tests:
-`Email`, `UserName`, `LastName`. Siguen el resto de value objects de Auth, luego entidades, luego casos de
-uso.
+**En curso (desde 2026-12-07): tests automatizados del backend.** PHPUnit 12 instalado. Con tests: todos
+los value objects de Auth y `UUIDv7` de Shared (los enums `RoleType` y `TokenType` no tienen lógica que
+probar). Siguen las entidades, luego los casos de uso.
+
+- Visto al escribir los tests, sin decidir (cada uno se comprobó ejecutando el value object; ninguno tiene
+  test todavía, porque fijaría el comportamiento actual):
+  1. `RawPassword::create()` mide la longitud con `strlen` (bytes): `"ññññ"`, 4 caracteres, pasa el
+     mínimo de 8. El mismo bug que tenían `UserName` y `LastName`
+  2. `Password::create()` solo exige que el hash no esté vacío: un hash guardado roto (`"abc"`) pasa, y
+     el login responde `BAD_CREDENTIALS` en vez de un 500 que avise del dato corrupto
+  3. `RoleId::equals()` pide un `UserId`: comparar dos `RoleId` da `TypeError`, y comparar un `RoleId`
+     con un `UserId` funciona. Nadie lo llama hoy
+  4. `UUIDv7::fromString()` acepta cualquier UUID, no solo los de versión 7: el nulo, un v4, uno entre
+     llaves (que se guarda con las llaves) o en mayúsculas (y entonces `equals()` no lo iguala al mismo
+     id en minúsculas)
 
 - Hecho el 2026-12-07: `UserName` y `LastName` medían bytes y aceptaban nombres de solo espacios.
   Corregidos con el test primero (ver Decisiones → Dominio)
@@ -208,6 +220,7 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
 - `public/index.php`: sus `addListener()`. También `bin/cli.php` si un comando dispara el evento (hoy solo
   registra `UserRegistered`)
 - `database/migrations/`: siguiente número
+- `phpunit.xml`: su carpeta `tests/<Contexto>/Domain` en la suite `domain`
 
 ---
 
@@ -375,6 +388,12 @@ Principios que sostienen esa tabla:
   `phpunit.xml`: `Domain` y `Application` sin base de datos ni red; `Infrastructure` serán los de
   integración. Se descartó separar primero por tipo (`tests/Unit/...`) porque repetía la clasificación que
   ya dan las capas (decidido el 2026-12-07)
+- La suite `domain` junta el dominio de todos los contextos (`tests/Auth/Domain`, `tests/Shared/Domain`):
+  un bounded context nuevo suma su carpeta en `phpunit.xml`
+- Un value object que delega su regla en otro (`UserId`, `RoleId` y `TokenId` en `UUIDv7`) solo prueba
+  que la usa, con `#[UsesClass]`; los casos de la regla van en el test del que la tiene
+- Lo que depende de la hora se prueba sin reloj falso: se acota entre un "antes" y un "después" medidos en
+  el test (caducidad de un token nuevo) o se usan fechas lejos del límite (un minuto antes o después)
 - Namespace `Tests\` en `autoload-dev`: el autoload de producción no carga los tests
 - Configuración estricta: deprecations, notices, warnings y tests "risky" cuentan como fallo, y cada clase
   declara qué cubre con `#[CoversClass]`

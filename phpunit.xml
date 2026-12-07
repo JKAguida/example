@@ -24,6 +24,7 @@
     <testsuites>
         <testsuite name="domain">
             <directory>tests/Auth/Domain</directory>
+            <directory>tests/Shared/Domain</directory>
         </testsuite>
     </testsuites>
 
