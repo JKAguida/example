@@ -12,7 +12,8 @@ final class RawPassword {
     }
 
     public static function create(string $passTxt) : self {
-        return strlen($passTxt) < 8 ? throw new InvalidInputException("La longitud de la contraseña debe ser mayor o igual a 8 caracteres") : new self($passTxt);
+        // mb_strlen cuenta caracteres: "ñ" ocupa 2 bytes y un emoji 4, y strlen los contaría dos o cuatro veces.
+        return mb_strlen($passTxt,'UTF-8') < 8 ? throw new InvalidInputException("La longitud de la contraseña debe ser mayor o igual a 8 caracteres") : new self($passTxt);
     }
 
     public static function fromString(string $pass): self {

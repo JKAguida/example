@@ -19,6 +19,10 @@ use PHPUnit\Framework\TestCase;
 #[CoversClass(RawPassword::class)]
 final class RawPasswordTest extends TestCase
 {
+    /**
+     * El mínimo es de 8 caracteres, no de 8 bytes. Una "ñ" o una letra con tilde ocupa 2 bytes en UTF-8 y un
+     * emoji 4, así que contar bytes deja pasar contraseñas de 4 caracteres, o de 2.
+     */
     #[Test]
     #[DataProvider('passwordsLongEnough')]
     public function it_accepts_a_new_password_of_at_least_8_characters(string $password): void
@@ -30,8 +34,9 @@ final class RawPasswordTest extends TestCase
     public static function passwordsLongEnough(): array
     {
         return [
-            '8 caracteres, el mínimo' => ['abcdefgh'],
-            'frase larga'             => ['una frase de paso bastante larga'],
+            '8 caracteres, el mínimo'      => ['abcdefgh'],
+            '8 caracteres de 2 bytes'      => [str_repeat('ñ', 8)],
+            'frase larga'                  => ['una frase de paso bastante larga'],
         ];
     }
 
@@ -48,8 +53,11 @@ final class RawPasswordTest extends TestCase
     public static function passwordsTooShort(): array
     {
         return [
-            'vacía'        => [''],
-            '7 caracteres' => ['abcdefg'],
+            'vacía'                              => [''],
+            '7 caracteres'                       => ['abcdefg'],
+            '7 caracteres de 2 bytes (14 bytes)' => [str_repeat('ñ', 7)],
+            '4 caracteres de 2 bytes (8 bytes)'  => ['ñáéí'],
+            '2 emojis (8 bytes)'                 => ["\u{1F512}\u{1F511}"],
         ];
     }
 

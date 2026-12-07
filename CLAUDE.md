@@ -126,10 +126,11 @@ PHPStan nivel 7 sin errores                      ✓
 los value objects de Auth y `UUIDv7` de Shared (los enums `RoleType` y `TokenType` no tienen lógica que
 probar). Siguen las entidades, luego los casos de uso.
 
+- Hecho el 2026-12-07: `RawPassword::create()` medía bytes y dejaba pasar contraseñas de 4 caracteres con
+  "ñ" o tildes, o de 2 emojis. Corregido con el test primero (ver Decisiones → Dominio). Probado también
+  por el registro real en una copia de la API: 400 `INVALID_INPUT` y ningún usuario creado
 - Visto al escribir los tests, sin decidir (cada uno se comprobó ejecutando el value object; ninguno tiene
   test todavía, porque fijaría el comportamiento actual):
-  1. `RawPassword::create()` mide la longitud con `strlen` (bytes): `"ññññ"`, 4 caracteres, pasa el
-     mínimo de 8. El mismo bug que tenían `UserName` y `LastName`
   2. `Password::create()` solo exige que el hash no esté vacío: un hash guardado roto (`"abc"`) pasa, y
      el login responde `BAD_CREDENTIALS` en vez de un 500 que avise del dato corrupto
   3. `RoleId::equals()` pide un `UserId`: comparar dos `RoleId` da `TypeError`, y comparar un `RoleId`
@@ -229,7 +230,8 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
 ### Dominio
 - `PasswordHashInterface` en `Auth/Domain/Service/` (invariante de dominio)
 - `TokenGeneratorInterface` / `TokenValidatorInterface` en `Auth/Application/Security/` — JWT es infraestructura
-- `RawPassword::create()` valida 8 chars; `fromString()` sin validación (login, no revelar política)
+- `RawPassword::create()` valida 8 caracteres contados con `mb_strlen`, no bytes (corregido el 2026-12-07);
+  no recorta ni cambia nada de lo escrito. `fromString()` sin validación (login, no revelar política)
 - `UserName` y `LastName` (misma regla): se recortan los espacios de los extremos y no se guardan; solo
   letras (incluidas áéíóú, ñ y ü) separadas por el espacio simple, así que tabuladores y saltos de línea no
   pasan; la expresión lleva `u` para leer UTF-8 y rechazar bytes inválidos; de 3 a 32 letras contadas con
