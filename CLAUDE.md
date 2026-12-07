@@ -47,7 +47,8 @@ error recurrentes. Sirve como contexto, ya no como regla
 
 No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07, por
 ahora el dominio, es decir value objects y entidades, los casos de uso `AccountConfirm`, `Login`,
-`Refresh`, `Logout` y `LogoutAll` y el adaptador `PasswordHash`). Lo demás se prueba levantando la app.
+`Refresh`, `Logout`, `LogoutAll` y `RegisterUser`, el servicio `CreateUserService` y el adaptador
+`PasswordHash`). Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -152,7 +153,15 @@ Tests): hechos `AccountConfirm`, `Login` y `Refresh`. De `Login` queda fijado qu
 rotación: la sesión vieja se borra, la nueva lleva el navegador y la ip de la petición, y un refresh token
 ya usado no vuelve a servir. De `Logout`, que es idempotente y cierra solo la sesión de ese navegador; de
 `LogoutAll`, que cierra todas las del usuario de la cookie y ninguna de otro (el IDOR que se cerró), que
-también es idempotente y que borra la cookie al final. Siguen los demás.
+también es idempotente y que borra la cookie al final. De `CreateUserService`, qué deja una cuenta nueva:
+sin confirmar, contraseña hasheada, token de confirmación, solo el rol base y el evento `UserRegistered`
+pendiente. De `RegisterUser`, lo suyo: una transacción, el evento una sola vez y después del commit, y
+rollback sin aviso si algo falla. Siguen los demás.
+
+- Visto al probar `RegisterUser`, sin decidir: el registro **revela si un email ya tiene cuenta** (409
+  `UNIQUE_EXCEPTION`, como dice la tabla de errores), mientras que `Login` lo esconde. No figura en la
+  lista de fugas aceptadas a propósito. La alternativa habitual es responder lo mismo en los dos casos y
+  avisar por correo a quien ya tenía cuenta
 
 - Hecho el 2026-12-07: `LogoutAll` no era idempotente, aunque la línea "Logout / LogoutAll (idempotente,
   por cookie)" de arriba lo decía: sin cookie, o con una sesión que ya no existe, lanzaba `TOKEN_INVALID`
@@ -498,6 +507,18 @@ Principios que sostienen esa tabla:
   - Un doble puede tener un método solo para los tests cuando el puerto no deja consultar o preparar algo
     (`InMemoryRefreshTokenRepository::count()`; `CookieManagerSpy::browserSends()`, la cookie que trae el
     navegador, que no cuenta como pedida por la app)
+  - `InMemoryRoleRepository` nace vacío, como la tabla antes de `seed-roles`: cada test guarda los roles
+    que necesita. `InMemoryUserRoleRepository` recibe el de roles y le pregunta, igual que el adaptador
+    real hace un JOIN con `roles`. `EventDispatcherSpy` anota los eventos y no llama a ningún listener,
+    así ningún test manda un correo
+  - **Un colaborador compartido tiene su propio test** (`CreateUserServiceTest`, en
+    `tests/Auth/Application/Service/`) con lo que crea. Los casos de uso que lo usan lo montan de verdad,
+    con los fakes debajo, y solo prueban lo suyo: transacción, eventos y autorización. Así las reglas de
+    "qué es una cuenta nueva" no se repiten en `RegisterUser`, `RegisterUserWithRole` y `CreateAdminUser`
+  - En ese colaborador los fallos solo comprueban la excepción. Que no quede nada guardado lo da la
+    transacción de quien llama, y lo que se comprueba ahí es que se pidió el rollback: el fake no deshace
+  - El orden entre dos espías (el evento sale después del commit) se comprueba con una subclase anónima
+    del espía de eventos que anota qué llevaba la transacción en ese momento
 - Namespace `Tests\` en `autoload-dev`: el autoload de producción no carga los tests
 - Configuración estricta: deprecations, notices, warnings y tests "risky" cuentan como fallo, y cada clase
   declara qué cubre con `#[CoversClass]`
@@ -537,7 +558,10 @@ Principios que sostienen esa tabla:
   sabiendo el riesgo; la red parcial es `RequiresAuthenticationInterface`
 - **Timing enumeration** en Login, PasswordRecovery y ResendConfirmation: el camino "no existe" es
   mucho más rápido que el que verifica contraseña o manda correo
-- **Correo síncrono dentro de la petición**: un SMTP caído tumba el registro. La salida es una cola
+- **Correo síncrono dentro de la petición**: un SMTP caído tumba el registro. Más exacto (fijado por un
+  test de `RegisterUser` el 2026-12-07): la persona recibe un error, pero el commit ya pasó y su cuenta
+  existe; si repite el registro le sale "email ya registrado" y tiene que pedir el reenvío del correo. La
+  salida es una cola
 - **`'refreshTokenJKApp'`** literal en 7 lugares
 - **Logs de depuración**: `[DEBUG_ORIGIN]` por request, 2 `console.log` en `api.js` (uno imprime el
   access token). Se dejan a propósito durante el desarrollo
