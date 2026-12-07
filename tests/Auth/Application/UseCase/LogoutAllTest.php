@@ -15,6 +15,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Tests\Doubles\Auth\Domain\Repository\InMemoryRefreshTokenRepository;
 use Tests\Doubles\Shared\Application\Port\CookieManagerSpy;
 
@@ -23,8 +24,8 @@ use Tests\Doubles\Shared\Application\Port\CookieManagerSpy;
  * cookie, nunca de un id que mande el cliente: así se cerró un IDOR, en el que cualquiera podía cerrar las
  * sesiones de otra persona mandando su id.
  *
- * Falta qué pasa sin cookie o con una sesión que ya no existe: hoy lanza TOKEN_INVALID, y CLAUDE.md dice que
- * es idempotente. Está pendiente de decidir (ver CLAUDE.md, Estado).
+ * Es idempotente, igual que Logout: sin cookie, o con una sesión que ya no existe, no falla. En esos casos
+ * no se sabe de quién son las sesiones, así que no cierra ninguna.
  */
 #[CoversClass(LogoutAll::class)]
 #[UsesClass(RefreshToken::class)]
@@ -76,9 +77,82 @@ final class LogoutAllTest extends TestCase
         self::assertSame(1, $this->sessions->count());
     }
 
+    #[Test]
+    public function without_a_cookie_it_does_nothing_and_does_not_fail(): void
+    {
+        $this->storeSessionOf(self::ANA);
+
+        $this->logoutAll();
+
+        self::assertSame(1, $this->sessions->count());
+    }
+
+    /**
+     * La cookie se borra para que el navegador no la siga mandando. Sin la sesión no se sabe quién es el
+     * usuario, así que las sesiones que haya guardadas se quedan como están.
+     */
+    #[Test]
+    public function a_cookie_of_a_session_that_no_longer_exists_is_removed_without_closing_any_session(): void
+    {
+        $this->storeSessionOf(self::ANA);
+        $this->cookies->browserSends(self::COOKIE, str_repeat('0a', 32));
+
+        $this->logoutAll();
+
+        self::assertNull($this->cookies->get(self::COOKIE));
+        self::assertSame(1, $this->sessions->count());
+    }
+
+    #[Test]
+    public function closing_all_sessions_twice_does_not_fail(): void
+    {
+        $session = $this->storeSessionOf(self::ANA);
+        $this->cookies->browserSends(self::COOKIE, $session->tokenValue()->value());
+
+        $this->logoutAll();
+        $this->cookies->browserSends(self::COOKIE, $session->tokenValue()->value());
+        $this->logoutAll();
+
+        self::assertSame(0, $this->sessions->count());
+        self::assertNull($this->cookies->get(self::COOKIE));
+    }
+
+    /**
+     * La cookie se borra al final. Si cerrar las sesiones falla, se queda, y un segundo intento todavía sabe
+     * de quién son. Borrada antes, ese segundo intento respondería "cerradas" sin haber cerrado ninguna.
+     */
+    #[Test]
+    public function if_the_sessions_cannot_be_closed_the_cookie_stays_for_a_second_try(): void
+    {
+        $this->sessions = new class extends InMemoryRefreshTokenRepository {
+            public function deleteAll(UserId $userId): void
+            {
+                throw new RuntimeException('la base no responde');
+            }
+        };
+        $session = $this->storeSessionOf(self::ANA);
+        $this->cookies->browserSends(self::COOKIE, $session->tokenValue()->value());
+
+        $error = $this->failureOfLogoutAll();
+
+        self::assertSame('la base no responde', $error->getMessage());
+        self::assertSame($session->tokenValue()->value(), $this->cookies->get(self::COOKIE));
+    }
+
     private function logoutAll(): void
     {
         (new LogoutAll($this->sessions, $this->cookies))->logoutAll();
+    }
+
+    private function failureOfLogoutAll(): \Throwable
+    {
+        try {
+            $this->logoutAll();
+        } catch (\Throwable $e) {
+            return $e;
+        }
+
+        self::fail('Se esperaba que cerrar las sesiones fallara');
     }
 
     private function storeSessionOf(string $userId): RefreshToken

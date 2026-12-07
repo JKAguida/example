@@ -3,7 +3,6 @@
 namespace App\Auth\Application\UseCase;
 use App\Auth\Domain\Repository\RefreshTokenRepositoryInterface;
 use App\Shared\Application\Port\CookieManagerInterface;
-use App\Auth\Domain\Exception\InvalidTokenException;
 use App\Auth\Domain\ValueObject\TokenValue;
 
 
@@ -14,12 +13,15 @@ final class LogoutAll {
         private readonly CookieManagerInterface $cookieManager
     ){}
 
+    // Idempotente, como Logout: sin cookie, o con una sesión que ya no existe, no falla.
     public function logoutAll():void {
         $refreshTokenValue = $this->cookieManager->get('refreshTokenJKApp');
-        if(!$refreshTokenValue) throw new InvalidTokenException();
+        if(!$refreshTokenValue) return;
         $refreshToken = $this->tokenRefreshRepository->findByTokenValue(TokenValue::fromString($refreshTokenValue));
-        if(!$refreshToken) throw new InvalidTokenException();
-        $this->tokenRefreshRepository->deleteAll($refreshToken->userId());
+        // Sin la sesión no se sabe de quién son las demás, así que no se cierra ninguna.
+        if($refreshToken) $this->tokenRefreshRepository->deleteAll($refreshToken->userId());
+        // La cookie se borra al final: si cerrar las sesiones falla, se queda y un segundo intento
+        // todavía sabe de quién son. Borrada antes, ese segundo intento respondería "cerradas" sin cerrar nada.
         $this->cookieManager->delete('refreshTokenJKApp');
     }
 }

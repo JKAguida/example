@@ -151,13 +151,16 @@ Tests): hechos `AccountConfirm`, `Login` y `Refresh`. De `Login` queda fijado qu
 `SameSite=Lax`, 7 días), el rehash silencioso y que una cookie fallida borra la sesión. De `Refresh`, la
 rotación: la sesión vieja se borra, la nueva lleva el navegador y la ip de la petición, y un refresh token
 ya usado no vuelve a servir. De `Logout`, que es idempotente y cierra solo la sesión de ese navegador; de
-`LogoutAll`, que cierra todas las del usuario de la cookie y ninguna de otro (el IDOR que se cerró).
-Siguen los demás.
+`LogoutAll`, que cierra todas las del usuario de la cookie y ninguna de otro (el IDOR que se cerró), que
+también es idempotente y que borra la cookie al final. Siguen los demás.
 
-- Visto al probar `LogoutAll`, sin decidir: **no es idempotente**, aunque la línea "Logout / LogoutAll
-  (idempotente, por cookie)" de arriba lo diga. Sin cookie, o con una sesión que ya no existe, lanza
-  `TOKEN_INVALID` y no borra la cookie. Los tests no fijan ese caso (comprobado: cambiarlo por un `return`
-  no rompe ninguno). El front todavía no llama a `/auth/logout-all-sessions`
+- Hecho el 2026-12-07: `LogoutAll` no era idempotente, aunque la línea "Logout / LogoutAll (idempotente,
+  por cookie)" de arriba lo decía: sin cookie, o con una sesión que ya no existe, lanzaba `TOKEN_INVALID`
+  y no borraba la cookie. Ahora responde éxito en los dos casos, con el test primero (ver Decisiones →
+  Autorización). Probado en una copia de la API: sin cookie y con una cookie desconocida da 200, la
+  segunda con la cabecera que borra la cookie, y la sesión guardada en la base sigue ahí. No se probó
+  cerrar sesiones de verdad por HTTP (haría falta la cookie del usuario). El front todavía no llama a
+  `/auth/logout-all-sessions`
 
 - Visto al probar `Refresh`, sin decidir: la rotación no detecta la **reutilización**. Si alguien roba un
   refresh token y lo usa antes que su dueño, se queda con la sesión, y al dueño simplemente le sale
@@ -385,6 +388,16 @@ Principios que sostienen esa tabla:
   caso de uso, porque depende de los datos
 - Los tres endpoints de sesión (Logout, LogoutAll, Refresh) derivan la identidad del refresh token en
   cookie httpOnly. **Nunca de un id que mande el cliente** (así se cerró un IDOR en LogoutAll)
+- `Logout` y `LogoutAll` son **idempotentes**: sin cookie, o con una sesión que ya no existe, responden
+  éxito y borran la cookie si la había. Precio aceptado en `LogoutAll`: en esos casos responde "Todas las
+  sesiones han sido cerradas" sin cerrar ninguna, porque sin la sesión no se sabe de quién son. Si alguien
+  robó el refresh token y ya lo rotó, la cookie del dueño no vale y su "cerrar todas" no saca al ladrón;
+  eso lo cubriría la detección de reutilización, que sigue sin decidir (ver Estado). Se descartó mantener
+  el 401 `TOKEN_INVALID` (decidido el 2026-12-07)
+- `LogoutAll` borra la cookie **al final**, después de cerrar las sesiones: si la base falla, la cookie se
+  queda y un segundo intento todavía funciona. Borrada antes, ese segundo intento respondería éxito sin
+  cerrar nada. `Logout` la borra primero; ahí un fallo deja una sesión guardada que ya nadie puede usar
+  desde ese navegador
 - `RegisterUser` fija `RoleType::User` en su propio código, sin parámetro: un endpoint público no
   debe tener ningún camino que otorgue privilegios
 - `RegisterUserWithRole` sí recibe el rol, pero verifica `hasRole(Admin)` del solicitante
