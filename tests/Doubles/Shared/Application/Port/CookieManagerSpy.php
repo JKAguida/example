@@ -43,4 +43,10 @@ class CookieManagerSpy implements CookieManagerInterface
     {
         return $this->sets;
     }
+
+    /** Solo para los tests: la cookie que trae el navegador en la petición. No cuenta como pedida por la app. */
+    public function browserSends(string $key, string $value): void
+    {
+        $this->cookies[$key] = $value;
+    }
 }

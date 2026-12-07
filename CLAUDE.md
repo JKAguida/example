@@ -46,8 +46,8 @@ error recurrentes. Sirve como contexto, ya no como regla
 ## Comandos
 
 No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07, por
-ahora el dominio, es decir value objects y entidades, los casos de uso `AccountConfirm` y `Login` y el
-adaptador `PasswordHash`). Lo demás se prueba levantando la app.
+ahora el dominio, es decir value objects y entidades, los casos de uso `AccountConfirm`, `Login` y
+`Refresh` y el adaptador `PasswordHash`). Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -146,9 +146,17 @@ probar) y las cuatro entidades. De `VerificationToken`, el orden tipo → caduci
 (un token caducado y del flujo equivocado debe salir como `TOKEN_INVALID`); de `User`, que `register()`
 deja un solo `UserRegistered`, que `pullDomainEvents()` vacía la lista y que los cambios mueven
 `updatedAt` y no `createdAt`. Casos de uso (suite `application`, con dobles a mano: ver Decisiones →
-Tests): hechos `AccountConfirm` y `Login`. De `Login` queda fijado que "email inexistente" y "contraseña
-incorrecta" salen con la misma excepción y el mismo mensaje, la cookie (`httpOnly`, `secure`,
-`SameSite=Lax`, 7 días), el rehash silencioso y que una cookie fallida borra la sesión. Siguen los demás.
+Tests): hechos `AccountConfirm`, `Login` y `Refresh`. De `Login` queda fijado que "email inexistente" y
+"contraseña incorrecta" salen con la misma excepción y el mismo mensaje, la cookie (`httpOnly`, `secure`,
+`SameSite=Lax`, 7 días), el rehash silencioso y que una cookie fallida borra la sesión. De `Refresh`, la
+rotación: la sesión vieja se borra, la nueva lleva el navegador y la ip de la petición, y un refresh token
+ya usado no vuelve a servir. Siguen los demás.
+
+- Visto al probar `Refresh`, sin decidir: la rotación no detecta la **reutilización**. Si alguien roba un
+  refresh token y lo usa antes que su dueño, se queda con la sesión, y al dueño simplemente le sale
+  `TOKEN_INVALID`. Lo habitual (OWASP) es que, cuando aparece un token ya rotado, se cierren todas las
+  sesiones del usuario. Choca con la deuda del refresh simultáneo entre pestañas, que hoy produce
+  justo ese caso sin que haya robo
 
 - Hecho el 2026-12-07: `Login` comprobaba la confirmación de la cuenta antes que la contraseña, así que
   quien solo conocía un email podía saber, sin la contraseña, que la cuenta existía y estaba sin confirmar.
@@ -467,8 +475,9 @@ Principios que sostienen esa tabla:
     es la contraseña con un prefijo `hash:actual:` o `hash:viejo:`, así cada test elige si hay rehash) y
     `FakeTokenGenerator` (devuelve `access-token:<userId>`). Los tests de aplicación no dependen de
     infraestructura; el hashing y la firma reales los prueban sus adaptadores (decidido el 2026-12-07)
-  - Un fake puede tener un método solo para los tests cuando el puerto no deja consultar algo que hay
-    que comprobar (`InMemoryRefreshTokenRepository::count()`)
+  - Un doble puede tener un método solo para los tests cuando el puerto no deja consultar o preparar algo
+    (`InMemoryRefreshTokenRepository::count()`; `CookieManagerSpy::browserSends()`, la cookie que trae el
+    navegador, que no cuenta como pedida por la app)
 - Namespace `Tests\` en `autoload-dev`: el autoload de producción no carga los tests
 - Configuración estricta: deprecations, notices, warnings y tests "risky" cuentan como fallo, y cada clase
   declara qué cubre con `#[CoversClass]`
