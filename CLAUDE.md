@@ -43,7 +43,8 @@ error recurrentes. Sirve como contexto, ya no como regla
 ## Comandos
 
 No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07, por
-ahora los value objects y el adaptador `PasswordHash`). Lo demás se prueba levantando la app.
+ahora los value objects, la entidad `VerificationToken` y el adaptador `PasswordHash`). Lo demás se prueba
+levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -138,7 +139,9 @@ PHPStan nivel 7 sin errores                      ✓
 
 **En curso (desde 2026-12-07): tests automatizados del backend.** PHPUnit 12 instalado. Con tests: todos
 los value objects de Auth y `UUIDv7` de Shared (los enums `RoleType` y `TokenType` no tienen lógica que
-probar). Siguen las entidades, luego los casos de uso.
+probar), y la entidad `VerificationToken`, incluido el orden tipo → caducidad de `ensureTokenValid()`
+(un token caducado y del flujo equivocado debe salir como `TOKEN_INVALID`). Siguen las otras entidades
+(`User`, `RefreshToken`, `Role`), luego los casos de uso.
 
 - Hecho el 2026-12-07: `RawPassword::create()` medía bytes y dejaba pasar contraseñas de 4 caracteres con
   "ñ" o tildes, o de 2 emojis. Corregido con el test primero (ver Decisiones → Dominio). Probado también
