@@ -43,7 +43,7 @@ error recurrentes. Sirve como contexto, ya no como regla
 ## Comandos
 
 No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07, por
-ahora solo los value objects). Lo demás se prueba levantando la app.
+ahora los value objects y el adaptador `PasswordHash`). Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -53,7 +53,7 @@ vendor/bin/phpstan analyse          # nivel 7 sobre src/, public/ y bin/; hoy da
 vendor/bin/phpstan analyse src/Auth/Application/UseCase/Login.php    # un solo archivo
 
 composer test                       # todas las suites de PHPUnit
-vendor/bin/phpunit --testsuite domain                       # una suite
+vendor/bin/phpunit --testsuite domain                       # una suite (domain o integration)
 vendor/bin/phpunit --testdox                                # con los nombres de los casos legibles
 vendor/bin/phpunit tests/Auth/Domain/ValueObject/EmailTest.php    # un solo archivo
 
@@ -129,10 +129,13 @@ probar). Siguen las entidades, luego los casos de uso.
 - Hecho el 2026-12-07: `RawPassword::create()` medía bytes y dejaba pasar contraseñas de 4 caracteres con
   "ñ" o tildes, o de 2 emojis. Corregido con el test primero (ver Decisiones → Dominio). Probado también
   por el registro real en una copia de la API: 400 `INVALID_INPUT` y ningún usuario creado
+- Hecho el 2026-12-07: un hash guardado roto (`"abc"`, un MD5, la contraseña en texto plano) pasaba por
+  contraseña incorrecta (`BAD_CREDENTIALS`). Ahora `PasswordHash::verify()` lo trata como dato corrupto
+  (500), con el test primero (ver Decisiones → Dominio). Probado: el adaptador real con un hash roto sale
+  como 500 `CORRUPTED_DATA` por el manejador real, y el hash Argon2id del usuario real sigue pasando (login
+  con contraseña incorrecta en una copia de la API: 401). No se probó un login con un hash roto en la base
 - Visto al escribir los tests, sin decidir (cada uno se comprobó ejecutando el value object; ninguno tiene
   test todavía, porque fijaría el comportamiento actual):
-  2. `Password::create()` solo exige que el hash no esté vacío: un hash guardado roto (`"abc"`) pasa, y
-     el login responde `BAD_CREDENTIALS` en vez de un 500 que avise del dato corrupto
   3. `RoleId::equals()` pide un `UserId`: comparar dos `RoleId` da `TypeError`, y comparar un `RoleId`
      con un `UserId` funciona. Nadie lo llama hoy
   4. `UUIDv7::fromString()` acepta cualquier UUID, no solo los de versión 7: el nulo, un v4, uno entre
@@ -221,7 +224,8 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
 - `public/index.php`: sus `addListener()`. También `bin/cli.php` si un comando dispara el evento (hoy solo
   registra `UserRegistered`)
 - `database/migrations/`: siguiente número
-- `phpunit.xml`: su carpeta `tests/<Contexto>/Domain` en la suite `domain`
+- `phpunit.xml`: sus carpetas `tests/<Contexto>/Domain` en la suite `domain` e `Infrastructure` en
+  `integration`
 
 ---
 
@@ -229,6 +233,12 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
 
 ### Dominio
 - `PasswordHashInterface` en `Auth/Domain/Service/` (invariante de dominio)
+- El formato del hash lo comprueba el adaptador, no el value object: `PasswordHash::verify()` lanza
+  `CorruptedPersistedDataException` si `password_get_info()` no reconoce lo guardado, y `Password` solo
+  exige que no esté vacío. Así el dominio sigue sin saber qué algoritmo se usa. Acepta cualquier formato que
+  PHP reconozca (bcrypt incluido), porque el login rehace los hashes viejos. Límite aceptado: solo mira el
+  comienzo, así que un hash cortado que empieza bien sigue saliendo como `BAD_CREDENTIALS`. El mensaje no
+  copia el valor, que podría ser una contraseña guardada en texto plano (decidido el 2026-12-07)
 - `TokenGeneratorInterface` / `TokenValidatorInterface` en `Auth/Application/Security/` — JWT es infraestructura
 - `RawPassword::create()` valida 8 caracteres contados con `mb_strlen`, no bytes (corregido el 2026-12-07);
   no recorta ni cambia nada de lo escrito. `fromString()` sin validación (login, no revelar política)
@@ -387,9 +397,10 @@ Principios que sostienen esa tabla:
 ### Tests
 - `tests/` **replica la estructura de `src/`** (`tests/Auth/Domain/ValueObject/EmailTest.php` prueba
   `src/Auth/Domain/ValueObject/Email.php`). La capa ya va en la ruta y de ella sale la suite de
-  `phpunit.xml`: `Domain` y `Application` sin base de datos ni red; `Infrastructure` serán los de
-  integración. Se descartó separar primero por tipo (`tests/Unit/...`) porque repetía la clasificación que
-  ya dan las capas (decidido el 2026-12-07)
+  `phpunit.xml`: `Domain` y `Application` sin base de datos ni red; `Infrastructure` va en la suite
+  `integration`, que prueba cada adaptador con lo que usa de verdad (hoy `PasswordHash` con Argon2id real,
+  unas decenas de milisegundos por verificación). Se descartó separar primero por tipo (`tests/Unit/...`)
+  porque repetía la clasificación que ya dan las capas (decidido el 2026-12-07)
 - La suite `domain` junta el dominio de todos los contextos (`tests/Auth/Domain`, `tests/Shared/Domain`):
   un bounded context nuevo suma su carpeta en `phpunit.xml`
 - Un value object que delega su regla en otro (`UserId`, `RoleId` y `TokenId` en `UUIDv7`) solo prueba

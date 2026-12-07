@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
     Los tests replican la estructura de src/: la capa va en la ruta y de ella sale la suite.
-    domain y application no tocan base de datos ni red; integration (Infrastructure) llegará después.
+    domain y application no tocan base de datos ni red; integration (Infrastructure) prueba los adaptadores
+    con lo que usan de verdad, y por eso es más lenta.
     Los comandos para ejecutarlos están en CLAUDE.md, sección Comandos.
 -->
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -25,6 +26,9 @@
         <testsuite name="domain">
             <directory>tests/Auth/Domain</directory>
             <directory>tests/Shared/Domain</directory>
+        </testsuite>
+        <testsuite name="integration">
+            <directory>tests/Auth/Infrastructure</directory>
         </testsuite>
     </testsuites>
 

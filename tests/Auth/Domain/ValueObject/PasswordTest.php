@@ -13,6 +13,7 @@ use PHPUnit\Framework\TestCase;
 /**
  * Password es el hash (el guardado en la base o el recién calculado), nunca lo que escribe el cliente.
  * Por eso un hash vacío es un problema del servidor: CorruptedPersistedDataException (500 + log).
+ * Si el formato es de un hash no lo decide este value object sino el adaptador: ver PasswordHashTest.
  */
 #[CoversClass(Password::class)]
 final class PasswordTest extends TestCase
