@@ -35,16 +35,163 @@ body {
     min-height: 100dvh;
 }
 
+/* Un elemento propio (custom element) nace como "inline"; aquí hacen de bloque. */
+jk-header,
+jk-footer,
+jk-navigation {
+    display: block;
+}
+
 .layout__header {
-    
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem 2rem;
+    padding: 1.2rem 2rem;
+    background: var(--secondary-bg);
+    color: var(--secondary-color);
 }
 
 .layout__main {
-
+    padding: 2rem;
 }
 
 .layout__footer {
+    padding: 2rem;
+    background: var(--secondary-bg);
+    color: var(--secondary-color);
+}
 
+.layout__header a:focus-visible,
+.layout__header button:focus-visible,
+.layout__footer a:focus-visible {
+    outline: .2rem solid var(--secondary-color);
+    outline-offset: .2rem;
+}
+
+/*header*/
+.logo a {
+    font-size: 2.4rem;
+    color: inherit;
+    text-decoration: none;
+}
+
+.nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem 2rem;
+}
+
+.nav a {
+    padding-block: .8rem;
+    color: inherit;
+    text-decoration: none;
+}
+
+.nav a:hover {
+    text-decoration: underline;
+}
+
+.footer__nav .nav {
+    justify-content: center;
+}
+
+/* Botón de hamburguesa: solo existe en pantallas chicas (se oculta desde 768px) */
+.header__toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 4.4rem;
+    height: 4.4rem;
+    background: transparent;
+    border: 1px solid currentColor;
+    border-radius: .5rem;
+    color: inherit;
+    cursor: pointer;
+}
+
+.header__toggle-icon,
+.header__toggle-icon::before,
+.header__toggle-icon::after {
+    display: block;
+    width: 2.2rem;
+    height: .25rem;
+    background: currentColor;
+    border-radius: .2rem;
+    transition: transform 300ms ease-in-out, top 300ms ease-in-out;
+}
+
+.header__toggle-icon {
+    position: relative;
+}
+
+.header__toggle-icon::before,
+.header__toggle-icon::after {
+    content: '';
+    position: absolute;
+    left: 0;
+}
+
+.header__toggle-icon::before {
+    top: -.7rem;
+}
+
+.header__toggle-icon::after {
+    top: .7rem;
+}
+
+/* Menú abierto: las tres barras se vuelven una X */
+.header__toggle[aria-expanded="true"] .header__toggle-icon {
+    background: transparent;
+}
+
+.header__toggle[aria-expanded="true"] .header__toggle-icon::before {
+    top: 0;
+    transform: rotate(45deg);
+}
+
+.header__toggle[aria-expanded="true"] .header__toggle-icon::after {
+    top: 0;
+    transform: rotate(-45deg);
+}
+
+/* El menú ocupa una segunda línea del header y nace cerrado */
+.header__menu {
+    display: none;
+    flex-direction: column;
+    gap: 1.5rem;
+    width: 100%;
+    padding-block: 1rem;
+}
+
+/* El estado lo marca jk-header.js en el aria-expanded del botón; el menú es su hermano siguiente */
+.header__toggle[aria-expanded="true"] + .header__menu {
+    display: flex;
+}
+
+.header__nav .nav {
+    flex-direction: column;
+}
+
+/* Tablet (768px+): sin hamburguesa, el menú va siempre a la vista en la misma línea */
+@media (min-width: 768px) {
+    .header__toggle {
+        display: none;
+    }
+
+    .header__menu {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 3rem;
+        width: auto;
+        padding-block: 0;
+    }
+
+    .header__nav .nav {
+        flex-direction: row;
+    }
 }
 
 /*Utils*/
@@ -167,6 +314,20 @@ input.error {
 
 .form__btn--primary {
     background-color: var(--primary-bg);
+}
+
+/* Va después de .btn a propósito: tienen el mismo peso y gana la regla que aparece más abajo */
+.header__logout {
+    padding: 1rem 1.6rem;
+    font-size: 1.4rem;
+    background: var(--primary-bg);
+    color: var(--primary-color);
+    cursor: pointer;
+}
+
+.header__logout:disabled {
+    opacity: .6;
+    cursor: wait;
 }
 
 

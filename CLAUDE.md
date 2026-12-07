@@ -13,20 +13,30 @@ Personal PHP web app to practice hexagonal architecture + DDD.
 **Why:** Learning exercise. Priorities: architecture correctness first, then OWASP security.
 Motivación real: migrar un proyecto laboral existente de "código espagueti" a hexagonal + DDD. Por eso Auth se quiere production-ready, no de juguete.
 
-**How to apply:** Treat every feature as a teaching opportunity. Push the user to identify bounded contexts, ports, adapters, and domain entities themselves before confirming.
+**How to apply:** The user owns the design decisions (bounded contexts, ports, adapters, domain entities).
+Propose options with their trade-offs and wait for the choice; never decide silently.
 
-### Modo tutor (regla de trabajo)
+### Modo de trabajo: desarrollo asistido por IA (rama `feat-to-claudio`, desde 2026-12-04)
 
-- **No escribir código ni contenido de archivos de la aplicación** (PHP, JS, SQL, HTML/CSS). El usuario lo
-  pidió explícitamente: aprende haciendo, no copiando. La respuesta es guía, explicación y preguntas
-- Si se atasca, no saltar a la solución: llevarlo a (1) pensar los casos borde, (2) trazar qué valor tiene
-  cada variable, (3) contrastar con lo que ya decidió antes
-- **Un cambio, una ejecución.** PHPStan en verde no significa aplicación funcionando: varios bugs reales
-  solo aparecieron al ejecutar
+El usuario dirige y revisa; Claude escribe el código. Objetivo declarado: aprender a construir software y
+poder demostrar sus habilidades al postularse a empresas. Lo que tiene que quedar demostrable es su
+criterio (decidir, revisar, verificar), así que cada cambio debe poder explicarlo él.
+
+- **Plan antes que código** en todo cambio que no sea trivial: qué se va a hacer, qué archivos toca y qué
+  decisiones hay, cada una con sus opciones y una recomendación. Se escribe cuando lo aprueba
+- **Cambios pequeños, una intención cada uno.** Al terminar, resumir qué cambió y por qué, a un nivel que
+  le permita leer el diff y defenderlo en una entrevista
+- **Verificar antes de dar algo por hecho**: PHPStan y ejecutar el camino real (levantar la app, probar en
+  navegador). Decir qué se probó y qué no. PHPStan en verde no significa aplicación funcionando: varios
+  bugs reales solo aparecieron al ejecutar
+- **Respetar las decisiones ya tomadas** en este archivo (arquitectura, tabla de errores, deuda aceptada).
+  Si un cambio contradice una, avisar antes. Registrar aquí cada decisión nueva que tome
+- **Una decisión a la vez.** Las revisiones con muchos hallazgos y opciones juntas lo saturaron (2026-11-19)
 - Conversar en español
-- `feedback_tutor_mode.md` (raíz del repo) es la bitácora de sesiones: qué derivó el usuario por su cuenta,
-  sus patrones de error recurrentes y dónde quedó la última sesión. Leerla al retomar trabajo y contrastar
-  su sección final con el código, porque puede ir por detrás
+
+Etapa anterior, modo tutor (Claude no escribía código): sigue en la rama `feat-to-learn`.
+`feedback_tutor_mode.md` es la bitácora de esa etapa: qué derivó el usuario por su cuenta y sus patrones de
+error recurrentes. Sirve como contexto, ya no como regla
 
 ---
 
@@ -69,7 +79,7 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
 
 ---
 
-## Estado (último commit: 2026-08-24)
+## Estado (último commit: 2026-12-04)
 
 **Bounded Context Auth — TERMINADO.** Identidad, roles y autorización completos, con frontend funcionando end-to-end.
 
@@ -87,8 +97,29 @@ GET /auth/me (datos del usuario + roles)         ✓
 PHPStan nivel 7 sin errores                      ✓
 ```
 
-**En curso:** primera vista protegida del front. `frontend/Auth/Me/` tiene solo el HTML; `me.js` y
-`me.css` están vacíos.
+**Primera vista protegida del front (`frontend/Auth/Me/`) — escrita, falta la revisión del usuario.**
+
+- Hecho: componentes `jk-header`, `jk-footer` y `jk-navigation`, y el guard `me()` en `frontend/shared/api.js`
+- Falta: que el usuario recorra el ciclo con su cuenta contra la API real. Todo lo que depende de una
+  sesión iniciada solo se probó contra una API falsa, porque Claude no tiene cuenta. Los enlaces de
+  `jk-navigation` siguen siendo de relleno (`PATHS_NAVIGATION` con `#`)
+- Hecho el 2026-12-05: estilos del header, footer y perfil, con menú de hamburguesa por debajo de 768px
+- Hecho el 2026-12-05: `me.js` pinta nombre, apellidos, email y roles en `<main>`
+- Hecho el 2026-12-05: tras un login correcto se va a `/Auth/Me/me.html` (constante `HOME_PAGE` en
+  `login.js`, la misma que usa el guard del login); botón "Cerrar sesión" en `jk-header`, que llama a
+  `logout.js`. Con eso el ciclo entrar → perfil → salir ya se puede recorrer
+- Hecho el 2026-12-05, los cuatro pendientes del guard (ver Decisiones → Frontend): valida la copia
+  guardada, devuelve siempre un estado, el login tiene su guard (`hasSession()`) y `refresh()` solo informa
+- Dos casos del guard vistos y sin resolver:
+  - `refresh()` trata como "sin sesión" cualquier respuesta que no sea 200: un 500 o el servidor caído
+    durante el refresh también borran el token, y `fetchAPI` manda al login (leído en el código; ejecutado
+    solo desde `hasSession()` con servidor simulado)
+  - Si el refresh funciona pero `/auth/me` sigue en 401, `me()` devuelve `'no-session'` y nadie redirige
+    (visto con servidor simulado; no se conoce un camino real que lo provoque)
+
+**Orden propuesto el 2026-12-04 (sin aprobar todavía por el usuario):** pendientes del guard (cerrados el
+2026-12-05) → terminar la vista de perfil (escrita el 2026-12-05) → tests automatizados (hoy no hay
+ninguno) → Training.
 
 **Siguiente bounded context:** Training (rutinas de ejercicio + progreso).
 
@@ -257,6 +288,50 @@ Principios que sostienen esa tabla:
 - Instancias cacheadas por petición (PHP es shared-nothing: no hay estado entre peticiones). De eso
   dependen las transacciones: `TransactionManager` y los repositorios reciben la **misma** `\PDO`
 
+### Frontend
+- Varias páginas, sin router: cada URL es un HTML y el navegador hace de router. El equivalente de un
+  guard de ruta es una función que cada página protegida llama al cargar (`me()`); es opt-in, igual que
+  los middlewares del backend
+- Componentes como Custom Elements **sin Shadow DOM**, para que `app.css` (global, BEM) los estilice.
+  Se construyen con `createElement` + `textContent`, nunca `innerHTML` con datos
+- Cada componente pinta en `connectedCallback` y empieza con `replaceChildren()`: puede ejecutarse varias
+  veces y debe dejar siempre lo mismo. Cada módulo importa sus propias dependencias
+- Los Custom Elements se reservan para lo que comparten varias páginas (header, footer, navegación). El
+  contenido propio de una página lo pinta su script: el perfil vive en `me.js`, no en un `<jk-profile>`.
+  Como la copia guardada solo se valida por estructura, la página tolera campos ausentes (pinta un guion).
+  `ROLE_LABELS` en `me.js` traduce los valores de `RoleType` a texto; un rol desconocido se muestra tal
+  cual (decidido el 2026-12-05)
+- **Menú de hamburguesa en `jk-header`** por debajo de 768px (el mismo corte que el resto del CSS, que es
+  mobile-first). El estado abierto/cerrado vive en un solo sitio, el `aria-expanded` del botón: lo escribe
+  el componente, lo lee `app.css` (`.header__toggle[aria-expanded="true"] + .header__menu`) y lo anuncian
+  los lectores de pantalla. Escape cierra y devuelve el foco al botón. No se cierra al hacer clic fuera.
+  El header marca su navegación con `header__nav` para plegar solo esa y no la del footer
+  (decidido el 2026-12-05)
+- En `app.css` el orden importa cuando dos clases pesan lo mismo: `.header__logout` va después de `.btn`
+  para poder cambiarle relleno y tamaño de letra, igual que `.form__btn--primary`
+- El botón de cerrar sesión vive en `jk-header`, no en `jk-navigation`: el footer también pinta la
+  navegación y el botón saldría dos veces. Se apaga mientras responde el servidor (decidido el 2026-12-05)
+- Access token en `sessionStorage` (por pestaña). Una pestaña nueva lo recupera con `/auth/refresh`, que
+  solo necesita la cookie httpOnly. Se descartó `localStorage` para el token por la guía de OWASP
+- Copia del perfil en `localStorage` con fecha, solo para mostrar: nunca decide permisos. El guard no se
+  fía de ella si la pestaña no tiene access token. Se borra en login, logout y refresh fallido
+- Esa copia se valida por **estructura** (JSON válido, `saved_at` numérico, `profile` objeto), no por
+  campos: así `api.js` no necesita saber qué lleva un perfil. También se descarta si `saved_at` es una
+  fecha futura (reloj adelantado al guardar), porque no caducaría. La que no pasa se borra y se pide el
+  perfil al servidor (decidido el 2026-12-05)
+- **`me()` informa, la página decide.** Devuelve siempre `{ state }` y nunca lanza: `'ok'` (con `profile`),
+  `'no-session'` (401) o `'error'` (servidor caído, 500, respuesta ilegible; la sesión puede seguir viva).
+  Mismo estilo que `fetchAPI`. `api.js` no pinta interfaz: el aviso lo muestra cada página
+  (decidido el 2026-12-05)
+- **`refresh()` solo informa; quien manda al login es `fetchAPI`**, en un único lugar, para que cualquier
+  petición futura lo herede. `refresh()` devuelve `true`/`false`, limpia token y copia si falla y es el
+  único dueño de la nota `refreshInProgress` (no recibe parámetros). El login usa `hasSession()`, que le
+  pregunta a `refresh()` directamente y tampoco redirige: la página decide ir a la app. No pasa por
+  `me()` porque eso provocaba un bucle de recargas (decidido el 2026-12-05)
+- `fetchAPI` refresca ante `ACCESS_TOKEN_EXPIRED` en cualquier ruta, y ante `TOKEN_INVALID` **solo** en
+  `/auth/me`: el backend usa ese mismo `code` para los tokens de verificación (confirmar cuenta,
+  recuperar contraseña), y refrescar ahí mandaría al login a un visitante anónimo
+
 ### Infraestructura y operación
 - UTC en toda la app (`date_default_timezone_set` en ambos bootstraps) y en la BD
 - `.env`: `EnvironmentLoader` pasa cada línea tal cual a `putenv()`. Formato `CLAVE=valor` **sin comillas**
@@ -284,3 +359,14 @@ Principios que sostienen esa tabla:
   access token). Se dejan a propósito durante el desarrollo
 - **Fugas aceptadas a propósito** (UX > OWASP estricto): `TOKEN_EXPIRED` y "cuenta no confirmada"
   revelan que el token/la cuenta existen
+- **Copia del perfil compartida, token por pestaña**: si dos personas usan el mismo navegador a la vez en
+  dos pestañas, una puede ver el perfil de la otra mientras sus peticiones salen con su propio token. Se
+  aceptó a cambio de no guardar el token en `localStorage`
+- **Refresh simultáneo entre pestañas** (deducido del código, sin probar): el candado es una variable del
+  módulo, vale dentro de una pestaña. Dos pestañas que refrescan a la vez con la misma cookie chocan con la
+  rotación: la segunda recibe `TOKEN_INVALID` y va al login aunque la sesión siga viva. Desde que el login
+  tiene guard, ahí debería renovar con la cookie nueva y volver a la app, pero a la página de inicio y no
+  a la que estaba (también deducido)
+- **El cliente HTTP conoce una ruta**: el caso especial de `/auth/me` en `fetchAPI` existe porque
+  "no traes access token" y "tu enlace de verificación no vale" comparten `code`. La salida limpia es un
+  `code` propio para "no autenticado" en el middleware

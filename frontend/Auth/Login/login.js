@@ -1,13 +1,17 @@
 import { validations, validateField } from "../../shared/form-validations.js";
-import { fetchAPI, ACCESS_TOKEN_KEY, clearProfileCached } from "../../shared/api.js";
+import { fetchAPI, hasSession, ACCESS_TOKEN_KEY, clearProfileCached } from "../../shared/api.js";
 import { toast } from "../../shared/toast.js";
 
 window.document.addEventListener('DOMContentLoaded', init);
+
+/** A dónde va quien tiene sesión: al terminar el login o al abrir esta página con una sesión viva. */
+const HOME_PAGE = "/Auth/Me/me.html";
 
 let loginForm = null;
 let spinner = null;
 
 function init() {
+    redirectIfSession();
     console.log("[DEBUG]: login loaded");
     spinner = window.document.getElementById('spinner');
     spinner.classList.add('hidden');
@@ -24,6 +28,14 @@ function init() {
         }
     }
     handleSubmit();
+}
+
+// Guard del login: quien ya tiene sesión va directo a la app. Sin `await` en init() a propósito,
+// para que el formulario quede listo sin esperar la respuesta del servidor.
+async function redirectIfSession() {
+    if (await hasSession()) {
+        window.location.replace(HOME_PAGE);
+    }
 }
 
 function handleSubmit() {
@@ -67,9 +79,11 @@ function handleSubmit() {
 
         if (response.ok && response.status) {
             form.reset();
-            toast(null, 'success', response.data.msg);
             window.sessionStorage.setItem(ACCESS_TOKEN_KEY, response.data.data.accessToken);
             clearProfileCached()
+            // Con `return` el spinner sigue a la vista mientras carga la app, en vez de volver a mostrar el formulario.
+            window.location.replace(HOME_PAGE);
+            return;
         }
         form.classList.remove('hidden');
         spinner.classList.add('hidden');
