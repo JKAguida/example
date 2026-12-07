@@ -2,6 +2,9 @@
 //php_sapi_name();   // devuelve "cli" en terminal, "cli-server"/"apache2handler"/etc. en web
 if(php_sapi_name()!=="cli") exit(1);
 
+// Las trazas no copian los argumentos de las funciones: ver public/index.php.
+ini_set('zend.exception_ignore_args', '1');
+ini_set('zend.exception_string_param_max_len', '0');
 date_default_timezone_set('UTC');
 require_once __DIR__.'/../vendor/autoload.php';
 

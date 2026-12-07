@@ -131,13 +131,12 @@ uso.
 - Hecho el 2026-12-07: `UserName::fromString()`, `LastName::fromString()` y `Email::fromString()` para
   los valores guardados. `UserRepository::reconstitute()` ya no usa la regla del cliente en ningún campo
   (ver Decisiones → Dominio)
-- Visto, sin decidir: **el log puede copiar datos personales por la traza.** `HandlerExceptions` registra la
-  excepción previa entera, traza incluida, y PHP puede poner en la traza los argumentos de cada función.
-  En este equipo no pasa: `zend.exception_ignore_args = 1` y `zend.exception_string_param_max_len = 0`,
-  los valores de producción. Con los de `php.ini-development` (`Off` y `15`) se comprobó que un nombre
-  guardado que no cumple la regla aparece en el log, hasta 15 caracteres. Afecta a todo error con excepción
-  encadenada, no solo a los nombres. La salida sería fijar esos dos ajustes en los bootstraps o que el
-  manejador no registre la traza
+- Hecho el 2026-12-07: **el log podía copiar datos personales por la traza.** `HandlerExceptions` registra
+  la excepción previa entera, traza incluida, y con los valores de `php.ini-development` PHP pone en la
+  traza los argumentos de cada función (hasta 15 caracteres de cada texto). Ahora los dos bootstraps fijan
+  esos ajustes (ver Decisiones → Infraestructura). Comprobado con el `public/index.php` y el `bin/cli.php`
+  reales arrancados con los valores de desarrollo: antes del cambio un nombre inventado llegaba al log,
+  después no. No se probó con datos corruptos reales en la base
 - Hecho el 2026-12-07: `phpmailer/phpmailer` 7.1.1 → 7.5.0 por 8 avisos de seguridad (inyección de
   cabeceras y de direcciones, ReDoS, lectura de datos tras el TLS). Solo cambió `composer.lock`; `composer
   audit` queda limpio. Las 18 piezas de PHPMailer que usa `SmtpMailer` son idénticas en las dos versiones
@@ -389,6 +388,13 @@ Principios que sostienen esa tabla:
 
 ### Infraestructura y operación
 - UTC en toda la app (`date_default_timezone_set` en ambos bootstraps) y en la BD
+- **Las trazas no copian argumentos**: ambos bootstraps fijan con `ini_set` `zend.exception_ignore_args = 1`
+  (la traza no apunta ningún valor) y `zend.exception_string_param_max_len = 0` (respaldo: si alguien
+  reactiva el primero, los textos salen como `'...'`; los números seguirían saliendo). Así un nombre, un
+  email o un token no llega al log por la traza, venga como venga el `php.ini` del equipo. Se eligió frente
+  a que `HandlerExceptions` no registre la traza, porque la traza es lo que dice dónde se rompió algo.
+  Precio: **un punto de entrada nuevo tiene que repetir las dos líneas**. Si el servidor bloquea esos
+  ajustes (`php_admin_value`), `ini_set` falla en silencio (decidido el 2026-12-07)
 - `.env`: `EnvironmentLoader` pasa cada línea tal cual a `putenv()`. Formato `CLAVE=valor` **sin comillas**
   aunque el valor lleve espacios (App Password de Gmail): las comillas quedarían dentro del valor.
   Comentarios solo con `#` al inicio de la línea

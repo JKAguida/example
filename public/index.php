@@ -1,4 +1,8 @@
 <?php
+// Las trazas no copian los argumentos de las funciones: pueden ser datos personales y acabarían en el log.
+// No se deja al php.ini de cada equipo, que en desarrollo los copia. Mismas dos líneas en bin/cli.php.
+ini_set('zend.exception_ignore_args', '1');
+ini_set('zend.exception_string_param_max_len', '0');
 date_default_timezone_set('UTC');
 require_once __DIR__.'/../vendor/autoload.php';
 
