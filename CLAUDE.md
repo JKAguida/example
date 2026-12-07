@@ -47,9 +47,9 @@ error recurrentes. Sirve como contexto, ya no como regla
 
 No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07, por
 ahora el dominio, es decir value objects y entidades, los casos de uso `AccountConfirm`, `Login`,
-`Refresh`, `Logout`, `LogoutAll`, `RegisterUser`, `RegisterUserWithRole`, `CreateAdminUser` y
-`PasswordRecovery`, el servicio `CreateUserService` y el adaptador `PasswordHash`). Lo demás se prueba
-levantando la app.
+`Refresh`, `Logout`, `LogoutAll`, `RegisterUser`, `RegisterUserWithRole`, `CreateAdminUser`,
+`PasswordRecovery` y `VerifyResetPasswordToken`, el servicio `CreateUserService` y el adaptador
+`PasswordHash`). Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -167,7 +167,18 @@ cuenta), que el token nuevo sustituye al anterior sin tocar el de confirmación 
 que el aviso lleva el token guardado y que una cuenta sin confirmar también puede pedirlo (así estaba;
 quedó fijado tal cual). Probado en una copia de la API: un email sin cuenta da 200 con el mensaje de
 siempre y uno mal escrito 400 `INVALID_INPUT`, sin tokens nuevos en la base. No se probó con un email
-que tiene cuenta (mandaría un correo). Siguen los demás.
+que tiene cuenta (mandaría un correo). De `VerifyResetPasswordToken`, que solo mira (el token no se
+gasta, porque después sirve para `ResetPassword`) y sus tres rechazos: no existe, es de otro flujo o
+caducó. Probado en una copia de la API: un token que no existe da 401 `TOKEN_INVALID` y sin el
+parámetro 400 `INCOMPLETE_PAYLOAD`. Siguen los demás.
+
+- Visto al probar `VerifyResetPasswordToken`, sin decidir: **el token de recuperación viaja en la URL**
+  (`GET /auth/verify-reset-token?confirmation=…`) y el servidor web lo escribe entero en su registro de
+  accesos (visto en el de `php -S` con un token inventado). El log propio de la app no lo copia. Quien
+  pueda leer ese registro tiene, durante los 30 minutos que vive el token y mientras no se use, un
+  enlace para cambiar la contraseña de esa cuenta. Pasa igual con `GET /auth/confirm` (menos grave: solo
+  confirma la cuenta) y con `POST /auth/reset-password`, que lleva la contraseña en el cuerpo pero el
+  token también en la URL. La salida habitual es mandar el token en el cuerpo de un POST
 
 - Hecho el 2026-12-07: **`bin/cli.php` recortaba la contraseña** que se teclea en `create-admin`
   (`trim()` al leerla y otra vez al armar el DTO). Ni el front ni el backend la recortan, así que una
