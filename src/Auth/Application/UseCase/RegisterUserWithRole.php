@@ -48,8 +48,11 @@ final class RegisterUserWithRole {
         try {
             // Guardar la entidad
             $user = $this->createUserService->execute($userData);
-            // asigación de rol
-            $this->userRoleRepository->assignRoleToUser($user->userId(),$role->roleId());
+            // asigación de rol. La cuenta nueva ya trae el rol base, y asignar un rol que ya se tiene es un
+            // error (user_roles lo rechaza por su clave primaria), así que se pregunta antes.
+            if(!$this->userRoleRepository->hasRole($user->userId(),$roleType)){
+                $this->userRoleRepository->assignRoleToUser($user->userId(),$role->roleId());
+            }
             $this->transactionManager->commit();
         }catch(\Throwable $e){
             $this->transactionManager->rollback();

@@ -46,9 +46,8 @@ use Tests\Doubles\Shared\Application\Port\TransactionManagerSpy;
 /**
  * Un admin crea una cuenta y le da un rol. Es la autorización fina: el middleware ya comprobó que hay
  * sesión, y aquí se comprueba que quien pide es admin. La cuenta la crea CreateUserService (qué se crea lo
- * prueba CreateUserServiceTest), que ya le da el rol base; este caso de uso suma el rol pedido.
- *
- * Falta el caso de pedir el rol base (`user_role`): está pendiente de decidir (ver CLAUDE.md, Estado).
+ * prueba CreateUserServiceTest), que ya le da el rol base; este caso de uso suma el rol pedido si la
+ * cuenta todavía no lo tiene.
  */
 #[CoversClass(RegisterUserWithRole::class)]
 #[UsesClass(CreateUserService::class)]
@@ -100,12 +99,20 @@ final class RegisterUserWithRoleTest extends TestCase
     {
         $this->createAs(self::ADMIN_ID, RoleType::Admin->value);
 
-        $roles = array_map(
-            static fn(Role $role): string => $role->roleType()->value,
-            $this->userRoles->findByUserId($this->storedUser()->userId()),
-        );
-        sort($roles);
-        self::assertSame([RoleType::Admin->value, RoleType::User->value], $roles);
+        self::assertSame([RoleType::Admin->value, RoleType::User->value], $this->rolesOfTheNewAccount());
+    }
+
+    /**
+     * La cuenta nueva ya trae el rol base, y asignar un rol que ya se tiene es un error (la tabla real
+     * rechaza la pareja repetida). Por eso se pregunta antes de asignar: pedir el rol base no lo repite.
+     */
+    #[Test]
+    public function an_admin_creates_an_account_with_the_base_role_without_assigning_it_twice(): void
+    {
+        $this->createAs(self::ADMIN_ID, RoleType::User->value);
+
+        self::assertSame([RoleType::User->value], $this->rolesOfTheNewAccount());
+        self::assertSame(['begin', 'commit'], $this->transaction->calls());
     }
 
     #[Test]
@@ -341,6 +348,18 @@ final class RegisterUserWithRoleTest extends TestCase
         self::assertNotNull($role);
 
         return $role;
+    }
+
+    /** @return list<string> los valores de RoleType de la cuenta recién creada, en orden alfabético */
+    private function rolesOfTheNewAccount(): array
+    {
+        $roles = array_map(
+            static fn(Role $role): string => $role->roleType()->value,
+            $this->userRoles->findByUserId($this->storedUser()->userId()),
+        );
+        sort($roles);
+
+        return $roles;
     }
 
     private function storedUser(): User

@@ -158,16 +158,19 @@ sin confirmar, contraseña hasheada, token de confirmación, solo el rol base y 
 pendiente. De `RegisterUser`, lo suyo: una transacción, el evento una sola vez y después del commit, y
 rollback sin aviso si algo falla. De `RegisterUserWithRole`, la autorización fina: solo un admin crea
 cuentas, el permiso se mira antes que el rol pedido, un rol que no existe es error del cliente, y el rol
-pedido se suma al base dentro de la misma transacción. Siguen los demás.
+pedido se suma al base dentro de la misma transacción, sin repetirlo si es el propio rol base. Siguen
+los demás.
 
-- Visto al probar `RegisterUserWithRole`, sin decidir: **si el admin pide `user_role`, el rol base se
-  asigna dos veces** a la cuenta nueva (una en `CreateUserService`, otra en el caso de uso). `user_roles`
-  tiene clave primaria `(roleId, userId)` y PDO lanza excepciones, así que el segundo `INSERT` fallaría,
-  la transacción se desharía y saldría un 500 `SERVER_ERROR`: un admin no podría crear un usuario normal.
-  Ejecutado en memoria que se pide dos veces la misma pareja; leídos de la base real la clave primaria y
-  el modo de errores. **No ejecutado contra MySQL** (sería escribir en la base). Los tests no fijan ese
-  caso, y el fake no lo detecta porque acepta la asignación repetida. El front todavía no llama a
-  `/auth/create-user`
+- Hecho el 2026-12-07: **si el admin pedía `user_role`, el rol base se asignaba dos veces** a la cuenta
+  nueva (una en `CreateUserService`, otra en `RegisterUserWithRole`). `user_roles` tiene clave primaria
+  `(roleId, userId)` y PDO lanza excepciones, así que el segundo `INSERT` fallaría, la transacción se
+  desharía y saldría un 500: un admin no podría crear un usuario normal. Ahora el caso de uso pregunta
+  con `hasRole()` antes de asignar, con el test primero (ver Decisiones → Aplicación). Para que el test
+  pudiera fallar, el fake pasó a rechazar la pareja repetida, como la base. Ejecutado en memoria: antes
+  se pedía dos veces la misma pareja y ahora una. Leídos de la base real, solo lectura: la clave primaria,
+  el modo de errores y que el `hasRole()` del adaptador real responde bien. **No ejecutado contra MySQL
+  el alta completa** (sería escribir en la base): falta crear un usuario con `user_role` desde una sesión
+  de admin. El front todavía no llama a `/auth/create-user`
 
 - Visto al probar `RegisterUser`, sin decidir: el registro **revela si un email ya tiene cuenta** (409
   `UNIQUE_EXCEPTION`, como dice la tabla de errores), mientras que `Login` lo esconde. No figura en la
@@ -344,6 +347,13 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
   **no** despacha eventos, y **devuelve** lo que creó
 - `CreateUserService` asigna siempre `RoleType::User` → invariante "todo usuario tiene rol base",
   imposible de saltarse desde cualquier punto de entrada
+- **Asignar un rol que el usuario ya tiene es un error de quien llama**, no algo que el repositorio
+  ignore: `user_roles` lo rechaza por su clave primaria. El que pueda repetir pregunta antes con
+  `hasRole()`. `RegisterUserWithRole` lo hace para cualquier rol, sin tratar `user_role` como caso
+  especial, a cambio de una consulta más por cuenta creada. Se descartó que el adaptador ignore la
+  repetición: el cambio estaría en el SQL y todavía no hay tests contra MySQL. Precio: un caso de uso
+  futuro que dé un rol a un usuario que ya existe tiene que preguntar también; si no, falla, y falla
+  ya en sus tests porque el fake lo rechaza igual (decidido el 2026-12-07)
 - Transacciones vía `TransactionManagerInterface`; eventos y cookies **después** del commit
   (son efectos irreversibles)
 - El repositorio reconstituye entidades; el Use Case nunca llama a `reconstitute()`
@@ -511,6 +521,9 @@ Principios que sostienen esa tabla:
     no con interruptores dentro del fake
   - Límite: el fake no hace cumplir lo que hace MySQL (email único, rollback real). Eso, y que fake y
     adaptador se comporten igual, lo cubrirán tests de contrato en la suite `integration`
+  - Excepción a ese límite: `InMemoryUserRoleRepository` sí rechaza asignar un rol que el usuario ya
+    tiene, como la clave primaria de `user_roles`. Aceptarlo en silencio escondió un bug real en
+    `RegisterUserWithRole`. Cuando una regla de la base puede romper un caso de uso, el fake la copia
   - Los puertos cuyo adaptador real es lento o externo también llevan fake: `FakePasswordHash` (su "hash"
     es la contraseña con un prefijo `hash:actual:` o `hash:viejo:`, así cada test elige si hay rehash) y
     `FakeTokenGenerator` (devuelve `access-token:<userId>`). Los tests de aplicación no dependen de

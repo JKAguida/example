@@ -9,6 +9,7 @@ use App\Auth\Domain\Repository\UserRoleRepositoryInterface;
 use App\Auth\Domain\ValueObject\RoleId;
 use App\Auth\Domain\ValueObject\RoleType;
 use App\Auth\Domain\ValueObject\UserId;
+use LogicException;
 
 /**
  * Fake: qué roles tiene cada usuario, en memoria.
@@ -17,8 +18,9 @@ use App\Auth\Domain\ValueObject\UserId;
  * preguntarle al repositorio de roles, y por eso lo recibe. Igual que con el JOIN, un rol asignado que no
  * está en `roles` no aparece.
  *
- * No hace cumplir lo que hace la base: asignar dos veces el mismo rol (clave primaria), o asignarlo a un
- * usuario o un rol que no existe (claves foráneas), aquí no falla.
+ * Asignar un rol que el usuario ya tiene falla, como en la tabla real, que tiene la clave primaria
+ * (roleId, userId). Es un error de quien llama: si puede repetir, pregunta antes con hasRole(). Lo que no
+ * hace cumplir son las claves foráneas: asignar a un usuario o un rol que no existe aquí no falla.
  *
  * No es final para que un test pueda provocar un fallo con una subclase anónima.
  */
@@ -33,6 +35,9 @@ class InMemoryUserRoleRepository implements UserRoleRepositoryInterface
 
     public function assignRoleToUser(UserId $userId, RoleId $roleId): void
     {
+        if (isset($this->assigned[$userId->value()][$roleId->value()])) {
+            throw new LogicException('El usuario ya tiene ese rol: la tabla real rechaza la pareja repetida.');
+        }
         $this->assigned[$userId->value()][$roleId->value()] = $roleId;
     }
 
