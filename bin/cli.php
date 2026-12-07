@@ -90,7 +90,7 @@ try {
             try {
                 echo "Ingrese su contraseña\n";
                 shell_exec('stty -echo');   // apagar eco
-                $rawPass = stdinIsCanceled();
+                $rawPass = stdinLineIsCanceled();   // sin recortar: ver la función
                 shell_exec('stty echo');    // encender de nuevo
                 echo PHP_EOL;               // el Enter del usuario no se imprimió, hazlo tú
             } finally{
@@ -102,7 +102,7 @@ try {
                 trim($userName),
                 trim($lastName),
                 trim($email),
-                trim($rawPass)
+                $rawPass
             );
 
             $useCase->execute($registerUserRequestDTO);
@@ -118,10 +118,17 @@ try {
 }
 
 function stdinIsCanceled():string{
+    return trim(stdinLineIsCanceled());
+}
+
+// Lo tecleado tal cual, quitando solo el salto de línea del Enter. Es para la contraseña: no se recorta,
+// igual que en el registro por la web. Recortada, una contraseña que empieza o acaba en espacio se
+// guardaría distinta de la que se tecleó y el login la rechazaría.
+function stdinLineIsCanceled():string{
     $value = fgets(STDIN);
     if($value===false){
         echo "Cancelando ejeción del script...";
         exit(1);
     }
-    return (string)trim($value);
+    return rtrim($value,"\r\n");
 }

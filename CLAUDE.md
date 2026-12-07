@@ -47,7 +47,7 @@ error recurrentes. Sirve como contexto, ya no como regla
 
 No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07, por
 ahora el dominio, es decir value objects y entidades, los casos de uso `AccountConfirm`, `Login`,
-`Refresh`, `Logout`, `LogoutAll`, `RegisterUser` y `RegisterUserWithRole`, el servicio
+`Refresh`, `Logout`, `LogoutAll`, `RegisterUser`, `RegisterUserWithRole` y `CreateAdminUser`, el servicio
 `CreateUserService` y el adaptador `PasswordHash`). Lo demás se prueba levantando la app.
 
 ```bash
@@ -158,8 +158,20 @@ sin confirmar, contraseña hasheada, token de confirmación, solo el rol base y 
 pendiente. De `RegisterUser`, lo suyo: una transacción, el evento una sola vez y después del commit, y
 rollback sin aviso si algo falla. De `RegisterUserWithRole`, la autorización fina: solo un admin crea
 cuentas, el permiso se mira antes que el rol pedido, un rol que no existe es error del cliente, y el rol
-pedido se suma al base dentro de la misma transacción, sin repetirlo si es el propio rol base. Siguen
-los demás.
+pedido se suma al base dentro de la misma transacción, sin repetirlo si es el propio rol base. De
+`CreateAdminUser` (el CLI `create-admin`), que la cuenta lleva el rol de admin además del base, que sin
+el rol de admin guardado falla antes de abrir la transacción y que manda el mismo aviso que un registro.
+Siguen los demás.
+
+- Hecho el 2026-12-07: **`bin/cli.php` recortaba la contraseña** que se teclea en `create-admin`
+  (`trim()` al leerla y otra vez al armar el DTO). Ni el front ni el backend la recortan, así que una
+  contraseña que empezara o acabara en espacio se guardaba sin ellos y el admin recibía
+  `BAD_CREDENTIALS` al entrar con lo que tecleó. Ahora solo se le quita el salto de línea (ver
+  Decisiones → Infraestructura). El CLI no tiene tests, así que se probó ejecutando el `create-admin`
+  real con `abcdef` más dos espacios y un email ya registrado, para que se detuviera antes de escribir:
+  antes del cambio salía "contraseña de menos de 8 caracteres" y después "email ya registrado", con
+  las tablas iguales. Deshacer cualquiera de las dos mitades del cambio devuelve el fallo. No se probó
+  un alta completa ni el login posterior con una contraseña con espacios
 
 - Hecho el 2026-12-07: **si el admin pedía `user_role`, el rol base se asignaba dos veces** a la cuenta
   nueva (una en `CreateUserService`, otra en `RegisterUserWithRole`). `user_roles` tiene clave primaria
@@ -570,6 +582,9 @@ Principios que sostienen esa tabla:
   pública se **deriva** con `openssl pkey -in private.pem -pubout`, nunca se copia el archivo
 - CLI en `bin/`, nunca en `public/` (raíz web). Contraseñas por entrada interactiva con eco apagado,
   no por argumento (historial de shell y `ps aux`)
+- El CLI no recorta la contraseña: le quita solo el salto de línea del Enter (`stdinLineIsCanceled()`),
+  para guardarla tal como se tecleó, igual que el registro por la web y que `RawPassword`. Nombre,
+  apellidos y email sí se recortan (decidido el 2026-12-07)
 - El CLI y los controllers invocan los mismos casos de uso: dos adaptadores primarios, un dominio
 - Experimento planeado: MySQL en un equipo y PostgreSQL en otro. Nota: las migraciones **ya no son
   portables** (`ENGINE=InnoDB`, `UNIQUE KEY`) — la arquitectura aísla el dominio, no el SQL
