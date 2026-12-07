@@ -122,12 +122,16 @@ PHPStan nivel 7 sin errores                      ✓
   - Si el refresh funciona pero `/auth/me` sigue en 401, `me()` devuelve `'no-session'` y nadie redirige
     (visto con servidor simulado; no se conoce un camino real que lo provoque)
 
-**En curso (desde 2026-12-07): tests automatizados del backend.** PHPUnit 12 instalado; primer test:
-`Email`. Siguen el resto de value objects de Auth, luego entidades, luego casos de uso.
+**En curso (desde 2026-12-07): tests automatizados del backend.** PHPUnit 12 instalado. Con tests:
+`Email`, `UserName`, `LastName`. Siguen el resto de value objects de Auth, luego entidades, luego casos de
+uso.
 
-- Visto al preparar los tests, sin decidir: `UserName` y `LastName` miden con `strlen` (bytes), no
-  letras. Aceptan "Añ" (2 letras), rechazan 17 "ñ" por pasar de 32, y aceptan un nombre de solo espacios
-  (ejecutado a mano con `UserName`; `LastName` tiene el mismo código)
+- Hecho el 2026-12-07: `UserName` y `LastName` medían bytes y aceptaban nombres de solo espacios.
+  Corregidos con el test primero (ver Decisiones → Dominio)
+- Visto al corregirlos, sin decidir: no tienen `fromString()`, y `UserRepository` reconstruye los nombres
+  guardados con `create()`, la regla del cliente. Un nombre guardado que no la pase da 400 INVALID_INPUT
+  en vez de tratarse como dato del servidor, contra "Clasificar por origen del dato". Hoy no afecta a nadie:
+  el único usuario de la base local pasa la regla nueva
 - Visto al instalar PHPUnit, sin decidir: `composer audit` reporta 8 avisos de seguridad en
   `phpmailer/phpmailer` 7.1.1, todos corregidos en 7.4.0 (inyección de cabeceras y de direcciones, ReDoS)
 
@@ -205,6 +209,10 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
 - `PasswordHashInterface` en `Auth/Domain/Service/` (invariante de dominio)
 - `TokenGeneratorInterface` / `TokenValidatorInterface` en `Auth/Application/Security/` — JWT es infraestructura
 - `RawPassword::create()` valida 8 chars; `fromString()` sin validación (login, no revelar política)
+- `UserName` y `LastName` (misma regla): se recortan los espacios de los extremos y no se guardan; solo
+  letras (incluidas áéíóú, ñ y ü) separadas por el espacio simple, así que tabuladores y saltos de línea no
+  pasan; la expresión lleva `u` para leer UTF-8 y rechazar bytes inválidos; de 3 a 32 letras contadas con
+  `mb_strlen`, no bytes (decidido el 2026-12-07)
 - `RefreshToken` entidad separada de `VerificationToken` (ciclos de vida distintos); guarda userAgent e ip
 - `User::register()` recibe el `UserId` desde el Use Case (idempotencia)
 - Domain events: `User` acumula en `$domainEvents[]`, el llamador hace `pullDomainEvents()`
@@ -358,7 +366,8 @@ Principios que sostienen esa tabla:
 - Nombres de los métodos en inglés y en forma de frase (`it_rejects_a_malformed_email_as_client_input`),
   porque `--testdox` los convierte en la lista legible. Los nombres de los data sets, en español
 - Un test que destapa un bug del dominio se reporta al usuario y se decide aparte; el test no se ajusta
-  para que pase
+  para que pase. Si se decide corregir, el test va primero: debe fallar contra el código actual y pasar
+  con el arreglo
 - Un test nuevo se comprueba rompiendo a propósito el código que prueba: si no falla, no prueba nada
 - PHPStan no analiza `tests/` (no está en `phpstan.neon`); el primer test sí pasa limpio a nivel 7
 

@@ -11,10 +11,13 @@ final class LastName {
     }
 
     public static function create(string $txt) : self {
-        if(!preg_match('/^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ\s]+$/',$txt)){
+        // Misma regla que UserName: ver los comentarios allí.
+        $lastName = trim($txt);
+        if(!preg_match('/^[a-zA-ZáéíóúÁÉÍÓÚñÑüÜ ]+$/u',$lastName)){
             throw new InvalidInputException("Solo se admiten letras");
         } else {
-            return strlen($txt) < 3 || strlen($txt) > 32 ? throw new InvalidInputException("Se debe tener al menos 3 letras y un máximo de 32") : new self($txt);
+            $letters = mb_strlen($lastName,'UTF-8');
+            return $letters < 3 || $letters > 32 ? throw new InvalidInputException("Se debe tener al menos 3 letras y un máximo de 32") : new self($lastName);
         }
     }
 
