@@ -9,10 +9,14 @@ use App\Auth\Domain\Repository\RefreshTokenRepositoryInterface;
 use App\Auth\Domain\ValueObject\TokenId;
 use App\Auth\Domain\ValueObject\TokenValue;
 use App\Auth\Domain\ValueObject\UserId;
+use DateTimeImmutable;
 
 /**
  * Fake: un repositorio de sesiones (refresh tokens) que funciona de verdad, pero en memoria.
- * Guarda y devuelve copias rehechas con reconstitute(): ver InMemoryUserRepository.
+ * Guarda y devuelve copias rehechas con reconstitute(), incluida la marca de uso: ver InMemoryUserRepository.
+ *
+ * Como el adaptador de MySQL, guarda también las sesiones ya usadas para renovar (marcadas con rotatedAt),
+ * y de una sesión que ya tenía guardada solo actualiza esa marca.
  *
  * No es final para que un test pueda provocar un fallo con una subclase anónima.
  */
@@ -23,14 +27,18 @@ class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInterface
 
     public function save(RefreshToken $refreshToken): void
     {
-        $this->tokens[$refreshToken->tokenId()->value()] = self::copy($refreshToken);
+        $stored = $this->tokens[$refreshToken->tokenId()->value()] ?? null;
+
+        $this->tokens[$refreshToken->tokenId()->value()] = $stored === null
+            ? self::copy($refreshToken, $refreshToken->rotatedAt())
+            : self::copy($stored, $refreshToken->rotatedAt());
     }
 
     public function findByTokenValue(TokenValue $tokenValue): ?RefreshToken
     {
         foreach ($this->tokens as $stored) {
             if ($stored->tokenValue()->value() === $tokenValue->value()) {
-                return self::copy($stored);
+                return self::copy($stored, $stored->rotatedAt());
             }
         }
 
@@ -47,13 +55,34 @@ class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInterface
         $this->tokens = array_filter($this->tokens, fn(RefreshToken $stored) => !$stored->userId()->equals($userId));
     }
 
-    /** Solo para los tests: el puerto no tiene forma de listar, y a veces hay que saber que no quedó ninguna. */
+    public function deleteExpired(UserId $userId, DateTimeImmutable $now): void
+    {
+        $this->tokens = array_filter(
+            $this->tokens,
+            fn(RefreshToken $stored) => !$stored->userId()->equals($userId)
+                || $stored->refreshTokenExpiration()->value() >= $now,
+        );
+    }
+
+    /**
+     * Solo para los tests: el puerto no tiene forma de listar, y a veces hay que saber que no quedó ninguna.
+     * Cuenta todo lo guardado, como un COUNT(*) de la tabla: también las sesiones ya usadas para renovar.
+     */
     public function count(): int
     {
         return count($this->tokens);
     }
 
-    private static function copy(RefreshToken $token): RefreshToken
+    /** Solo para los tests: las sesiones con las que todavía se puede renovar (ni usadas ni caducadas). */
+    public function liveCount(): int
+    {
+        return count(array_filter(
+            $this->tokens,
+            fn(RefreshToken $stored) => !$stored->wasRotated() && !$stored->isExpired(),
+        ));
+    }
+
+    private static function copy(RefreshToken $token, ?DateTimeImmutable $rotatedAt): RefreshToken
     {
         return RefreshToken::reconstitute(
             $token->tokenId(),
@@ -62,6 +91,7 @@ class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInterface
             $token->userId(),
             $token->userAgent(),
             $token->ip(),
+            $rotatedAt,
         );
     }
 }

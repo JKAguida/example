@@ -19,6 +19,7 @@ final class LogoutAll {
         if(!$refreshTokenValue) return;
         $refreshToken = $this->tokenRefreshRepository->findByTokenValue(TokenValue::fromString($refreshTokenValue));
         // Sin la sesión no se sabe de quién son las demás, así que no se cierra ninguna.
+        // Una sesión ya usada para renovar sigue guardada (marcada) y también vale: dice de quién son.
         if($refreshToken) $this->tokenRefreshRepository->deleteAll($refreshToken->userId());
         // La cookie se borra al final: si cerrar las sesiones falla, se queda y un segundo intento
         // todavía sabe de quién son. Borrada antes, ese segundo intento respondería "cerradas" sin cerrar nada.
