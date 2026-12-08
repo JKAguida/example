@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Shared\Infrastructure\Http;
 
+use App\Shared\Domain\Exception\InvalidInputException;
 use App\Shared\Infrastructure\Http\Exception\IncompletePayloadException;
 use App\Shared\Infrastructure\Http\PayloadValidator;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -13,15 +14,17 @@ use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 
 /**
- * PayloadValidator comprueba **presencia**: que el cliente mandó los campos que el controller va a leer.
- * Si un valor es válido o no lo deciden después los value objects. Lo que falta sale como
- * IncompletePayloadException (400 INCOMPLETE_PAYLOAD), con los nombres de los campos en su contexto, que
- * es lo que la respuesta lleva en `data`.
+ * PayloadValidator comprueba **presencia y tipo**: que el cliente mandó los campos que el controller va a
+ * leer, y que cada uno es texto. Si un valor es válido o no lo deciden después los value objects. Lo que
+ * falta sale como IncompletePayloadException (400 INCOMPLETE_PAYLOAD), con los nombres de los campos en su
+ * contexto, que es lo que la respuesta lleva en `data`. Lo que no es texto sale como InvalidInputException
+ * (400 INVALID_INPUT), el mismo error que un valor inválido (decidido el 2026-12-07).
  *
  * "Presente" quiere decir lo que dice isset(): la clave existe y su valor no es null.
  */
 #[CoversClass(PayloadValidator::class)]
 #[UsesClass(IncompletePayloadException::class)]
+#[UsesClass(InvalidInputException::class)]
 final class PayloadValidatorTest extends TestCase
 {
     /**
@@ -89,25 +92,80 @@ final class PayloadValidatorTest extends TestCase
     }
 
     /**
-     * Un valor vacío no es un campo ausente: el campo vino. Si vale o no lo decide después el value
+     * Un texto vacío no es un campo ausente: el campo vino. Si vale o no lo decide después el value
      * object: un `""` en `email` sale de `Email::create()` como 400 INVALID_INPUT.
      */
     #[Test]
-    #[DataProvider('emptyValuesThatAreStillValues')]
-    public function a_field_with_an_empty_value_counts_as_present(string|int|bool $value): void
+    #[DataProvider('emptyTexts')]
+    public function a_field_with_an_empty_text_counts_as_present(string $value): void
     {
         self::assertNull(self::missingFields(['email' => $value], ['email']));
     }
 
-    /** @return array<string, array{string|int|bool}> */
-    public static function emptyValuesThatAreStillValues(): array
+    /** @return array<string, array{string}> */
+    public static function emptyTexts(): array
     {
         return [
-            'texto vacío'    => [''],
+            'texto vacío'  => [''],
+            'el texto "0"' => ['0'],
+        ];
+    }
+
+    /**
+     * Todos los campos que leen los controllers son texto. Una lista o un objeto llegaba al DTO, que pide
+     * `string`, y PHP lanzaba un TypeError (500). Un número o un booleano PHP lo convertía en texto sin
+     * avisar (`true` → "1"); ahora también es un 400: el front siempre manda texto.
+     */
+    #[Test]
+    #[DataProvider('valuesThatAreNotText')]
+    public function a_field_that_is_not_text_is_rejected_as_client_input(mixed $value): void
+    {
+        $this->expectException(InvalidInputException::class);
+
+        PayloadValidator::validate(['email' => 'ana@example.com', 'rawPassword' => $value], ['email', 'rawPassword']);
+    }
+
+    /** @return array<string, array{mixed}> */
+    public static function valuesThatAreNotText(): array
+    {
+        return [
+            'una lista'      => [['una contraseña']],
+            'un objeto'      => [['clave' => 'una contraseña']],
+            'una lista vacía' => [[]],
+            'un número'      => [12345678],
             'el número cero' => [0],
-            'el texto "0"'   => ['0'],
+            'un decimal'     => [1.5],
+            'true'           => [true],
             'false'          => [false],
         ];
+    }
+
+    /** Si además falta un campo, se dice lo que falta: es la respuesta que trae la lista de campos. */
+    #[Test]
+    public function a_missing_field_is_reported_before_one_that_is_not_text(): void
+    {
+        $missing = self::missingFields(['email' => ['ana@example.com']], ['email', 'rawPassword']);
+
+        self::assertSame(['rawPassword'], $missing);
+    }
+
+    /** Como el de los campos que faltan: el mensaje va al log, nombra los campos y no copia los valores. */
+    #[Test]
+    public function its_message_names_the_fields_that_are_not_text_and_copies_none_of_the_values(): void
+    {
+        try {
+            PayloadValidator::validate(
+                ['userName' => 'Ana', 'email' => ['ana@example.com'], 'rawPassword' => ['una contraseña']],
+                ['userName', 'email', 'rawPassword'],
+            );
+            self::fail('Se esperaba InvalidInputException');
+        } catch (InvalidInputException $e) {
+            self::assertStringContainsString('email', $e->getMessage());
+            self::assertStringContainsString('rawPassword', $e->getMessage());
+            self::assertStringNotContainsString('userName', $e->getMessage());
+            self::assertStringNotContainsString('ana@example.com', $e->getMessage());
+            self::assertStringNotContainsString('una contraseña', $e->getMessage());
+        }
     }
 
     /** `{"email": null}` es lo mismo que no mandar `email`. */

@@ -97,7 +97,7 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   (`tests/Support/Database/`) se niega a tocar una base que no termine en `_test` (o lleve `_test_`) o que
   sea la de `DB_NAME`. Dos ejecuciones a la vez sobre la misma base: la segunda falla con el motivo y se
   usa otra con `DB_TEST_NAME`. También arrancan servidores `php -S` en puertos libres de `127.0.0.1`
-- `composer test` termina en "OK, but there were issues!" con 15 tests incompletos a propósito: son bugs
+- `composer test` termina en "OK, but there were issues!" con 13 tests incompletos a propósito: son bugs
   encontrados y sin decidir (ver Estado), y cada uno explica su fallo en la salida
 - **Migración `006`** (2026-12-07): añade `rotatedAt` a `refresh_tokens`. Sin ella el login y el refresh dan
   500. Aplicada en la base de este equipo el 2026-12-07
@@ -235,10 +235,7 @@ deciden de uno en uno.
 
 - Un error del cliente que sale como 500 en vez de 400 (todos ejecutados; cualquier visitante anónimo los
   provoca y cada uno deja una traza en el log):
-  - **Un campo con el tipo JSON equivocado** (lista u objeto donde va un texto, o `?confirmation[]=x`)
-    pasa `PayloadValidator` y revienta en el DTO. Lo encontraron cuatro ramas (tests incompletos en
-    `LoginControllerTest` y `RegisterControllerTest`). Propuesta: que `PayloadValidator` exija también
-    texto, lo que cambia la decisión "valida presencia" y pide elegir el `code`
+  
   - **Un cuerpo JSON que es un número, un texto o `true`**: `Request::create()` lanza `TypeError` en
     cualquier ruta (test incompleto)
   - **Una cookie mandada como lista** (`refreshTokenJKApp[]=x`): `CookieManager::get()` lanza `TypeError`
@@ -277,6 +274,15 @@ deciden de uno en uno.
     por confirmar
   - `composer.json` no declara `ext-curl`; PHPUnit no fija UTC como los bootstraps
 
+- Hecho el 2026-12-07: **un campo que no es texto ya no da 500.** Una lista o un objeto donde va un texto
+  pasaba `PayloadValidator` (solo miraba presencia) y el DTO lanzaba `TypeError`: 500 `SERVER_ERROR` y una
+  traza en el log, al alcance de cualquier visitante anónimo en los 8 controllers que leen el cuerpo. Ahora
+  `PayloadValidator` exige texto y responde 400 `INVALID_INPUT` (ver Decisiones → HTTP), con los tests
+  primero. Probado en una copia de la API, antes y después: login con `email` o `rawPassword` como lista u
+  objeto, y register, request-new-password, resend-confirm-account, confirm, verify-reset-token y
+  reset-password con todos los campos como lista: antes 500 (8 `TypeError` en el log), después 400 y
+  ninguna línea de 5xx; un login normal con contraseña incorrecta sigue dando 401. El front solo manda
+  texto (los `.value` de los formularios y el token de `location.hash`). No se recorrió en el navegador
 - Hecho el 2026-12-07: **`UserRepository::save()` ya no pisa otra cuenta.** Hacía `INSERT … ON DUPLICATE
   KEY UPDATE`, que también salta con el email único: guardar una cuenta nueva con un email ya usado le
   dejaba a la cuenta existente el nombre, los apellidos, la contraseña y la confirmación de la nueva, sin
@@ -589,7 +595,13 @@ Principios que sostienen esa tabla:
   Sin try/catch: las excepciones suben al handler del bootstrap
 - `HandlerInterface` (`execute(): void`) la implementan controllers **y** middlewares; los routers tipan
   ambos como `class-string<HandlerInterface>`, y de ahí PHPStan infiere el tipo que devuelve `Container::get()`
-- `PayloadValidator` valida **presencia**; los VOs validan **validez**
+- `PayloadValidator` valida **presencia y tipo**: cada campo esperado está (`isset`) y es texto (`is_string`);
+  los VOs validan **validez**. Lo que falta sale como 400 `INCOMPLETE_PAYLOAD` y se mira primero; lo que no
+  es texto, como 400 `INVALID_INPUT` (`InvalidInputException`, el mismo que un valor inválido), con los
+  campos en el mensaje para el log y sin los valores. Se eligió no crear un `code` propio: un front legítimo
+  nunca manda una lista donde va un texto, así que no necesita otra salida. Se descartó atrapar `TypeError`
+  en `HandlerExceptions` (un bug nuestro saldría como culpa del cliente). Precio: un número o un booleano
+  (`"rawPassword": 12345678`), que PHP convertía en texto, ahora es un 400 (decidido el 2026-12-07)
 - **Los tokens de verificación van en el cuerpo JSON de un POST** (campo `confirmation`), nunca en la query:
   el servidor web escribe la URL en su registro de accesos. `/auth/confirm` y `/auth/verify-reset-token` son
   POST aunque la segunda no cambie nada, porque un GET no lleva cuerpo; por GET dan 404. Los controllers no

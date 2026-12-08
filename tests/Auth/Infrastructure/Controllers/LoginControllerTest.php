@@ -225,14 +225,9 @@ final class LoginControllerTest extends TestCase
     }
 
     /**
-     * BUG reportado, sin decidir. Un campo que llega con otro tipo JSON (una lista o un objeto donde va un
-     * texto) es culpa del cliente y la tabla de errores dice 400. Hoy PayloadValidator solo mira que el campo
-     * esté, el DTO pide `string` y PHP lanza un TypeError: como no está en el mapa del handler, sale como
-     * 500 SERVER_ERROR y se escribe en el log. Pasa igual en los demás controllers que leen un campo, sea
-     * del cuerpo o de la URL (`?campo[]=x` llega como lista).
-     * Aquí se afirma lo correcto (una de las dos excepciones de 400); mientras salga el TypeError, el test
-     * queda como incompleto. Al arreglarlo hay que quitar el `if`: si se queda, una vuelta atrás saldría
-     * como incompleta y no como fallo.
+     * Un campo que llega con otro tipo JSON (una lista o un objeto donde va un texto) es culpa del cliente:
+     * 400 INVALID_INPUT, lo rechaza PayloadValidator. Hasta el 2026-12-07 pasaba la validación, el DTO pedía
+     * `string` y PHP lanzaba un TypeError, que salía como 500 SERVER_ERROR con traza en el log.
      */
     #[Test]
     public function a_field_of_the_wrong_json_type_is_rejected_as_a_client_error(): void
@@ -241,12 +236,8 @@ final class LoginControllerTest extends TestCase
 
         $error = $this->failureOf($this->request(['email' => [self::EMAIL], 'rawPassword' => self::PASSWORD]));
 
-        if ($error instanceof \TypeError) {
-            self::markTestIncomplete(
-                'Un campo con el tipo JSON equivocado sale como TypeError (500 SERVER_ERROR) y no como error del cliente (400).',
-            );
-        }
-        self::assertContains($error::class, [InvalidInputException::class, IncompletePayloadException::class]);
+        self::assertInstanceOf(InvalidInputException::class, $error);
+        self::assertSame(0, $this->sessions->count());
     }
 
     /** @param ?array<string, mixed> $body */

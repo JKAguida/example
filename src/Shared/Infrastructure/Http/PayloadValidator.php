@@ -2,9 +2,13 @@
 
 namespace App\Shared\Infrastructure\Http;
 use App\Shared\Infrastructure\Http\Exception\IncompletePayloadException;
+use App\Shared\Domain\Exception\InvalidInputException;
 
 final class PayloadValidator {
-    /** 
+    /**
+     * Presencia y tipo: cada campo esperado está (isset) y es texto. Si el valor vale o no lo deciden
+     * después los value objects.
+     *
      * @param ?array<string,mixed> $payload
      * @param list<string> $expectedData
      * 
@@ -18,6 +22,14 @@ final class PayloadValidator {
 
         if(count($notFound)>0){
             throw new IncompletePayloadException("El payload no esta completo, faltan: ".json_encode($notFound),$notFound);
+        }
+
+        // Todo lo que leen los controllers es texto. Una lista o un objeto acabaría en un TypeError (500) al
+        // armar el DTO, y un número o un booleano PHP lo convertiría en texto sin avisar. El mensaje nombra
+        // los campos y no copia los valores, que pueden ser un email o una contraseña.
+        $notText = array_values(array_filter($expectedData, fn(string $field) => !is_string($payload[$field])));
+        if(count($notText)>0){
+            throw new InvalidInputException("Campos que no son texto: ".json_encode($notText));
         }
     }
 }

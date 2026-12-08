@@ -180,21 +180,14 @@ final class RegisterControllerTest extends TestCase
     }
 
     /**
-     * Un campo que no es texto (aquí una lista) es un valor inválido del cliente: le toca un 400. Hoy sale
-     * un TypeError al armar el DTO, que el manejador no conoce y responde 500 SERVER_ERROR.
+     * Un campo que no es texto (aquí una lista) es un valor inválido del cliente: 400 INVALID_INPUT, lo
+     * rechaza PayloadValidator. Hasta el 2026-12-07 salía un TypeError al armar el DTO, que el manejador no
+     * conoce y respondía 500 SERVER_ERROR.
      */
     #[Test]
     public function a_field_that_is_not_text_is_a_client_error(): void
     {
         $error = $this->failureOfPost(self::payload(['userName' => ['Ana']]));
-
-        if ($error instanceof \TypeError) {
-            self::markTestIncomplete(
-                'Bug conocido de RegisterController (fuera de esta rama): un campo que no es texto, como '
-                . '{"userName": ["Ana"]}, pasa PayloadValidator (solo mira presencia) y revienta con TypeError al '
-                . 'construir RegisterUserRequestDTO. El cliente recibe 500 SERVER_ERROR en vez de un 400.',
-            );
-        }
 
         self::assertInstanceOf(InvalidInputException::class, $error);
     }
