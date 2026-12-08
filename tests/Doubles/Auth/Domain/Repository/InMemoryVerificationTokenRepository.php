@@ -10,10 +10,16 @@ use App\Auth\Domain\ValueObject\TokenId;
 use App\Auth\Domain\ValueObject\TokenType;
 use App\Auth\Domain\ValueObject\TokenValue;
 use App\Auth\Domain\ValueObject\UserId;
+use LogicException;
 
 /**
  * Fake: un repositorio de tokens de verificación que funciona de verdad, pero en memoria.
  * Guarda y devuelve copias rehechas con reconstitute(): ver InMemoryUserRepository.
+ *
+ * Un token no cambia después de creado, así que save() solo crea. Guardar dos veces el mismo id falla,
+ * como en la tabla real (clave primaria): es un error de quien llama. Que el fake y el adaptador de MySQL
+ * coinciden lo comprueba VerificationTokenRepositoryContractTestCase. Lo que no hace cumplir es la clave
+ * foránea: aquí se puede guardar un token de un usuario que no existe.
  *
  * No es final para que un test pueda provocar un fallo con una subclase anónima.
  */
@@ -24,6 +30,9 @@ class InMemoryVerificationTokenRepository implements VerificationTokenRepository
 
     public function save(VerificationToken $data): void
     {
+        if (isset($this->tokens[$data->tokenId()->value()])) {
+            throw new LogicException('Ese token ya está guardado: la tabla real rechaza el id repetido.');
+        }
         $this->tokens[$data->tokenId()->value()] = self::copy($data);
     }
 
