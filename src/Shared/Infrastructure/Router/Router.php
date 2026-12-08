@@ -11,7 +11,8 @@ use App\Shared\Infrastructure\Interfaces\HandlerInterface;
 final class Router {
     /** @var array<string,string> */
     private static array $routers = [
-        "auth" => "App\Auth\Infrastructure\Router\AuthRouter"
+        "auth" => "App\Auth\Infrastructure\Router\AuthRouter",
+        "training" => "App\Training\Infrastructure\Router\TrainingRouter"
     ];
 
     private function __construct(){}

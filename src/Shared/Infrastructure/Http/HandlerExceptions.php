@@ -19,6 +19,8 @@ use App\Shared\Domain\Exception\ExceptionContextInterface;
 use App\Shared\Infrastructure\Http\Exception\IncompletePayloadException;
 use App\Shared\Infrastructure\Exception\BadConfigurationException;
 use App\Auth\Application\Security\Exception\AccessTokenExpiredException;
+use App\Training\Domain\Exception\ExerciseNotFoundException;
+use App\Training\Domain\Exception\ExerciseNameAlreadyExistsException;
 
 
 
@@ -89,7 +91,18 @@ final class HandlerExceptions {
             'status_code'=> 403,
             'code' => 'NOT_AUTHORIZED',
             'msg' => 'No tienes los permisos para acceder al recurso.'
-        ]
+        ],
+        // Un ejercicio ajeno, uno que no existe y un id mal escrito salen igual: no se revela de quién es un id.
+        ExerciseNotFoundException::class => [
+            'status_code'=> 404,
+            'code' => 'NOT_FOUND',
+            'msg' => 'El ejercicio no existe.'
+        ],
+        ExerciseNameAlreadyExistsException::class => [
+            'status_code'=> 409,
+            'code' => 'UNIQUE_EXCEPTION',
+            'msg' => 'Ya tienes un ejercicio con ese nombre.'
+        ],
     ];
 
     public function handle(

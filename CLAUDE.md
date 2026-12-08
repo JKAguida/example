@@ -38,6 +38,10 @@ criterio (decidir, revisar, verificar), así que cada cambio debe poder explicar
 - Excepción del 2026-12-07, pedida por el usuario con `/batch`: un lote de 8 ramas en worktrees, con
   commits de Claude en ramas locales sin subir. Ninguna rama tocó CLAUDE.md: las notas se juntaron después
   en `main`. Las fusionó Claude en `main` a petición del usuario. No cambia la regla general de arriba
+- Excepción del 2026-12-07, pedida por el usuario para Training: un worktree,
+  `.claude/worktrees/training-ejercicios`, en la rama `feat/training-ejercicios`, que sale del `main` local.
+  Es el único worktree abierto, así que CLAUDE.md se actualiza en él. Al terminar la entrega 1 el usuario
+  pidió a Claude el commit en la rama y la fusión en `main` (2026-12-07). Tampoco cambia la regla general
 - Conversar en español
 
 Etapa anterior, modo tutor (Claude no escribía código): sigue en la rama `feat-to-learn`.
@@ -53,7 +57,8 @@ dominio (value objects y entidades), los quince casos de uso de Auth, `CreateUse
 repositorios de MySQL y `TransactionManager`, la capa HTTP (`Request`, `Response`, `PayloadValidator`,
 `HandlerExceptions`, `CookieManager`, `CORSMiddleware`, routers, `CheckAuthMiddleware` y los doce
 controllers), los cuatro listeners de correo, el mensaje que
-arma `SmtpMailer` y `PasswordHash`. Lo demás se prueba levantando la app.
+arma `SmtpMailer` y `PasswordHash`. De Training (desde el 2026-12-07): su dominio, sus cuatro casos de uso,
+`ExerciseRepository`, `TrainingRouter` y sus cuatro controllers. Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -99,8 +104,9 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   (`tests/Support/Database/`) se niega a tocar una base que no termine en `_test` (o lleve `_test_`) o que
   sea la de `DB_NAME`. Dos ejecuciones a la vez sobre la misma base: la segunda falla con el motivo y se
   usa otra con `DB_TEST_NAME`. También arrancan servidores `php -S` en puertos libres de `127.0.0.1`
-- `composer test` termina en "OK" sin avisos desde el 2026-12-07: ningún test incompleto. Un bug que se
-  encuentre y quede sin decidir se deja como test incompleto (ver Decisiones → Tests) y la salida lo explica
+- `composer test` termina en "OK, but there were issues!" con 3 tests incompletos, los de `JWTVerifyTest`:
+  el bug del JWT sin decidir (ver Estado → Training). Un bug que se encuentre y quede sin decidir se deja como
+  test incompleto (ver Decisiones → Tests) y la salida lo explica. Sin ellos, todo en verde
 - **Migración `006`** (2026-12-07): añade `rotatedAt` a `refresh_tokens`. Sin ella el login y el refresh dan
   500. Aplicada en la base de este equipo el 2026-12-07
 - **Migración `007`** (2026-12-07): corrige las fechas que la app escribió con la sesión de MySQL en la zona
@@ -112,6 +118,8 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   comparación exacta (`utf8mb4_0900_bin`) con índice único. Independiente de la `007`. Sin ella todo
     funciona, pero buscar un token recorre la tabla y lo encuentra escrito en mayúsculas. Aplicada en la base
   de este equipo el 2026-12-07
+- **Migración `009`** (2026-12-07): crea `training_exercises` ("Mis ejercicios"). Sin ella las rutas de
+  `/training/` dan 500. **Sin aplicar todavía en la base de este equipo**
 - `composer.json` declara PHP ≥ 8.1 y las extensiones que se usan (`mbstring`, `openssl`, `pdo_mysql`; en
   desarrollo `curl`): `composer install` avisa si falta alguna. PHPUnit corre en UTC (`phpunit.xml`), venga
   como venga el `php.ini`
@@ -507,7 +515,32 @@ pospuesto y lo hecho.
 **Orden propuesto el 2026-12-04 (sin aprobar todavía por el usuario):** pendientes del guard (cerrados el
 2026-12-05) → terminar la vista de perfil (escrita el 2026-12-05) → tests automatizados (casos de uso, repositorios y capa HTTP, el 2026-12-07) → Training.
 
-**Siguiente bounded context:** Training (rutinas de ejercicio + progreso).
+**Bounded context Training — EN CURSO (desde el 2026-12-07, rama `feat/training-ejercicios`).** Rutinas de
+ejercicio con ejercicios propios de cada usuario. Las decisiones están en Decisiones → Training. Va en tres
+entregas: 1) "Mis ejercicios", backend y front; 2) rutinas, backend; 3) páginas de rutinas.
+
+- **Entrega 1 escrita (2026-12-07), falta la revisión del usuario.** CRUD de "Mis ejercicios": dominio,
+  cuatro casos de uso, `ExerciseRepository`, migración `009`, cuatro rutas protegidas, la página
+  `frontend/Training/Exercises/` y el enlace "Mis ejercicios" en `jk-navigation`. Tests primero en cada pieza,
+  con mutaciones. Las que sobreviven son equivalentes; tres de ellas por cómo se escribió el mutante. Probado
+  en una copia de la API (puerto 8001, base `_wt_training`, dos usuarios inventados y confirmados con SQL,
+  sin correos): CRUD completo; el otro usuario recibe 404 al editar o borrar y no ve los ejercicios ajenos;
+  nombre repetido en mayúsculas 409, y el mismo nombre en otro usuario 201; enlace `http:` o `javascript:`,
+  campos como lista u objeto y cuerpo `5` dan 400; id mal escrito o inexistente 404; sin token 401. Ningún
+  500 de Training. La página se probó en Node con un navegador de mentira (34 casos y 8 roturas detectadas).
+  **Falta**: aplicar la `009` en la base de este equipo y recorrer la página en el navegador con una cuenta
+  de verdad
+- **Hallazgo sin decidir** (visto en esa prueba, viene de Auth): un access token con una cabecera que no es
+  JSON (`Bearer abc.def.ghi`) da **500 `BAD_CONFIGURATION`** en cualquier ruta protegida, `/auth/me`
+  incluida, en vez de 401 `TOKEN_INVALID`. Firebase lanza `DomainException` tanto para "clave o algoritmo
+  mal configurado" como para "JSON mal formado", y `JWTVerify` traduce toda `DomainException` a
+  configuración. Lo provoca cualquier visitante anónimo y deja una traza en el log. Fijado como test
+  incompleto en `tests/Auth/Infrastructure/Security/JWTVerifyTest.php` (el primero de `JWTVerify`), con una
+  llave RSA generada en el test
+- Siguiente: entrega 2 (rutinas en el backend). Decisiones abiertas para plantear al empezarla: validar un
+  cuerpo con una lista de entradas y números (`PayloadValidator` solo conoce texto), límites de la rutina
+  (¿puede estar vacía?, máximo de entradas), qué devuelve el detalle (nombre y enlace de cada ejercicio) y
+  la regla de `DeleteExercise` con un ejercicio en uso (409 con en cuántas rutinas está)
 
 ---
 
@@ -533,12 +566,18 @@ src/
                       Security (TokenGenerator/TokenValidator + excepciones)
     Infrastructure/   Controllers (uno por ruta), Persistence, Security (JWT, Argon2id),
                       EventListener, Router, Middleware, Di
+  Training/
+    Domain/           Exercise + sus VOs (OwnerId propio, sin importar Auth), repositorio
+                      (interfaz), excepciones
+    Application/      UseCase (Create/List/Update/DeleteExercise), DTO
+    Infrastructure/   Controllers (uno por ruta, + ExerciseJson), Persistence, Router, Di
 
 public/index.php      bootstrap HTTP
 bin/cli.php           bootstrap CLI (seed-roles, create-admin, purge-expired-tokens)
 config/auth.php       rutas de las llaves RSA
 database/migrations/  SQL numerado (MySQL)
-frontend/             Auth/{Register,Login,Me,...} + shared/{api,toast,form-validations,logout}
+frontend/             Auth/{Register,Login,Me,...} + Training/Exercises
+                      + shared/{api,toast,form-validations,logout}
 ```
 
 Otros documentos: `ARQUITECTURA.md` es la guía conceptual de las tres capas (qué va en cada una y por qué).
@@ -568,8 +607,9 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
 - `public/index.php`: sus `addListener()`. También `bin/cli.php` si un comando dispara el evento (hoy solo
   registra `UserRegistered`)
 - `database/migrations/`: siguiente número
-- `phpunit.xml`: sus carpetas `tests/<Contexto>/Domain` en la suite `domain` e `Infrastructure` en
-  `integration`; y `RouterTest::knownRoutes()`: un caso con una ruta suya
+- `phpunit.xml`: sus carpetas `tests/<Contexto>/Domain` en la suite `domain`, `Application` en
+  `application` e `Infrastructure` en `integration`; y `RouterTest::knownRoutes()`: un caso con una ruta suya
+  y el router que la resuelve. Hecho así con Training el 2026-12-07
 
 ---
 
@@ -692,6 +732,8 @@ distintas determinó cuántas excepciones crear.
 | payload incompleto | 400 | INCOMPLETE_PAYLOAD (+ campos en `data`) |
 | valor inválido del cliente | 400 | INVALID_INPUT |
 | ruta no encontrada | 404 | NOT_FOUND |
+| ejercicio que no existe, ajeno o con el id mal escrito (Training) | 404 | NOT_FOUND (colapsados, como los tokens) |
+| nombre de ejercicio que el usuario ya usa (Training) | 409 | UNIQUE_EXCEPTION |
 | no autorizado | 403 | NOT_AUTHORIZED |
 | dato corrupto / config / inesperado | 500 | CORRUPTED_DATA / BAD_CONFIGURATION / SERVER_ERROR (msg genérico + log) |
 
@@ -737,6 +779,8 @@ Principios que sostienen esa tabla:
   nunca manda una lista donde va un texto, así que no necesita otra salida. Se descartó atrapar `TypeError`
   en `HandlerExceptions` (un bug nuestro saldría como culpa del cliente). Precio: un número o un booleano
   (`"rawPassword": 12345678`), que PHP convertía en texto, ahora es un 400 (decidido el 2026-12-07)
+- `PayloadValidator::validateOptional()` para los campos opcionales (notas y enlace de un ejercicio): pueden
+  faltar o venir en `null`, y si traen algo tiene que ser texto, con el mismo 400 `INVALID_INPUT` (2026-12-07)
 - **`Request::create()` deja el User-Agent como UTF-8 válido de 500 caracteres como mucho**: `mb_scrub` cambia
   los bytes inválidos por "?" y `mb_substr` corta por caracteres, no por bytes. Es lo que cabe en
   `refresh_tokens.userAgent`, y así la entidad y cualquier uso futuro (un `json_encode` de las sesiones
@@ -967,6 +1011,11 @@ Principios que sostienen esa tabla:
   comando para usar otra (`DB_TEST_NAME`), sin tocar nada. Se descartó esperar el turno: una ejecución
   parada parece colgada (comprobado el 2026-12-07)
 - PHPUnit fija `date.timezone=UTC` en `phpunit.xml`, como los bootstraps (2026-12-07)
+- Tests de controllers de Training: `tests/Support/Http/RunsControllers` (trait) ejecuta el controller,
+  captura la salida y el status, y da `failureOf()` y `assertNothingWasSent()`. Los cuatro heredan de
+  `ExerciseControllersTestCase`, que monta el fake y pone el usuario en la petición con `setUserId()`, como
+  `CheckAuthMiddleware`. Los de Auth siguen con sus copias (ver Deuda). El método se llama `handle()` porque
+  `run()` es un método final de `TestCase` (2026-12-07)
 - El front se prueba en Node con un navegador de mentira (arneses fuera del repositorio, en la carpeta
   temporal del trabajo): **no quedan en el proyecto** y se pierden con ella. Guardarlos en el repositorio
   (por ejemplo `tests/frontend/`) está sin decidir
@@ -980,6 +1029,51 @@ Principios que sostienen esa tabla:
   con el arreglo
 - Un test nuevo se comprueba rompiendo a propósito el código que prueba: si no falla, no prueba nada
 - PHPStan no analiza `tests/` (no está en `phpstan.neon`); el primer test sí pasa limpio a nivel 7
+
+### Training (decidido por el usuario el 2026-12-07, salvo lo marcado como de Claude)
+- **Ejercicios propios de cada usuario, sin API externa.** Se miraron catálogos públicos con GIF o vídeo
+  (ExerciseDB, wger, free-exercise-db) y se descartaron para no depender de terceros
+- Un ejercicio tiene **nombre** (obligatorio), **notas de ejecución** y **enlace a un vídeo o GIF** (los dos
+  opcionales). La app no guarda archivos: se descartó la subida de imágenes por su coste en seguridad
+- **Dos agregados**: `Exercise`, reutilizable en varias rutinas, y `Routine`, dueña de sus entradas (ejercicio
+  + series + rango de repeticiones + peso opcional, en orden). Las entradas se cambian editando la rutina,
+  que se manda **entera** (nombre + lista completa). Se descartaron un solo agregado (el ejercicio copiado en
+  cada rutina) y tres (entradas con CRUD propio)
+- Repeticiones como **rango** (8-12; un número fijo es 10-10); peso opcional en kg (entrega 2)
+- **No se borra un ejercicio que está en alguna rutina**: 409 diciendo en cuántas, respaldado por `ON DELETE
+  RESTRICT` (entrega 2). Se descartaron el borrado en cascada y el archivado
+- **Lo ajeno sale como 404**, igual que lo que no existe: no se revela que un id es de otro (IDOR). El
+  repositorio solo busca "el X de este dueño" (`findByIdAndOwner`), y `save()`/`delete()` no cambian ni
+  tocan lo de otro dueño (defensa en profundidad, también en el fake). Se descartó 403
+- **`OwnerId` propio** (sobre `UUIDv7`): el dominio de Training no importa nada de Auth. La infraestructura
+  sí usa `CheckAuthMiddleware` de Auth. Se descartaron importar `UserId` y moverlo a Shared
+- **Rutas fijas, sin parámetros en la URL**: el id va en el cuerpo de un POST (`/training/exercises/update`,
+  `/delete`) y el listado es `GET /training/exercises`. El usuario lo cambió al revisar el plan, que proponía
+  `/{id}` en la ruta. El `Router` no cambia
+- Detalles propuestos por Claude en el plan y aprobados con él: nombre de 1 a 60 caracteres sin los
+  espacios de los extremos y sin caracteres de control (ni U+2028/2029); notas de hasta 1000, con saltos de
+  línea (`\r\n` se guarda como `\n`); enlace solo `https://` en minúsculas, con host, sin usuario ni
+  contraseña y de hasta 500 caracteres; notas o enlace vacíos = ausentes. El id que manda el cliente mal
+  escrito es 404, no 500 (`ExerciseId::isWellFormed()`, que no lanza). Listado completo por nombre, sin
+  paginar, y sin endpoint para un ejercicio suelto (el listado trae todo)
+- Decidido por Claude al escribirlo (revisable): **el nombre es único por usuario sin distinguir mayúsculas
+  pero sí tildes**. Collation `utf8mb4_0900_as_ci` en la columna; el resto de tablas usa `utf8mb4_unicode_ci`,
+  que ignora también las tildes. El fake compara con `mb_strtolower`. Diferencias conocidas entre los dos: el
+  orden del listado con tildes (MySQL junta "É" con "E", el fake la pone tras la "z") y casos raros de
+  Unicode como "ß"/"ss"; el contrato solo fija nombres sin tildes en el orden
+- Decidido por Claude (revisable): el nombre repetido **lo detecta el índice único al guardar** (`save()`
+  traduce el 1062 de `UQK_training_exercises_owner_name` a `ExerciseNameAlreadyExistsException`, sin
+  encadenar la de PDO, que copia el nombre). No hay `existsWithName()` en el puerto: sin ventana entre
+  mirar y escribir. Difiere de Auth, que mira antes (`VerifyEmailExist`) porque el registro público no debe
+  revelar el email
+- Decidido por Claude (revisable): la entidad no lleva fechas (`createdAt`/`updatedAt` las pone MySQL) ni
+  `isOwnedBy()` (nadie la llamaría). Los cuatro casos de uso validan los datos antes de abrir la
+  transacción; alta, cambio y borrado van en una transacción con `begin()` fuera del `try`
+- El front de "Mis ejercicios" es una sola página: lista de tarjetas + formulario que sirve para alta y
+  edición, y borrar con `confirm()`. El enlace se pinta solo si empieza por `https://` (el servidor ya lo
+  garantiza; se repite en el front) con `target="_blank"` y `rel="noopener noreferrer"`. Decide por el
+  `code`: `UNIQUE_EXCEPTION` va bajo el nombre; `NOT_FOUND` al editar (lo borró otra pestaña) avisa, vuelve
+  al alta y recarga (2026-12-07)
 
 ### Infraestructura y operación
 - UTC en toda la app (`date_default_timezone_set` en ambos bootstraps) y en la BD

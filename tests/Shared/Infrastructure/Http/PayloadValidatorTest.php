@@ -199,6 +199,54 @@ final class PayloadValidatorTest extends TestCase
     }
 
     /**
+     * Los campos opcionales (las notas de un ejercicio) pueden faltar o venir en null; si vienen con algo,
+     * tiene que ser texto, por lo mismo que los obligatorios.
+     *
+     * @param ?array<mixed> $payload
+     */
+    #[Test]
+    #[DataProvider('payloadsWithAcceptableOptionalFields')]
+    public function an_optional_field_may_be_absent_null_or_text(?array $payload): void
+    {
+        PayloadValidator::validateOptional($payload, ['notes', 'videoUrl']);
+
+        $this->addToAssertionCount(1);
+    }
+
+    /** @return array<string, array{?array<mixed>}> */
+    public static function payloadsWithAcceptableOptionalFields(): array
+    {
+        return [
+            'sin cuerpo'          => [null],
+            'sin los campos'      => [['name' => 'Press']],
+            'en null'             => [['notes' => null, 'videoUrl' => null]],
+            'texto, también vacío' => [['notes' => 'Bajar lento', 'videoUrl' => '']],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('valuesThatAreNotText')]
+    public function an_optional_field_that_is_not_text_is_rejected_as_client_input(mixed $value): void
+    {
+        $this->expectException(InvalidInputException::class);
+
+        PayloadValidator::validateOptional(['notes' => 'Bien', 'videoUrl' => $value], ['notes', 'videoUrl']);
+    }
+
+    #[Test]
+    public function its_message_names_the_optional_fields_that_are_not_text_and_copies_none_of_the_values(): void
+    {
+        try {
+            PayloadValidator::validateOptional(['notes' => ['secreto'], 'videoUrl' => 'https://example.com'], ['notes', 'videoUrl']);
+            self::fail('Se esperaba InvalidInputException');
+        } catch (InvalidInputException $e) {
+            self::assertStringContainsString('notes', $e->getMessage());
+            self::assertStringNotContainsString('videoUrl', $e->getMessage());
+            self::assertStringNotContainsString('secreto', $e->getMessage());
+        }
+    }
+
+    /**
      * Valida el payload y devuelve los campos que el validador dice que faltan, o null si lo acepta.
      *
      * @param ?array<mixed> $payload

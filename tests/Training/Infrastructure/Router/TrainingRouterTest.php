@@ -1,0 +1,133 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Training\Infrastructure\Router;
+
+use App\Auth\Infrastructure\Middleware\CheckAuthMiddleware;
+use App\Shared\Infrastructure\Interfaces\HandlerInterface;
+use App\Shared\Infrastructure\Middleware\RequiresAuthenticationInterface;
+use App\Training\Infrastructure\Controllers\CreateExerciseController;
+use App\Training\Infrastructure\Controllers\DeleteExerciseController;
+use App\Training\Infrastructure\Controllers\ListExercisesController;
+use App\Training\Infrastructure\Controllers\UpdateExerciseController;
+use App\Training\Infrastructure\Router\TrainingRouter;
+use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+use ReflectionClass;
+
+/**
+ * La tabla de rutas de Training. Todo en Training es de un usuario, así que **todas** las rutas piden
+ * sesión: se recorre la tabla entera, también las rutas que se añadan después, porque las rutas son opt-in
+ * y una sin la llave `middlewares` quedaría pública.
+ *
+ * Las rutas son fijas, sin parámetros en la URL: el id de un ejercicio va en el cuerpo de un POST
+ * (decidido por el usuario el 2026-12-07).
+ */
+#[CoversClass(TrainingRouter::class)]
+final class TrainingRouterTest extends TestCase
+{
+    /** @param list<class-string> $middlewares */
+    #[Test]
+    #[DataProvider('routes')]
+    public function a_route_is_served_by_its_controller_with_its_middlewares(string $method, string $path, string $controller, array $middlewares): void
+    {
+        $entry = TrainingRouter::router($method, $path);
+
+        self::assertNotNull($entry);
+        self::assertSame($controller, $entry['controller']);
+        self::assertSame($middlewares, $entry['middlewares'] ?? []);
+    }
+
+    /** @return array<string, array{string, string, class-string, list<class-string>}> */
+    public static function routes(): array
+    {
+        $withSession = [CheckAuthMiddleware::class];
+
+        return [
+            'GET /training/exercises'         => ['GET', '/training/exercises', ListExercisesController::class, $withSession],
+            'POST /training/exercises/create' => ['POST', '/training/exercises/create', CreateExerciseController::class, $withSession],
+            'POST /training/exercises/update' => ['POST', '/training/exercises/update', UpdateExerciseController::class, $withSession],
+            'POST /training/exercises/delete' => ['POST', '/training/exercises/delete', DeleteExerciseController::class, $withSession],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('unknownRoutes')]
+    public function an_unknown_method_or_path_gives_no_route(string $method, string $path): void
+    {
+        self::assertNull(TrainingRouter::router($method, $path));
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function unknownRoutes(): array
+    {
+        return [
+            'listar por POST'           => ['POST', '/training/exercises'],
+            'borrar por GET'            => ['GET', '/training/exercises/delete'],
+            'id en la ruta'             => ['GET', '/training/exercises/019aff3e-7c3d-7e4f-8a51-000000000001'],
+            'barra al final'            => ['GET', '/training/exercises/'],
+            'DELETE de REST'            => ['DELETE', '/training/exercises'],
+            'sin el prefijo'            => ['GET', '/exercises'],
+        ];
+    }
+
+    #[Test]
+    public function every_route_asks_for_a_session(): void
+    {
+        $public = [];
+        foreach (self::allRoutes() as $name => $route) {
+            if (!in_array(CheckAuthMiddleware::class, $route['middlewares'], true)) {
+                $public[] = $name;
+            }
+        }
+
+        self::assertSame([], $public, 'Rutas de Training sin CheckAuthMiddleware');
+    }
+
+    /** Y todo controller de Training lo declara: si un día una ruta pierde el middleware, el bootstrap lo para. */
+    #[Test]
+    public function every_controller_requires_authentication_and_is_a_handler(): void
+    {
+        $wrong = [];
+        foreach (self::allRoutes() as $name => $route) {
+            if (!is_subclass_of($route['controller'], RequiresAuthenticationInterface::class) || !is_subclass_of($route['controller'], HandlerInterface::class)) {
+                $wrong[] = $name;
+            }
+        }
+
+        self::assertSame([], $wrong);
+    }
+
+    #[Test]
+    public function every_path_of_the_table_starts_with_the_prefix_of_the_context(): void
+    {
+        $unreachable = [];
+        foreach (self::allRoutes() as $name => $route) {
+            if (!str_starts_with($route['path'], '/training/')) {
+                $unreachable[] = $name;
+            }
+        }
+
+        self::assertSame([], $unreachable);
+    }
+
+    /** @return array<string, array{path: string, controller: class-string, middlewares: list<class-string>}> */
+    private static function allRoutes(): array
+    {
+        /** @var array<string, array<string, array{controller: class-string, middlewares?: list<class-string>}>> $table */
+        $table = (new ReflectionClass(TrainingRouter::class))->getStaticPropertyValue('routes');
+
+        $routes = [];
+        foreach ($table as $method => $paths) {
+            foreach ($paths as $path => $entry) {
+                $routes["$method $path"] = ['path' => $path, 'controller' => $entry['controller'], 'middlewares' => $entry['middlewares'] ?? []];
+            }
+        }
+        self::assertCount(4, $routes, 'La tabla de TrainingRouter cambió: añade la ruta nueva a routes()');
+
+        return $routes;
+    }
+}

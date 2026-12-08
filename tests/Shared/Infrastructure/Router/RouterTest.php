@@ -7,6 +7,7 @@ namespace Tests\Shared\Infrastructure\Router;
 use App\Auth\Infrastructure\Router\AuthRouter;
 use App\Shared\Infrastructure\Http\Exception\InvalidPathException;
 use App\Shared\Infrastructure\Router\Router;
+use App\Training\Infrastructure\Router\TrainingRouter;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -23,6 +24,7 @@ use ReflectionClass;
  */
 #[CoversClass(Router::class)]
 #[UsesClass(AuthRouter::class)]
+#[UsesClass(TrainingRouter::class)]
 final class RouterTest extends TestCase
 {
     /**
@@ -34,28 +36,36 @@ final class RouterTest extends TestCase
     public function a_known_route_returns_what_the_router_of_its_context_gives(
         string $method,
         string $path,
+        string $contextRouter,
         bool $hasMiddlewares,
     ): void {
         $entry = Router::resolve($method, $path);
 
-        self::assertSame(AuthRouter::router($method, $path), $entry);
+        self::assertNotNull($contextRouter::router($method, $path));
+        self::assertSame($contextRouter::router($method, $path), $entry);
         self::assertSame($hasMiddlewares, isset($entry['middlewares']));
     }
 
     /**
-     * Pendiente para el segundo contexto: un caso con una ruta suya, resuelta por su router. Mientras
-     * solo exista Auth, que el primer segmento elija el router no se ve desde fuera: las rutas de Auth
-     * ya llevan `/auth/` entero, así que mandarle también las de otro contexto acabaría en el mismo
-     * "no encontrado".
+     * Una ruta de cada contexto, resuelta por su propio router: el primer segmento de la URL elige cuál.
      *
-     * @return array<string, array{string, string, bool}>
+     * @return array<string, array{string, string, class-string<AuthRouter|TrainingRouter>, bool}>
      */
     public static function knownRoutes(): array
     {
         return [
-            'ruta pública, sin middlewares'  => ['POST', '/auth/login', false],
-            'ruta protegida, con middleware' => ['GET', '/auth/me', true],
+            'Auth, ruta pública, sin middlewares'  => ['POST', '/auth/login', AuthRouter::class, false],
+            'Auth, ruta protegida, con middleware' => ['GET', '/auth/me', AuthRouter::class, true],
+            'Training, ruta protegida'             => ['GET', '/training/exercises', TrainingRouter::class, true],
         ];
+    }
+
+    /** Una ruta de Training no la conoce Auth, ni al revés: cada contexto solo ve las suyas. */
+    #[Test]
+    public function the_router_of_one_context_does_not_know_the_routes_of_another(): void
+    {
+        self::assertNull(AuthRouter::router('GET', '/training/exercises'));
+        self::assertNull(TrainingRouter::router('GET', '/auth/me'));
     }
 
     #[Test]

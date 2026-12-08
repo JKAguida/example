@@ -1,7 +1,7 @@
 export const PATHS_NAVIGATION = [
     {
-        path:'#',
-        title:'Link 1',
+        path:'/Training/Exercises/exercises.html',
+        title:'Mis ejercicios',
     },
     {
         path:'#',

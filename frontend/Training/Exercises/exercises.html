@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JKApp - Mis ejercicios</title>
+    <link rel="stylesheet" href="../../shared/app.css">
+    <link rel="stylesheet" href="exercises.css">
+</head>
+
+<body class="layout">
+    <jk-header></jk-header>
+
+    <main class="layout__main exercises">
+        <h1 class="heading">Mis ejercicios</h1>
+
+        <!-- Alta y edición comparten formulario: editar rellena los campos y cambia el título y el botón. -->
+        <form class="form exercises__form" id="exercise-form" novalidate>
+            <h2 class="exercises__form-title" id="form-title">Nuevo ejercicio</h2>
+            <div class="form__campo">
+                <label for="name" class="form__campo--label">Nombre</label>
+                <input type="text" name="name" id="name" maxlength="60" placeholder="Ej. Press de banca" autocomplete="off">
+            </div>
+            <div class="form__campo">
+                <label for="notes" class="form__campo--label">Notas de ejecución (opcional)</label>
+                <textarea name="notes" id="notes" maxlength="1000" rows="4" placeholder="Ej. Bajar la barra en 3 segundos"></textarea>
+            </div>
+            <div class="form__campo">
+                <label for="videoUrl" class="form__campo--label">Enlace a un vídeo o GIF (opcional, https)</label>
+                <input type="url" name="videoUrl" id="videoUrl" maxlength="500" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off">
+            </div>
+            <div class="form__campo exercises__actions">
+                <button type="submit" class="btn form__btn--primary" id="save-btn">Guardar ejercicio</button>
+                <button type="button" class="btn exercises__cancel hidden" id="cancel-btn">Cancelar edición</button>
+            </div>
+        </form>
+
+        <p class="exercises__empty hidden" id="empty-msg">Todavía no tienes ejercicios. Crea el primero con el formulario.</p>
+        <ul class="exercises__list" id="exercise-list"></ul>
+    </main>
+
+    <jk-footer></jk-footer>
+    <script src="exercises.js" type="module"></script>
+</body>
+
+</html>

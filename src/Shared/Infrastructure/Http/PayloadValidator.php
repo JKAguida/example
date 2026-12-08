@@ -32,4 +32,18 @@ final class PayloadValidator {
             throw new InvalidInputException("Campos que no son texto: ".json_encode($notText));
         }
     }
+
+    /**
+     * Campos opcionales: pueden faltar o venir en null, y si vienen con algo tiene que ser texto, por lo mismo
+     * que en validate(). Sin cuerpo no hay nada que comprobar: isset() sobre null es false.
+     *
+     * @param ?array<mixed> $payload
+     * @param list<string> $optionalData
+     */
+    public static function validateOptional(?array $payload,array $optionalData):void{
+        $notText = array_values(array_filter($optionalData, fn(string $field) => isset($payload[$field]) && !is_string($payload[$field])));
+        if(count($notText)>0){
+            throw new InvalidInputException("Campos opcionales que no son texto: ".json_encode($notText));
+        }
+    }
 }

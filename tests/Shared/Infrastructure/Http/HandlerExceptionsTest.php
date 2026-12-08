@@ -20,6 +20,8 @@ use App\Shared\Infrastructure\Http\Exception\IncompletePayloadException;
 use App\Shared\Infrastructure\Http\Exception\InvalidPathException;
 use App\Shared\Infrastructure\Http\HandlerExceptions;
 use App\Shared\Infrastructure\Http\Response;
+use App\Training\Domain\Exception\ExerciseNameAlreadyExistsException;
+use App\Training\Domain\Exception\ExerciseNotFoundException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -53,6 +55,8 @@ use Throwable;
 #[UsesClass(BadConfigurationException::class)]
 #[UsesClass(IncompletePayloadException::class)]
 #[UsesClass(InvalidPathException::class)]
+#[UsesClass(ExerciseNotFoundException::class)]
+#[UsesClass(ExerciseNameAlreadyExistsException::class)]
 final class HandlerExceptionsTest extends TestCase
 {
     /** Mensaje que llevan las excepciones de estos tests: va al log y el cliente no debe leerlo nunca. */
@@ -149,6 +153,16 @@ final class HandlerExceptionsTest extends TestCase
             'no autorizado' => [
                 new NotAuthorizedException($log), 403, 'NOT_AUTHORIZED',
                 'No tienes los permisos para acceder al recurso.',
+            ],
+            // El mismo code que una ruta que no existe: un ejercicio ajeno, uno inexistente y un id mal
+            // escrito salen igual, sin decir que el id es de otro.
+            'ejercicio que no existe o no es del usuario' => [
+                new ExerciseNotFoundException($log), 404, 'NOT_FOUND',
+                'El ejercicio no existe.',
+            ],
+            'nombre de ejercicio repetido' => [
+                new ExerciseNameAlreadyExistsException($log), 409, 'UNIQUE_EXCEPTION',
+                'Ya tienes un ejercicio con ese nombre.',
             ],
             'dato corrupto' => [
                 new CorruptedPersistedDataException($log), 500, 'CORRUPTED_DATA',

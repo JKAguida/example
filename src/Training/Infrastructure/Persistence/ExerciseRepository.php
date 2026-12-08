@@ -1,0 +1,99 @@
+<?php
+
+namespace App\Training\Infrastructure\Persistence;
+use App\Training\Domain\Entity\Exercise;
+use App\Training\Domain\Exception\ExerciseNameAlreadyExistsException;
+use App\Training\Domain\Repository\ExerciseRepositoryInterface;
+use App\Training\Domain\ValueObject\ExerciseId;
+use App\Training\Domain\ValueObject\ExerciseName;
+use App\Training\Domain\ValueObject\ExerciseNotes;
+use App\Training\Domain\ValueObject\OwnerId;
+use App\Training\Domain\ValueObject\VideoUrl;
+use PDO;
+use PDOException;
+
+final class ExerciseRepository implements ExerciseRepositoryInterface {
+    private const COLUMNS = "exerciseId, ownerId, name, notes, videoUrl";
+
+    public function __construct(private readonly PDO $pdo){}
+
+    public function findByIdAndOwner(ExerciseId $id, OwnerId $ownerId):?Exercise {
+        $stmt = $this->pdo->prepare(
+            "SELECT " . self::COLUMNS . " FROM training_exercises WHERE exerciseId = :exerciseId AND ownerId = :ownerId LIMIT 1"
+        );
+        $stmt->execute(["exerciseId"=>$id->value(), "ownerId"=>$ownerId->value()]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        return $row ? self::reconstitute($row) : null;
+    }
+
+    public function findAllByOwner(OwnerId $ownerId):array {
+        // El orden lo da la collation del nombre (sin distinguir mayúsculas); el id desempata.
+        $stmt = $this->pdo->prepare(
+            "SELECT " . self::COLUMNS . " FROM training_exercises WHERE ownerId = :ownerId ORDER BY name, exerciseId"
+        );
+        $stmt->execute(["ownerId"=>$ownerId->value()]);
+
+        $exercises = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $exercises[] = self::reconstitute($row);
+        }
+        return $exercises;
+    }
+
+    public function save(Exercise $exercise):void {
+        $data = [
+            "exerciseId"=>$exercise->id()->value(),
+            "name"=>$exercise->name()->value(),
+            "notes"=>$exercise->notes()?->value(),
+            "videoUrl"=>$exercise->videoUrl()?->value(),
+        ];
+        // Crear o actualizar lo decide el id, como en UserRepository: un INSERT … ON DUPLICATE KEY UPDATE
+        // también saltaría con el índice del nombre y reescribiría otro ejercicio. El dueño no se actualiza nunca.
+        if ($this->exists($exercise->id())) {
+            $sql = "UPDATE training_exercises SET name = :name, notes = :notes, videoUrl = :videoUrl WHERE exerciseId = :exerciseId";
+        } else {
+            $data["ownerId"] = $exercise->ownerId()->value();
+            $sql = "INSERT INTO training_exercises (exerciseId, ownerId, name, notes, videoUrl)
+                    VALUES (:exerciseId, :ownerId, :name, :notes, :videoUrl)";
+        }
+
+        try {
+            $this->pdo->prepare($sql)->execute($data);
+        } catch (PDOException $e) {
+            if (!self::isTakenName($e)) throw $e;
+            // No se encadena la de PDO: su mensaje copia el nombre, que lo escribió el usuario, y llegaría al log.
+            throw new ExerciseNameAlreadyExistsException(
+                "Ya hay un ejercicio del usuario con ese nombre (índice UQK_training_exercises_owner_name)"
+            );
+        }
+    }
+
+    public function delete(Exercise $exercise):void {
+        // También por dueño: defensa en profundidad, aunque el caso de uso solo borra lo que cargó "de este dueño".
+        $stmt = $this->pdo->prepare("DELETE FROM training_exercises WHERE exerciseId = :exerciseId AND ownerId = :ownerId");
+        $stmt->execute(["exerciseId"=>$exercise->id()->value(), "ownerId"=>$exercise->ownerId()->value()]);
+    }
+
+    /** Error 1062 (clave repetida) en el índice único (dueño, nombre). Con otra clave, el error sigue tal cual. */
+    private static function isTakenName(PDOException $e):bool {
+        return ($e->errorInfo[1] ?? null) === 1062 && str_contains($e->getMessage(), 'UQK_training_exercises_owner_name');
+    }
+
+    private function exists(ExerciseId $id):bool {
+        $stmt = $this->pdo->prepare("SELECT 1 FROM training_exercises WHERE exerciseId = :exerciseId LIMIT 1");
+        $stmt->execute(["exerciseId"=>$id->value()]);
+        return $stmt->fetchColumn() !== false;
+    }
+
+    /** @param array{exerciseId:string,ownerId:string,name:string,notes:?string,videoUrl:?string} $row */
+    private static function reconstitute(array $row):Exercise {
+        return Exercise::reconstitute(
+            ExerciseId::fromString($row['exerciseId']),
+            OwnerId::fromString($row['ownerId']),
+            ExerciseName::fromString($row['name']),
+            $row['notes'] === null ? null : ExerciseNotes::fromString($row['notes']),
+            $row['videoUrl'] === null ? null : VideoUrl::fromString($row['videoUrl']),
+        );
+    }
+}

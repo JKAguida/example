@@ -1,0 +1,110 @@
+.exercises {
+    width: 100%;
+    max-width: 60rem;
+    margin-inline: auto;
+}
+
+.exercises__form {
+    width: 100%;
+}
+
+.exercises__form-title {
+    font-size: 2rem;
+    font-weight: 400;
+}
+
+/* app.css solo da estilo a input: la textarea lleva el mismo aspecto */
+.exercises__form textarea {
+    outline: 0;
+    border: none;
+    border-bottom: 1px solid var(--secondary-color);
+    padding: 1rem 1.6rem;
+    font: inherit;
+    font-size: 1.7rem;
+    background-color: #ffffff21;
+    color: var(--secondary-color);
+    resize: vertical;
+}
+
+.exercises__form textarea::placeholder {
+    color: var(--secondary-color);
+}
+
+.exercises__actions {
+    gap: 1rem;
+}
+
+.exercises__cancel {
+    background: transparent;
+    color: var(--secondary-color);
+    border: 1px solid var(--secondary-color);
+    cursor: pointer;
+}
+
+.exercises__empty {
+    padding-block: 2rem;
+    font-size: 1.6rem;
+}
+
+.exercises__list {
+    list-style: none;
+    padding: 0;
+    margin-top: 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.2rem;
+}
+
+/* Misma tarjeta que los formularios: fondo oscuro, borde claro */
+.exercise {
+    padding: 1.6rem 2rem;
+    background-color: var(--secondary-bg);
+    border: 1.5px solid #ffffff88;
+    border-radius: .5rem;
+    color: var(--secondary-color);
+    display: flex;
+    flex-direction: column;
+    gap: .8rem;
+}
+
+.exercise__name {
+    font-size: 2rem;
+    overflow-wrap: anywhere;
+}
+
+/* Las notas conservan sus saltos de línea */
+.exercise__notes {
+    font-size: 1.5rem;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}
+
+.exercise__link {
+    color: var(--secondary-color);
+    font-size: 1.5rem;
+    align-self: flex-start;
+}
+
+.exercise__actions {
+    display: flex;
+    gap: 1rem;
+    padding-top: .4rem;
+}
+
+.exercise__btn {
+    padding: .8rem 1.4rem;
+    font-size: 1.3rem;
+    background: var(--primary-bg);
+    color: var(--primary-color);
+    cursor: pointer;
+}
+
+.exercise__btn--danger {
+    background: var(--bg-red);
+    color: var(--color-red);
+}
+
+.exercise__btn:disabled {
+    opacity: .6;
+    cursor: wait;
+}
