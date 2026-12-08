@@ -7,20 +7,37 @@ let refreshInProgress = null;
 /** Nombre del candado entre pestañas para el refresh (ver refreshOneTabAtATime). */
 const REFRESH_LOCK = 'jkapp-refresh';
 
-export async function fetchAPI(path, data, method, retry = 0) {
-    let response = await doFetch(path, data, method);
-    if ((response.status === 401 && response.data.code === "ACCESS_TOKEN_EXPIRED") || (path === '/auth/me' && response.status === 401 && response.data.code === "TOKEN_INVALID")) {
-        if (retry > 0) return response;
+const LOGIN_PAGE = "/Auth/Login/login.html";
 
-        const refreshed = await refresh();
-        if (refreshed) {
-            response = await fetchAPI(path, data, method, retry + 1);
-        } else {
-            // La sesión terminó a mitad de una petición: este es el único lugar que manda al login.
-            window.location.replace("/Auth/Login/login.html");
-        }
+export async function fetchAPI(path, data, method, retry = 0) {
+    const response = await doFetch(path, data, method);
+    if (!needsNewAccessToken(path, response)) return response;
+
+    // Este es el único lugar que manda al login: así lo hereda cualquier petición.
+    if (retry > 0) {
+        // Recién renovado y el servidor sigue sin aceptar el token: la sesión terminó.
+        endSessionInThisTab();
+        window.location.replace(LOGIN_PAGE);
+        return response;
     }
+
+    const refreshed = await refresh();
+    if (refreshed.state === 'ok') return fetchAPI(path, data, method, retry + 1);
+    // Un 500 o el servidor caído no dicen que la sesión terminó: la página recibe el fallo y avisa.
+    if (refreshed.state === 'error') return refreshed.response;
+    window.location.replace(LOGIN_PAGE);
     return response;
+}
+
+function needsNewAccessToken(path, response) {
+    if (response.status !== 401) return false;
+    // TOKEN_INVALID también lo usan los enlaces de los correos: fuera de /auth/me no es la sesión.
+    return response.data?.code === "ACCESS_TOKEN_EXPIRED" || (path === '/auth/me' && response.data?.code === "TOKEN_INVALID");
+}
+
+function endSessionInThisTab() {
+    window.sessionStorage.removeItem(ACCESS_TOKEN_KEY);
+    clearProfileCached();
 }
 
 async function doFetch(path, data, method) {
@@ -59,8 +76,11 @@ async function doFetch(path, data, method) {
 }
 
 /**
- * Pide un access token nuevo con la cookie httpOnly. Solo informa: true si lo consiguió, false si no
- * (y en ese caso limpia el token y la copia del perfil). No redirige: eso lo decide quien llama.
+ * Pide un access token nuevo con la cookie httpOnly. Solo informa, nunca redirige (eso lo decide quien
+ * llama). Devuelve `{ state, response }`:
+ *   'ok'         → guardó el token nuevo
+ *   'no-session' → el servidor dijo 401: limpia el token y la copia del perfil
+ *   'error'      → no se pudo saber (500, servidor caído): no borra nada, la sesión puede seguir viva
  * Es el único dueño de la nota `refreshInProgress`: si ya hay un refresh en curso en esta pestaña, espera
  * ese mismo. Entre pestañas los ordena refreshOneTabAtATime().
  */
@@ -70,13 +90,15 @@ async function refresh() {
     }
     try {
         const response = await refreshInProgress;
-        if (response.status !== 200) {
-            window.sessionStorage.removeItem(ACCESS_TOKEN_KEY);
-            clearProfileCached();
-            return false;
+        if (response.status === 200) {
+            window.sessionStorage.setItem(ACCESS_TOKEN_KEY, response.data.data.accessToken);
+            return { state: 'ok', response };
         }
-        window.sessionStorage.setItem(ACCESS_TOKEN_KEY, response.data.data.accessToken);
-        return true;
+        if (response.status === 401) {
+            endSessionInThisTab();
+            return { state: 'no-session', response };
+        }
+        return { state: 'error', response };
     } finally {
         refreshInProgress = null;
     }
@@ -100,10 +122,11 @@ function refreshOneTabAtATime() {
 
 /**
  * Guard de las páginas públicas (login): ¿ya hay una sesión viva en este navegador?
- * Si la hay, deja el access token nuevo en la pestaña. No redirige: la página decide.
+ * Si la hay, deja el access token nuevo en la pestaña. No redirige: la página decide. Con un 500 o el
+ * servidor caído responde false sin borrar nada: la persona sigue en el login.
  */
 export async function hasSession() {
-    return refresh();
+    return (await refresh()).state === 'ok';
 }
 
 /**
