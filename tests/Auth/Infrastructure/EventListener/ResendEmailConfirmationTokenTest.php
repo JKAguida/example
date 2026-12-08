@@ -177,4 +177,29 @@ final class ResendEmailConfirmationTokenTest extends TestCase
             'vacía'       => ['ORIGIN_ONE='],
         ];
     }
+
+    /**
+     * Un cliente de correo que solo muestra el texto plano también tiene que poder seguir los enlaces: el
+     * texto plano lleva los mismos que el HTML, en el mismo orden. Hasta el 2026-12-07 no llevaba ninguno.
+     */
+    #[Test]
+    public function the_plain_text_carries_the_same_links_as_the_html(): void
+    {
+        $mail = $this->mailSentFor($this->tokenResent(TokenValue::generate()));
+
+        self::assertNotSame([], self::linksIn($mail->messageBody()));
+        self::assertSame(self::linksIn($mail->messageBody()), self::urlsIn($mail->altBody()));
+    }
+
+    /**
+     * Las direcciones escritas en un texto plano, cada una hasta el primer espacio o salto de línea.
+     *
+     * @return list<string>
+     */
+    private static function urlsIn(string $text): array
+    {
+        preg_match_all('~https?://\S+~', $text, $matches);
+
+        return $matches[0];
+    }
 }

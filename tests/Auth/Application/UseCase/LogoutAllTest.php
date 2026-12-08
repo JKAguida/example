@@ -11,6 +11,7 @@ use App\Auth\Domain\ValueObject\TokenId;
 use App\Auth\Domain\ValueObject\TokenValue;
 use App\Auth\Domain\ValueObject\UserId;
 use App\Shared\Domain\ValueObject\UUIDv7;
+use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -193,8 +194,8 @@ final class LogoutAllTest extends TestCase
     private function storeUsedSessionOf(string $userId): RefreshToken
     {
         $session = RefreshToken::generate(UserId::fromString($userId), 'Firefox', '203.0.113.7');
-        $session->markAsRotated();
         $this->sessions->save($session);
+        $this->sessions->markAsRotated($session->tokenId(), new DateTimeImmutable());
 
         return $session;
     }

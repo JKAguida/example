@@ -87,26 +87,9 @@ final class RefreshTokenRepositoryTest extends RefreshTokenRepositoryContractTes
         );
     }
 
-    /**
-     * Desde la detección de reutilización, save() inserta o, si la sesión ya está, actualiza solo la marca
-     * de uso: así Refresh guarda la sesión vieja marcada. Del resto de la fila no cambia nada, aunque la
-     * copia que se guarda traiga otros datos. Diferencia con el fake: el fake sustituye la fila entera.
-     */
-    #[Test]
-    public function saving_a_session_again_only_updates_its_rotation_mark(): void
+    protected function rejectionOfARepeatedRow(): string
     {
-        $session = self::session(self::SESSION_A, 'a', $this->ramon, userAgent: 'Portátil');
-        $this->sessions->save($session);
-
-        $other = self::session(self::SESSION_A, 'b', $this->ramon, userAgent: 'Móvil');
-        $other->markAsRotated();
-        $this->sessions->save($other);
-
-        self::assertSame(1, Rows::count($this->pdo, 'refresh_tokens'));
-        self::assertNull($this->sessions->findByTokenValue(self::value('b')), 'el valor del token no cambia');
-        $stored = $this->sessions->findByTokenValue(self::value('a'));
-        self::assertSameSession($session, $stored);
-        self::assertTrue($stored->wasRotated(), 'la marca de uso sí se guarda');
+        return PDOException::class;
     }
 
     /**
@@ -266,19 +249,30 @@ final class RefreshTokenRepositoryTest extends RefreshTokenRepositoryContractTes
     }
 
     /**
-     * Así está (fijado tal cual el 2026-12-07): igual que en los tokens de verificación, la columna
-     * `tokenValue` no distingue mayúsculas ni tildes al comparar. Ver la explicación en
-     * VerificationTokenRepositoryTest.
+     * Como en los tokens de verificación (ver VerificationTokenRepositoryTest): desde la migración 008 el
+     * valor se compara exacto. Hasta el 2026-12-07 lo encontraba también escrito en mayúsculas.
      */
     #[Test]
-    public function the_column_also_matches_a_value_written_in_another_case(): void
+    public function the_column_only_matches_the_value_written_exactly_as_it_was_issued(): void
     {
         $this->sessions->save(self::session(self::SESSION_A, 'a', $this->ramon));
 
-        $found = $this->sessions->findByTokenValue(TokenValue::fromString(str_repeat('A', 64)));
+        self::assertNull($this->sessions->findByTokenValue(TokenValue::fromString(str_repeat('A', 64))));
+        self::assertNull($this->sessions->findByTokenValue(TokenValue::fromString(str_repeat('a', 64) . ' ')));
+        self::assertNotNull($this->sessions->findByTokenValue(self::value('a')));
+    }
 
-        self::assertNotNull($found);
-        self::assertSame(str_repeat('a', 64), $found->tokenValue()->value(), 'lo que devuelve es el valor guardado, no el recibido');
+    /** El índice único de `tokenValue` (migración 008): dos sesiones no pueden llevar el mismo valor. */
+    #[Test]
+    public function two_sessions_cannot_share_the_same_value(): void
+    {
+        $this->sessions->save(self::session(self::SESSION_A, 'a', $this->ramon));
+
+        $rejection = $this->catchFrom(fn() => $this->sessions->save(self::session(self::SESSION_B, 'a', $this->begona)));
+
+        self::assertInstanceOf(PDOException::class, $rejection);
+        self::assertSame(1062, $rejection->errorInfo[1] ?? null);
+        self::assertStringContainsString('tokenValue', $rejection->getMessage(), 'lo rechaza el índice del valor, no otra clave');
     }
 
     #[Test]

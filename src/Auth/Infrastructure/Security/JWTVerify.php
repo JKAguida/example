@@ -28,7 +28,7 @@ final class JWTVerify implements TokenValidatorInterface {
         
         if(!$publicKeyContent){
             throw new BadConfigurationException(
-                message: "La public key esta vacía."            
+                message: "La public key está vacía."            
             );
         }
         $this->key = new Key($publicKeyContent, 'RS256');
@@ -58,7 +58,7 @@ final class JWTVerify implements TokenValidatorInterface {
             // provided JWT is trying to be used before "nbf" claim OR
             // provided JWT is trying to be used before "iat" claim.
             //uso prematuro del JWT
-            throw new InvalidTokenException("El JWT esta siendo usado prematuramente.");
+            throw new InvalidTokenException("El JWT está siendo usado prematuramente.");
         } catch (ExpiredException $e) {
             // provided JWT is trying to be used after "exp" claim.
             throw new AccessTokenExpiredException("El JWT ha expirado.");

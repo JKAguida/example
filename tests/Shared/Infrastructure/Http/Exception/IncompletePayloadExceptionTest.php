@@ -31,8 +31,8 @@ final class IncompletePayloadExceptionTest extends TestCase
     #[Test]
     public function it_keeps_its_message_for_the_log(): void
     {
-        $exception = new IncompletePayloadException('El payload no esta completo, faltan: ["email"]', ['email']);
+        $exception = new IncompletePayloadException('El payload no está completo, faltan: ["email"]', ['email']);
 
-        self::assertSame('El payload no esta completo, faltan: ["email"]', $exception->getMessage());
+        self::assertSame('El payload no está completo, faltan: ["email"]', $exception->getMessage());
     }
 }

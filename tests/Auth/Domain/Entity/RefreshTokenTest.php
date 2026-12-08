@@ -79,51 +79,6 @@ final class RefreshTokenTest extends TestCase
     }
 
     #[Test]
-    public function marking_a_session_as_rotated_records_when_it_was_used(): void
-    {
-        $token = RefreshToken::generate(UserId::fromString(self::USER_ID), self::USER_AGENT, self::IP);
-
-        $before = new DateTimeImmutable();
-        $token->markAsRotated();
-        $after = new DateTimeImmutable();
-
-        self::assertTrue($token->wasRotated());
-        self::assertGreaterThanOrEqual($before, $token->rotatedAt());
-        self::assertLessThanOrEqual($after, $token->rotatedAt());
-    }
-
-    /** La marca dice cuándo se usó: una segunda marca no mueve esa fecha. */
-    #[Test]
-    public function marking_a_session_twice_keeps_the_date_of_the_first_use(): void
-    {
-        $token = self::storedSession('+1 minute', rotatedAt: '2026-12-07 09:00:00');
-
-        $token->markAsRotated();
-
-        self::assertSame('2026-12-07 09:00:00', $token->rotatedAt()?->format('Y-m-d H:i:s'));
-    }
-
-    /** Marcarla no le cambia nada más: sigue siendo la misma sesión, del mismo usuario y con su caducidad. */
-    #[Test]
-    public function marking_a_session_as_rotated_changes_nothing_else(): void
-    {
-        $token = RefreshToken::generate(UserId::fromString(self::USER_ID), self::USER_AGENT, self::IP);
-        $tokenId = $token->tokenId()->value();
-        $tokenValue = $token->tokenValue()->value();
-        $expiration = $token->refreshTokenExpiration()->value();
-
-        $token->markAsRotated();
-
-        self::assertSame($tokenId, $token->tokenId()->value());
-        self::assertSame($tokenValue, $token->tokenValue()->value());
-        self::assertSame($expiration, $token->refreshTokenExpiration()->value());
-        self::assertSame(self::USER_ID, $token->userId()->value());
-        self::assertSame(self::USER_AGENT, $token->userAgent());
-        self::assertSame(self::IP, $token->ip());
-        self::assertFalse($token->isExpired());
-    }
-
-    #[Test]
     public function reconstitute_keeps_what_was_stored(): void
     {
         $tokenId = TokenId::generate();

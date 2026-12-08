@@ -45,11 +45,12 @@ final class CreateUserService {
         $email = Email::create($userData->email());
         $rawPassword = RawPassword::create($userData->rawPassword());
         
+        // Hashear la contraseña antes de mirar el email: es lo que más tarda (Argon2id), y si solo se hiciera
+        // con un email libre, el tiempo de respuesta del registro diría si el email ya tiene cuenta.
+        $passHash = $this->passwordHashed->hash($rawPassword);
+
         // Validar la existencia del email
         $this->verifyEmailExist->execute($email);
-        
-        // Hashear la contraseña
-        $passHash = $this->passwordHashed->hash($rawPassword);
 
         // Instanciar la entidad
         $nwUser = User::register(

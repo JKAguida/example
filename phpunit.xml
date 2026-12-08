@@ -36,6 +36,10 @@
             <directory>tests/Shared/Infrastructure</directory>
         </testsuite>
     </testsuites>
+    <php>
+        <!-- UTC, como los dos bootstraps de la app, venga como venga el php.ini del equipo. -->
+        <ini name="date.timezone" value="UTC"/>
+    </php>
 
     <source ignoreIndirectDeprecations="true" restrictNotices="true" restrictWarnings="true">
         <include>

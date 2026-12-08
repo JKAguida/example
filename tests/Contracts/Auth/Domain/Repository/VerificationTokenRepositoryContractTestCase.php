@@ -230,6 +230,34 @@ abstract class VerificationTokenRepositoryContractTestCase extends TestCase
     }
 
     /**
+     * La limpieza periódica (purge-expired-tokens): se van los tokens caducados de todos los usuarios, de
+     * los dos tipos, y se quedan los vigentes. Dice cuántos borró.
+     */
+    #[Test]
+    public function deleting_all_expired_removes_the_expired_tokens_of_every_user_and_says_how_many(): void
+    {
+        $this->tokens->save(self::token(self::TOKEN_A, 'a', TokenType::EmailConfirmation, $this->ramon, self::fromNow('-1 minute')));
+        $this->tokens->save(self::token(self::TOKEN_B, 'b', TokenType::PasswordRecovery, $this->begona, self::fromNow('-2 days')));
+        $this->tokens->save(self::token(self::TOKEN_C, 'c', TokenType::PasswordRecovery, $this->ramon, self::fromNow('+1 minute')));
+
+        $deleted = $this->tokens->deleteAllExpired(new DateTimeImmutable());
+
+        self::assertSame(2, $deleted);
+        self::assertNull($this->tokens->findByTokenValue(self::value('a')));
+        self::assertNull($this->tokens->findByTokenValue(self::value('b')));
+        self::assertNotNull($this->tokens->findByTokenValue(self::value('c')));
+    }
+
+    #[Test]
+    public function deleting_all_expired_when_nothing_expired_deletes_nothing(): void
+    {
+        $this->tokens->save(self::token(self::TOKEN_A, 'a', TokenType::EmailConfirmation, $this->ramon, self::fromNow('+1 minute')));
+
+        self::assertSame(0, $this->tokens->deleteAllExpired(new DateTimeImmutable()));
+        self::assertNotNull($this->tokens->findByTokenValue(self::value('a')));
+    }
+
+    /**
      * Un token con valores fijos. La caducidad va a segundos enteros: es la precisión que comparten el
      * adaptador y el fake.
      *

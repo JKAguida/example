@@ -14,6 +14,7 @@ use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Tests\Contracts\CatchesWhatIsThrown;
 
 /**
  * Contrato de RefreshTokenRepositoryInterface (las sesiones): los mismos casos contra el adaptador de
@@ -23,11 +24,14 @@ use PHPUnit\Framework\TestCase;
  * En MySQL una sesión solo se puede guardar si su usuario existe (clave foránea); por eso el contrato pide
  * los usuarios con givenUser().
  *
- * Aquí no está "guardar dos veces la misma sesión": MySQL lo rechaza y el fake lo acepta. Es una
- * diferencia conocida, anotada en RefreshTokenRepositoryTest.
+ * save() solo guarda sesiones nuevas: la marca de uso la pone markAsRotated(). Guardar otra vez una sesión
+ * que ya está falla en los dos (en MySQL, por la clave primaria), con la excepción de cada uno
+ * (rejectionOfARepeatedRow()).
  */
 abstract class RefreshTokenRepositoryContractTestCase extends TestCase
 {
+    use CatchesWhatIsThrown;
+
     protected const RAMON = '019aff3e-5a1b-7c2d-8e3f-4a5b6c7d8e9f';
     protected const BEGONA = '019aff3e-6b2c-7d3e-9f40-5b6c7d8e9fa0';
 
@@ -55,6 +59,37 @@ abstract class RefreshTokenRepositoryContractTestCase extends TestCase
 
     /** Deja al usuario en condiciones de tener sesiones y devuelve su id. */
     abstract protected function givenUser(string $userId): UserId;
+
+    /** @return class-string<\Throwable> lo que lanza cada uno al guardar una sesión que ya está */
+    abstract protected function rejectionOfARepeatedRow(): string;
+
+    /**
+     * Una sesión no se reescribe: save() es para las nuevas. Hasta el 2026-12-07 el adaptador actualizaba la
+     * marca de uso de la que ya estaba, y el fake la sustituía entera; desde que Refresh marca con
+     * markAsRotated() nadie lo necesitaba. La guardada sigue igual, sin marca.
+     */
+    #[Test]
+    public function saving_a_session_that_is_already_stored_fails_and_leaves_it_as_it_was(): void
+    {
+        $session = self::session(self::SESSION_A, 'a', $this->ramon, userAgent: 'Portátil');
+        $this->sessions->save($session);
+        $again = RefreshToken::reconstitute(
+            $session->tokenId(),
+            self::value('b'),
+            RefreshTokenExpiration::fromString('2032-01-01 00:00:00'),
+            $this->ramon,
+            'Móvil',
+            '198.51.100.1',
+            new DateTimeImmutable('2030-05-06 07:08:09'),
+        );
+
+        $rejection = $this->catchFrom(fn() => $this->sessions->save($again));
+
+        self::assertInstanceOf($this->rejectionOfARepeatedRow(), $rejection, 'guardar dos veces la misma sesión debe fallar');
+        self::assertSameSession($session, $this->sessions->findByTokenValue(self::value('a')));
+        self::assertFalse($this->storedSession('a')->wasRotated(), 'la marca no se guarda por save()');
+        self::assertNull($this->sessions->findByTokenValue(self::value('b')));
+    }
 
     #[Test]
     public function it_finds_no_session_for_a_value_that_was_never_issued(): void
@@ -221,6 +256,38 @@ abstract class RefreshTokenRepositoryContractTestCase extends TestCase
         $this->sessions->deleteAll($this->ramon);
 
         self::assertNotNull($this->sessions->findByTokenValue(self::value('c')));
+    }
+
+    /**
+     * La limpieza periódica (purge-expired-tokens): se van las sesiones caducadas de todos los usuarios,
+     * usadas o no, y se quedan las que siguen vivas aunque ya se hayan usado. Dice cuántas borró.
+     */
+    #[Test]
+    public function deleting_all_expired_removes_the_expired_sessions_of_every_user_and_says_how_many(): void
+    {
+        $this->sessions->save(self::session(self::SESSION_A, 'a', $this->ramon, self::fromNow('-1 minute')));
+        $this->sessions->save(self::session(self::SESSION_B, 'b', $this->begona, self::fromNow('-2 days')));
+        $this->sessions->markAsRotated(TokenId::fromString(self::SESSION_B), new DateTimeImmutable('-3 days'));
+        $this->sessions->save(self::session(self::SESSION_C, 'c', $this->ramon, self::fromNow('+1 minute')));
+        $this->sessions->markAsRotated(TokenId::fromString(self::SESSION_C), new DateTimeImmutable());
+
+        $deleted = $this->sessions->deleteAllExpired(new DateTimeImmutable());
+
+        self::assertSame(2, $deleted);
+        self::assertNull($this->sessions->findByTokenValue(self::value('a')));
+        self::assertNull($this->sessions->findByTokenValue(self::value('b')));
+        self::assertNotNull($this->sessions->findByTokenValue(self::value('c')), 'usada pero viva: sigue');
+    }
+
+    /** Sin nada caducado no borra nada, y repetirla tampoco. */
+    #[Test]
+    public function deleting_all_expired_when_nothing_expired_deletes_nothing(): void
+    {
+        $this->sessions->save(self::session(self::SESSION_A, 'a', $this->ramon, self::fromNow('+1 minute')));
+
+        self::assertSame(0, $this->sessions->deleteAllExpired(new DateTimeImmutable()));
+        self::assertSame(0, $this->sessions->deleteAllExpired(new DateTimeImmutable()));
+        self::assertNotNull($this->sessions->findByTokenValue(self::value('a')));
     }
 
     /**

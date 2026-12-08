@@ -85,7 +85,7 @@ final class UserRepository implements UserRepositoryInterface {
             // la vez): es la misma situación que VerifyEmailExist, y sale con su misma excepción. La de PDO
             // no se encadena porque su mensaje copia el email, y no tiene que llegar al log.
             throw new EmailAlreadyExistsException(
-                "El email ya esta registrado: lo guardó otra cuenta entre la comprobación y el INSERT (índice UQK_users_email)"
+                "El email ya está registrado: lo guardó otra cuenta entre la comprobación y el INSERT (índice UQK_users_email)"
             );
         }
     }

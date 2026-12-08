@@ -124,7 +124,7 @@ final class CheckAuthMiddlewareTest extends TestCase
     #[Test]
     public function a_failure_of_the_validator_reaches_the_caller_untouched(): void
     {
-        $failure = new BadConfigurationException('La public key esta vacía.');
+        $failure = new BadConfigurationException('La public key está vacía.');
         $broken = new class($failure) extends FakeTokenValidator {
             public function __construct(private readonly BadConfigurationException $failure)
             {
@@ -147,14 +147,33 @@ final class CheckAuthMiddlewareTest extends TestCase
     }
 
     /**
-     * Así está hoy, no es una decisión: la expresión no llega hasta el final de la cabecera, así que
-     * toma la primera palabra tras `Bearer` como token y no mira lo que venga después.
+     * La cabecera es `Bearer <token>` y nada más (RFC 6750). Hasta el 2026-12-07 el middleware tomaba la
+     * primera palabra tras `Bearer` y no miraba el resto: `Bearer <token> sobra` entraba. Ahora lo que
+     * venga detrás hace que la cabecera no valga.
      */
     #[Test]
     #[DataProvider('textAfterTheToken')]
-    public function whatever_follows_the_token_is_ignored(string $rest): void
+    public function anything_after_the_token_makes_the_header_invalid(string $rest): void
     {
-        $request = self::requestWith('Bearer ' . self::tokenOf(self::ANA) . $rest);
+        self::assertRejected(InvalidTokenException::class, self::requestWith('Bearer ' . self::tokenOf(self::ANA) . $rest));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function textAfterTheToken(): array
+    {
+        return [
+            'otra palabra'             => [' sobra'],
+            'un segundo token, válido' => [' Bearer ' . self::tokenOf(self::BETO)],
+            'una coma y otro esquema'  => [', Basic abc'],
+        ];
+    }
+
+    /** Los espacios al principio y al final del valor de una cabecera no forman parte de él (RFC 9110). */
+    #[Test]
+    #[DataProvider('surroundingSpaces')]
+    public function spaces_around_the_header_value_do_not_count(string $header): void
+    {
+        $request = self::requestWith($header);
 
         self::authenticate($request);
 
@@ -162,34 +181,36 @@ final class CheckAuthMiddlewareTest extends TestCase
     }
 
     /** @return array<string, array{string}> */
-    public static function textAfterTheToken(): array
+    public static function surroundingSpaces(): array
     {
+        $token = self::tokenOf(self::ANA);
+
         return [
-            'un espacio'               => [' '],
-            'otra palabra'             => [' sobra'],
-            'un segundo token, válido' => [' Bearer ' . self::tokenOf(self::BETO)],
+            'un espacio al final'     => ['Bearer ' . $token . ' '],
+            'un tabulador al final'   => ['Bearer ' . $token . "\t"],
+            'un espacio al principio' => [' Bearer ' . $token],
         ];
     }
 
     /**
-     * Así está hoy, no es una decisión: entre `Bearer` y el token cabe un solo carácter de espacio. El
-     * estándar (RFC 6750) admite más de uno; aquí la cabecera sale como si no trajera token.
+     * Entre `Bearer` y el token van uno o más espacios (RFC 6750: `1*SP`). Hasta el 2026-12-07 cabía uno
+     * solo, y con dos la cabecera salía como si no trajera token.
      */
     #[Test]
-    public function two_spaces_between_the_scheme_and_the_token_are_rejected(): void
+    public function several_spaces_between_the_scheme_and_the_token_are_accepted(): void
     {
-        self::assertRejected(InvalidTokenException::class, self::requestWith('Bearer  ' . self::tokenOf(self::ANA)));
-    }
-
-    /** Así está hoy, no es una decisión: ese único separador puede ser un tabulador (`\s` en la expresión). */
-    #[Test]
-    public function a_tab_between_the_scheme_and_the_token_is_accepted(): void
-    {
-        $request = self::requestWith("Bearer\t" . self::tokenOf(self::ANA));
+        $request = self::requestWith('Bearer   ' . self::tokenOf(self::ANA));
 
         self::authenticate($request);
 
         self::assertSame(self::ANA, $request->userId());
+    }
+
+    /** El separador es el espacio y no otro: hasta el 2026-12-07 valía un tabulador (`\s` en la expresión). */
+    #[Test]
+    public function a_tab_between_the_scheme_and_the_token_is_rejected(): void
+    {
+        self::assertRejected(InvalidTokenException::class, self::requestWith("Bearer\t" . self::tokenOf(self::ANA)));
     }
 
     private static function tokenOf(string $userId): string

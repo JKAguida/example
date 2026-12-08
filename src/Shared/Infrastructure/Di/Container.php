@@ -45,7 +45,7 @@ final class Container {
         }
 
         if(isset($this->inProgress[$targetClass]) && $this->inProgress[$targetClass]){
-            throw new \InvalidArgumentException("La clase: ".$targetClass." ya se esta implementando");
+            throw new \InvalidArgumentException("La clase: ".$targetClass." ya se está implementando");
         }
         $this->inProgress[$targetClass] = true;
 
@@ -107,13 +107,13 @@ final class Container {
     public function bind(string $interface, string | callable $implementation):void{
         if(!interface_exists($interface)){
             if(!class_exists($interface)){
-                throw new \InvalidArgumentException("La key esperada no esta definida: ".$interface);
+                throw new \InvalidArgumentException("La key esperada no está definida: ".$interface);
             }
         }
 
         if(!is_callable($implementation)){
             if(!class_exists($implementation)){
-                throw new \InvalidArgumentException("La implementación no esta definida: ".$implementation);
+                throw new \InvalidArgumentException("La implementación no está definida: ".$implementation);
             }
         }
         $this->binds[$interface] = $implementation;

@@ -50,7 +50,7 @@ class InMemoryUserRepository implements UserRepositoryInterface
     {
         foreach ($this->users as $id => $stored) {
             if ($id !== $user->userId()->value() && $stored->email()->equals($user->email())) {
-                throw new EmailAlreadyExistsException('El email ya esta registrado: lo tiene otra cuenta (índice único de users)');
+                throw new EmailAlreadyExistsException('El email ya está registrado: lo tiene otra cuenta (índice único de users)');
             }
         }
         $this->users[$user->userId()->value()] = self::copy($user);

@@ -10,6 +10,7 @@ use App\Auth\Domain\ValueObject\TokenId;
 use App\Auth\Domain\ValueObject\TokenValue;
 use App\Auth\Domain\ValueObject\UserId;
 use DateTimeImmutable;
+use LogicException;
 
 /**
  * Fake: un repositorio de sesiones (refresh tokens) que funciona de verdad, pero en memoria.
@@ -27,11 +28,11 @@ class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInterface
 
     public function save(RefreshToken $refreshToken): void
     {
-        $stored = $this->tokens[$refreshToken->tokenId()->value()] ?? null;
+        if (isset($this->tokens[$refreshToken->tokenId()->value()])) {
+            throw new LogicException('Esa sesión ya está guardada: la tabla real rechaza el id repetido.');
+        }
 
-        $this->tokens[$refreshToken->tokenId()->value()] = $stored === null
-            ? self::copy($refreshToken, $refreshToken->rotatedAt())
-            : self::copy($stored, $refreshToken->rotatedAt());
+        $this->tokens[$refreshToken->tokenId()->value()] = self::copy($refreshToken, $refreshToken->rotatedAt());
     }
 
     public function markAsRotated(TokenId $tokenId, DateTimeImmutable $at): bool
@@ -64,6 +65,17 @@ class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInterface
     public function deleteAll(UserId $userId): void
     {
         $this->tokens = array_filter($this->tokens, fn(RefreshToken $stored) => !$stored->userId()->equals($userId));
+    }
+
+    public function deleteAllExpired(DateTimeImmutable $now): int
+    {
+        $before = count($this->tokens);
+        $this->tokens = array_filter(
+            $this->tokens,
+            fn(RefreshToken $stored) => $stored->refreshTokenExpiration()->value() >= $now,
+        );
+
+        return $before - count($this->tokens);
     }
 
     public function deleteExpired(UserId $userId, DateTimeImmutable $now): void

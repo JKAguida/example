@@ -49,7 +49,7 @@ error recurrentes. Sirve como contexto, ya no como regla
 ## Comandos
 
 No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07): el
-dominio (value objects y entidades), los trece casos de uso de Auth, `CreateUserService`, los cinco
+dominio (value objects y entidades), los quince casos de uso de Auth, `CreateUserService`, los cinco
 repositorios de MySQL y `TransactionManager`, la capa HTTP (`Request`, `Response`, `PayloadValidator`,
 `HandlerExceptions`, `CookieManager`, `CORSMiddleware`, routers, `CheckAuthMiddleware` y los doce
 controllers), los cuatro listeners de correo, el mensaje que
@@ -71,8 +71,9 @@ vendor/bin/phpunit tests/Auth/Domain/ValueObject/EmailTest.php    # un solo arch
 php -S localhost:8000 -t public     # API. El front tiene http://localhost:8000 fijo en frontend/shared/api.js
 php -S localhost:3000 -t frontend   # front estático (sirve cualquier servidor con raíz en frontend/)
 
-php bin/cli.php seed-roles          # una vez, antes de crear cualquier usuario
+php bin/cli.php seed-roles          # antes de crear cualquier usuario; se puede repetir (guarda los que faltan)
 php bin/cli.php create-admin        # interactivo
+php bin/cli.php purge-expired-tokens   # para un cron (p. ej. diario): borra sesiones y tokens caducados
 ```
 
 Puesta en marcha en un equipo nuevo (PHP ≥ 8.1 por enums y `readonly`; aquí corre 8.3):
@@ -106,6 +107,12 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   del servidor. **Una sola vez y junto con el código que conecta en UTC** (`MySqlConnection`): aplicada dos
   veces, o con el código viejo, mueve las fechas. Sin ella el código nuevo funciona, pero las fechas guardadas
   antes quedan corridas el desfase del servidor (aquí 6 h: las sesiones viven 6 h de más)
+- **Migración `008`** (2026-12-07): `tokenValue` de `refresh_tokens` y `verification_tokens` pasa a
+  comparación exacta (`utf8mb4_0900_bin`) con índice único. Independiente de la `007`. Sin ella todo
+  funciona, pero buscar un token recorre la tabla y lo encuentra escrito en mayúsculas
+- `composer.json` declara PHP ≥ 8.1 y las extensiones que se usan (`mbstring`, `openssl`, `pdo_mysql`; en
+  desarrollo `curl`): `composer install` avisa si falta alguna. PHPUnit corre en UTC (`phpunit.xml`), venga
+  como venga el `php.ini`
 - Si el equipo usa una base que **ya tiene datos de antes del 2026-12-07**, revisar los ids: desde ese día
   `UUIDv7::fromString()` solo acepta v7 canónicos, y uno distinto da 500 al cargarse. Cada fila debe salir
   en 0 (consulta probada en MySQL 8.4; con la expresión en una variable `@v7` falla por mezcla de collations):
@@ -207,7 +214,8 @@ un id sin cuenta sale como `TOKEN_INVALID`. Ejecutado con los repositorios reale
 datos coinciden con los guardados y salen los dos roles; `/auth/me` sin token da 401 `TOKEN_INVALID`.
 No se probó `/auth/me` con un access token real.
 
-**Con eso los trece casos de uso de Auth tienen tests** (2026-12-07). El mismo día, el lote de 8 ramas
+**Con eso los trece casos de uso de Auth tienen tests** (2026-12-07; quince desde `SeedRoles` y
+`PurgeExpiredTokens`, también con tests). El mismo día, el lote de 8 ramas
 añadió tests de los repositorios de MySQL (con tests de contrato fake ↔ adaptador), de la capa HTTP y de
 los listeners de correo. Sin tests automáticos quedan: el JWT (`JWTGenerate`, `JWTVerify`), el envío
 de `SmtpMailer` (el mensaje que arma sí tiene, desde el 2026-12-07), el `EventDispatcher`, el contenedor de DI, `EnvironmentLoader`, `bin/cli.php` y el arranque real
@@ -218,36 +226,54 @@ porque `EnvironmentLoader` siempre lee el `.env`).
 deciden de uno en uno.
 
 - Fugas y seguridad:
-  - **El registro todavía deja saber si un email tiene cuenta**, de dos formas. Registrarse y después
-    intentar entrar: `NOT_VERIFIED` si el email estaba libre, `BAD_CREDENTIALS` si ya tenía cuenta
-    (ejecutado por HTTP; deja una cuenta sin confirmar y un correo por prueba). Y el tiempo: unos 160 ms
-    con email nuevo frente a unos 2,5 ms con email existente, porque ese camino no calcula el hash
-  - **El precio aceptado del refresh estricto se paga a menudo**: dos pestañas que renuevan a la vez
-    (restaurar el navegador con dos pestañas de la app) cierran todo. La salida es un candado entre
-    pestañas en el front
+  - **El registro todavía deja saber si un email tiene cuenta** registrándose y después intentando entrar:
+    `NOT_VERIFIED` si el email estaba libre, `BAD_CREDENTIALS` si ya tenía cuenta (ejecutado por HTTP;
+    deja una cuenta sin confirmar y un correo por prueba). Cerrarlo choca con la fuga aceptada "cuenta no
+    confirmada" (ver Deuda): pendiente de decidir por el usuario. La otra vía, el tiempo de respuesta, se
+    cerró el 2026-12-07
+- Pendiente, pospuesto por el usuario el 2026-12-07: **un comando `migrate` en `bin/cli.php`** que aplique
+  `database/migrations/` en orden y apunte las aplicadas (tabla `schema_migrations`). Primera decisión
+  abierta: cómo sabe por dónde empezar en una base que ya existe sin esa tabla. Opción recomendada: marcarlo a
+  mano una vez (`migrate --baseline=006`); deducirlo del esquema no sirve para la `007`, que cambia datos, y dar
+  por aplicadas todas se saltaría la `007` en silencio. Límite de MySQL: un `CREATE`/`ALTER` no se deshace con
+  una transacción
 
-
-- Datos y configuración:
-  
-  - **Recargar "cambiar contraseña" pierde el token**: la página limpia la barra y lo guarda solo en
-    memoria; una recarga (salir al gestor de contraseñas en el móvil) manda a pedir otro correo. Opciones:
-    aceptarlo, guardarlo en `sessionStorage` hasta usarlo, o limpiar la barra solo tras usarlo
-  - `refresh_tokens`: las filas usadas o caducadas solo las limpia un refresh del mismo usuario; sin
-    índice en `tokenValue` (también en `verification_tokens`), que además se compara sin distinguir
-    mayúsculas por la collation; `VALUES()` en `ON DUPLICATE KEY UPDATE` está en desuso en MySQL 8.4
-    (`RefreshTokenRepository`; `UserRepository` ya no lo usa)
-    - Desde el 2026-12-07 `Refresh` marca con `markAsRotated()`: `RefreshToken::markAsRotated()` (la
-    entidad) y el `UPDATE` de la marca en `RefreshTokenRepository::save()` ya solo los usan los tests.
-    Quitarlos es una limpieza aparte (leído)
-  - `CheckAuthMiddleware` ignora lo que va tras el token y rechaza dos espacios tras `Bearer` (fijado tal
-    cual). `seed-roles` dos veces falla con una `PDOException` (leído)
-    - El texto plano de los correos (`AltBody`) no lleva el enlace: un cliente que solo muestra texto no
-    puede confirmar ni recuperar la cuenta
-- De los tests:
-  - Dos ejecuciones a la vez sobre la base de tests: la segunda falla al momento en vez de esperar; está
-    por confirmar
-  - `composer.json` no declara `ext-curl`; PHPUnit no fija UTC como los bootstraps
-
+- Hecho el 2026-12-07, lote "solucionalo todo" (el usuario pidió cerrar la lista para pasar a features nuevas;
+  cada opción la eligió Claude con su recomendación). Tests primero en cada punto y mutaciones detectadas:
+  - **Dos pestañas que renuevan a la vez ya no cierran todo**: candado entre pestañas en `api.js` (ver
+    Decisiones → Frontend). Probado en Node con un servidor falso que rota como el real: antes la segunda
+    pestaña mandaba la cookie usada y quedaban cero sesiones; después las dos siguen dentro. **Falta en un
+    navegador**: dos pestañas de la app, cerrar el navegador y restaurarlas pasados 15 minutos
+  - **Recargar las páginas de los enlaces ya no pierde el token** (confirmar cuenta y cambiar contraseña):
+    `frontend/shared/link-token.js` (ver Decisiones → Frontend). Probado en Node (17 casos). **Falta en un
+    navegador**: abrir el enlace, recargar y terminar el flujo
+  - **El registro tarda lo mismo con un email nuevo que con uno registrado**: el hash va antes de mirar el
+    email (ver Decisiones → Aplicación). Medido en una copia de la API con el correo apagado: antes 153 ms
+    frente a 2 ms; después 149 ms frente a 146 ms
+  - **Limpieza global de tokens caducados**: `purge-expired-tokens` en el CLI (caso de uso
+    `PurgeExpiredTokens`). Ejecutado en una copia con su propia base: 2 sesiones y 1 token borrados, la
+    sesión usada y vigente se queda; repetido, 0 y 0
+  - **Migración `008`**: comparación exacta e índice único en `tokenValue` de las dos tablas de tokens. Los
+    dos tests que fijaban la comparación sin mayúsculas pasan a afirmar la exacta. **Falta aplicarla en la
+    base de este equipo**
+  - **`RefreshTokenRepository::save()` solo inserta**: se fue el `ON DUPLICATE KEY UPDATE` con `VALUES()`
+    (en desuso en MySQL 8.4) y `RefreshToken::markAsRotated()`, que ya solo usaban los tests. Guardar dos
+    veces la misma sesión falla en el adaptador y en el fake (test de contrato nuevo)
+  - **`CheckAuthMiddleware` sigue el RFC 6750**: `Bearer`, uno o más espacios, el token y nada más (ver
+    Decisiones → HTTP)
+  - **`seed-roles` se puede repetir**: caso de uso `SeedRoles`, que guarda solo los roles que faltan.
+    Ejecutado dos veces en una copia con su propia base: la segunda dice que ya estaban y sale con 0
+  - **Entorno**: `composer.json` declara PHP y extensiones (solo cambió el hash y la plataforma de
+    `composer.lock`); `phpunit.xml` fija UTC (`TestsRunInUtcTest` falla con otra zona en el `php.ini`);
+    tildes en los mensajes del log y dos erratas del CLI ("apelidos", "ejeción")
+  - **Dos ejecuciones de los tests a la vez**: comprobado que la segunda falla al momento con el motivo y
+    no toca la base, y la primera termina en verde. Se mantiene así (ver Decisiones → Tests)
+- Hecho el 2026-12-07: **el texto plano de los correos lleva los enlaces.** Era una frase suelta sin enlace
+  ("…para poder usa el sistema"), así que un cliente que solo muestra texto no podía confirmar ni recuperar la
+  cuenta. Ahora los cuatro listeners escriben en el texto plano lo mismo que en el HTML, con cada enlace en su
+  línea, y cierran con una frase (no con el enlace) porque `SmtpMailer` añade " - JKApp" al final. Tests
+  primero: en cada listener, el texto plano lleva los mismos enlaces que el HTML y en el mismo orden. No se
+  mandó un correo real (2026-12-07)
 - Hecho el 2026-12-07: **la sesión de MySQL va en UTC.** Estaba en la del servidor (`SYSTEM`, CST): la app
   escribía "12:00" queriendo decir UTC y se guardaba el instante 18:00 UTC. Ahora conecta `MySqlConnection`,
   compartida con los tests (se cierra la deuda de `TestDatabase` copiando el DSN), y la migración `007`
@@ -511,7 +537,7 @@ src/
                       EventListener, Router, Middleware, Di
 
 public/index.php      bootstrap HTTP
-bin/cli.php           bootstrap CLI (seed-roles, create-admin)
+bin/cli.php           bootstrap CLI (seed-roles, create-admin, purge-expired-tokens)
 config/auth.php       rutas de las llaves RSA
 database/migrations/  SQL numerado (MySQL)
 frontend/             Auth/{Register,Login,Me,...} + shared/{api,toast,form-validations,logout}
@@ -586,7 +612,8 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
   comentario del método (decidido el 2026-12-07)
 - `RefreshToken` entidad separada de `VerificationToken` (ciclos de vida distintos); guarda userAgent e ip
 - `RefreshToken` guarda `rotatedAt`: un token renueva una sola vez y, usado, se queda guardado y marcado
-  hasta que caduca, en vez de borrarse. Marcarlo dos veces conserva la primera fecha (decidido el 2026-12-07)
+  hasta que caduca, en vez de borrarse. La marca la pone solo el repositorio (`markAsRotated()`, atómico);
+  la entidad la lee y no la cambia: `rotatedAt` es `readonly` (decidido el 2026-12-07)
 - `User::register()` recibe el `UserId` desde el Use Case (idempotencia)
 - Domain events: `User` acumula en `$domainEvents[]`, el llamador hace `pullDomainEvents()`
 - `VerificationToken::ensureTokenValid(TokenType)` — la entidad hace cumplir su invariante.
@@ -599,6 +626,15 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
 - **Los casos de uso no se componen entre sí.** Cada uno es dueño de su transacción y sus eventos.
   Para compartir lógica se extrae un colaborador (`CreateUserService`) que **no** abre transacción,
   **no** despacha eventos, y **devuelve** lo que creó
+- `CreateUserService` **hashea la contraseña antes de mirar si el email existe**: es lo que más tarda
+  (Argon2id), y si solo se hacía con un email libre el tiempo del registro decía si el email tenía cuenta.
+  Precio: un email repetido también paga el hash, y en el alta por admin y el CLI, que sí responden 409,
+  sobra (decidido el 2026-12-07)
+- `SeedRoles` y `PurgeExpiredTokens` son casos de uso que solo llama el CLI, sin transacción: cada rol o
+  borrado vale por sí solo y repetirlos completa lo que faltó. `SeedRoles` guarda los roles de
+  `RoleType::cases()` que no están; los que están conservan su id. `PurgeExpiredTokens` borra las sesiones y
+  los tokens de verificación caducados de todos los usuarios; las sesiones usadas y vigentes se quedan,
+  porque delatan una reutilización (decidido el 2026-12-07)
 - `CreateUserService` asigna siempre `RoleType::User` → invariante "todo usuario tiene rol base",
   imposible de saltarse desde cualquier punto de entrada
 - **Asignar un rol que el usuario ya tiene es un error de quien llama**, no algo que el repositorio
@@ -624,7 +660,8 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
   del `try` que, si fallara, llevaría a un segundo `rollback` en el `catch`. Si la cookie nueva falla después
   del commit se borran la vieja y la nueva, la vieja primero, para que el siguiente intento de ese navegador
   no cuente como reutilización. Precio aceptado: dos pestañas que renuevan a la vez con la misma cookie
-  cierran la sesión en todos los navegadores (decidido el 2026-12-07)
+  cierran la sesión en todos los navegadores; desde el candado entre pestañas del front (ver Frontend) solo
+  pasa sin Web Locks o con peticiones que no salen del front (decidido el 2026-12-07)
 - **Confirmar la cuenta pide el enlace y la contraseña de la cuenta.** El enlace prueba que se tiene el
   buzón; la contraseña la eligió quien se registró, que pudo ser otro con un email ajeno. `AccountConfirm`
   mira el token primero (sin enlace válido no se prueba ninguna contraseña) y después la contraseña, como el
@@ -716,6 +753,11 @@ Principios que sostienen esa tabla:
   POST aunque la segunda no cambie nada, porque un GET no lleva cuerpo; por GET dan 404. Los controllers no
   leen el token de la query ni aunque venga en los dos sitios, y `ResetPassword` valida sus dos campos de una
   vez. Precio aceptado: los enlaces de los correos enviados antes dejaron de funcionar (decidido el 2026-12-07)
+- **`CheckAuthMiddleware` lee la cabecera como dice el RFC 6750**: `Bearer` sin distinguir mayúsculas, uno
+  o más espacios (no tabuladores), el token y nada más; los espacios de los extremos no cuentan (RFC 9110).
+  Lo que venga tras el token invalida la cabecera. La expresión termina en `\z`, no en `$`, que aceptaría un
+  salto de línea final. No se valida el juego de caracteres del token (lo rechaza el validador del JWT)
+  (decidido el 2026-12-07)
 - Rutas: `Router` orquestador + un router por bounded context. Cada ruta declara controlador y
   `middlewares` (opción "opt-in"; ver deuda)
 - `RequiresAuthenticationInterface` (marcador, en Shared): el bootstrap avisa si un controller que
@@ -791,9 +833,20 @@ Principios que sostienen esa tabla:
 - **El enlace del correo lleva el token tras `#`** (`…/confirm-account.html#confirmation=<token>`): el
   navegador no manda el fragmento al servidor, así que tampoco queda en el registro del servidor del front.
   La página lo lee de `location.hash`, limpia la barra con `history.replaceState` antes de pedir nada y
-  recarga ante `hashchange` (otro enlace pegado en la misma pestaña). El token vive solo en memoria:
-  recargar lo pierde (ver Estado). Front y API se despliegan juntos: un JS viejo en caché mandaría el token
-  en la URL (decidido el 2026-12-07)
+  recarga ante `hashchange` (otro enlace pegado en la misma pestaña). Front y API se despliegan juntos: un
+  JS viejo en caché mandaría el token en la URL (decidido el 2026-12-07)
+- **El token del enlace se guarda en `sessionStorage` hasta usarlo** (`frontend/shared/link-token.js`, una
+  clave por página): una recarga no lo pierde (en el móvil, salir al gestor de contraseñas recarga). Se
+  borra al gastarlo o cuando el servidor responde 401; sin respuesta del servidor se queda. Un enlace nuevo
+  manda sobre el guardado. Se eligió frente a limpiar la barra solo tras usarlo (el token se quedaría a la
+  vista y en el historial). Precio: el token es legible por JS de la página durante 30 minutos como mucho,
+  igual que el access token (decidido el 2026-12-07)
+- **El refresh va de una pestaña en una** (`refreshOneTabAtATime()` en `api.js`): la petición se hace
+  dentro de un candado con nombre de la Web Locks API (`jkapp-refresh`), que comparten las pestañas del
+  mismo origen. La segunda espera; cuando le toca, el navegador ya guardó la cookie nueva y renueva con esa,
+  en vez de presentar la usada y cerrar todas las sesiones. Sin `navigator.locks` (navegador antiguo o http
+  fuera de localhost) se renueva sin candado. Precio: una renovación más por pestaña, y si un refresh se
+  cuelga las demás pestañas esperan (decidido el 2026-12-07)
 - **La página de confirmar cuenta pide la contraseña** antes de llamar a `/auth/confirm` (no confirma sola al
   cargar). Decide por el `code`: con `BAD_CREDENTIALS`, o sin respuesta del servidor, avisa y deja el
   formulario para repetir con el mismo enlace; con otro 401 (enlace que no vale) manda a pedir otro correo. El
@@ -912,6 +965,13 @@ Principios que sostienen esa tabla:
   la explicación (`phpunit.xml` muestra los detalles). La marca es condicional: solo marca mientras el
   síntoma siga, así desaparece sola al arreglarlo. La forma fija (`markTestIncomplete()` al empezar y
   `@phpstan-ignore deadCode.unreachable`) solo la usaba `RouterTest` y se fue con su arreglo (2026-12-07)
+- **Dos ejecuciones a la vez sobre la misma base de tests: la segunda falla al momento** con el motivo y el
+  comando para usar otra (`DB_TEST_NAME`), sin tocar nada. Se descartó esperar el turno: una ejecución
+  parada parece colgada (comprobado el 2026-12-07)
+- PHPUnit fija `date.timezone=UTC` en `phpunit.xml`, como los bootstraps (2026-12-07)
+- El front se prueba en Node con un navegador de mentira (arneses fuera del repositorio, en la carpeta
+  temporal del trabajo): **no quedan en el proyecto** y se pierden con ella. Guardarlos en el repositorio
+  (por ejemplo `tests/frontend/`) está sin decidir
 - Namespace `Tests\` en `autoload-dev`: el autoload de producción no carga los tests
 - Configuración estricta: deprecations, notices, warnings y tests "risky" cuentan como fallo, y cada clase
   declara qué cubre con `#[CoversClass]`
@@ -988,10 +1048,18 @@ Principios que sostienen esa tabla:
   a la primera y después ya no la encuentra sin marcar. Se eligió frente a `SELECT … FOR UPDATE` porque el
   puerto habla de dominio ("márcala si nadie lo hizo") y no de bloqueos, y el fake lo cumple con un `if`
   (decidido el 2026-12-07)
-- `RefreshTokenRepository::save()` inserta o, si la sesión ya está, actualiza solo `rotatedAt`.
-  `deleteExpired()` recibe el "ahora" desde PHP (la caducidad la decide PHP, no `NOW()`) y borra por clave
+- `RefreshTokenRepository::save()` solo inserta: una sesión guardada no se reescribe (la clave primaria
+  rechaza la repetida; el fake también) y la marca la pone `markAsRotated()` (2026-12-07). `deleteExpired()` recibe el "ahora" desde PHP (la caducidad la decide PHP, no `NOW()`) y borra por clave
   primaria: el `DELETE` por `userId` producía deadlocks entre dos renovaciones simultáneas (decidido el
   2026-12-07)
+- **`tokenValue` se compara exacto y es único** (migración `008`): `utf8mb4_0900_bin`, que compara bytes y
+  no rellena con espacios (con `utf8mb4_bin`, PAD SPACE, "valor " encontraba "valor"). Se mantiene utf8mb4 y
+  no ascii para no mezclar juegos de caracteres con lo que manda el cliente. El índice único sirve para
+  buscar (antes se recorría la tabla) y para que dos tokens no compartan valor; los fakes no copian esa regla
+  porque con 32 bytes aleatorios no ocurre (decidido el 2026-12-07)
+- `deleteAllExpired()` (de los dos repositorios de tokens) lee los ids caducados y los borra por clave
+  primaria en tandas de 500, como `deleteExpired()`: un `DELETE` por fecha, sin índice, bloquearía cada
+  fila que recorre, también las sesiones que otra petición está renovando (decidido el 2026-12-07)
 - Experimento planeado: MySQL en un equipo y PostgreSQL en otro. Nota: las migraciones **ya no son
   portables** (`ENGINE=InnoDB`, `UNIQUE KEY`) — la arquitectura aísla el dominio, no el SQL
 
@@ -1001,9 +1069,9 @@ Principios que sostienen esa tabla:
 
 - **Rutas opt-in (fail-open)**: una ruta nueva sin la llave `middlewares` queda pública. Se eligió
   sabiendo el riesgo; la red parcial es `RequiresAuthenticationInterface`
-- **Timing enumeration** en Login, PasswordRecovery, ResendConfirmation y, desde el 2026-12-07, el registro
-  público: el camino "no existe" (en el registro, "ya existe") es mucho más rápido que el que verifica o
-  calcula la contraseña o manda correo. En el registro, medido sin correo: unos 160 ms frente a unos 2,5 ms
+- **Timing enumeration** en Login, PasswordRecovery y ResendConfirmation: el camino "no existe" es mucho
+  más rápido que el que verifica la contraseña o manda correo. En el registro público se cerró el
+  2026-12-07 (el hash va antes de mirar el email)
 - **Correo síncrono dentro de la petición**: un SMTP caído tumba el registro. Más exacto (fijado por un
   test de `RegisterUser` el 2026-12-07): la persona recibe un error, pero el commit ya pasó y su cuenta
   existe; si repite el registro le llega el aviso de cuenta existente, que enlaza a reenviar la confirmación (con el
@@ -1020,12 +1088,10 @@ Principios que sostienen esa tabla:
 - **Copia del perfil compartida, token por pestaña**: si dos personas usan el mismo navegador a la vez en
   dos pestañas, una puede ver el perfil de la otra mientras sus peticiones salen con su propio token. Se
   aceptó a cambio de no guardar el token en `localStorage`
-- **Refresh simultáneo entre pestañas** (deducido del código, sin probar): el candado es una variable del
-  módulo, vale dentro de una pestaña. Dos pestañas que refrescan a la vez con la misma cookie chocan con la
-  rotación. Desde la detección de reutilización (2026-12-07) la segunda **cierra todas las sesiones del
-  usuario en todos los navegadores** y borra la cookie, así que el guard del login ya no la recupera (precio
-  aceptado). Con peticiones de verdad simultáneas en un servidor de varios procesos pasa
-  lo mismo: desde el 2026-12-07 solo una renueva (antes renovaban las dos)
+- **Refresh simultáneo sin candado**: desde el 2026-12-07 las pestañas renuevan de una en una (Web Locks).
+  Un navegador sin `navigator.locks`, o dos clientes que no comparten origen, siguen chocando con la
+  rotación: la segunda petición **cierra todas las sesiones del usuario** (precio aceptado)
+
 
 - **Ayudantes repetidos en los tests de controllers** (`responseTo()`, `failureOf()`, `setUp`/`tearDown`), por
   la regla del lote de no compartir archivos entre ramas. Candidatos a un trait

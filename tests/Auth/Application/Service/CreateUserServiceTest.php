@@ -12,6 +12,7 @@ use App\Auth\Domain\Entity\VerificationToken;
 use App\Auth\Domain\Events\UserRegistered;
 use App\Auth\Domain\Exception\EmailAlreadyExistsException;
 use App\Auth\Domain\Service\VerifyEmailExist;
+use App\Auth\Domain\Service\PasswordHashInterface;
 use App\Auth\Domain\ValueObject\Email;
 use App\Auth\Domain\ValueObject\LastName;
 use App\Auth\Domain\ValueObject\Password;
@@ -151,6 +152,42 @@ final class CreateUserServiceTest extends TestCase
         $this->createExpecting(EmailAlreadyExistsException::class, self::dto(email: $email));
     }
 
+    /**
+     * El hash de la contraseña se calcula también cuando el email ya tiene cuenta, y antes de mirarlo. Es lo
+     * que más tarda (Argon2id, unos 160 ms): hasta el 2026-12-07 ese camino se lo saltaba y respondía unas 60
+     * veces más rápido, y el tiempo de respuesta del registro decía si un email estaba registrado.
+     */
+    #[Test]
+    public function the_password_is_hashed_even_when_the_email_already_has_an_account(): void
+    {
+        $this->create();
+        // FakePasswordHash, contando cuántas contraseñas hashea.
+        $hasher = new class implements PasswordHashInterface {
+            public int $hashes = 0;
+
+            public function hash(RawPassword $rawPassword): Password
+            {
+                $this->hashes++;
+
+                return (new FakePasswordHash())->hash($rawPassword);
+            }
+
+            public function verify(RawPassword $rawPassword, Password $passwordHashed): bool
+            {
+                return (new FakePasswordHash())->verify($rawPassword, $passwordHashed);
+            }
+
+            public function needsRehash(Password $passwordHashed): bool
+            {
+                return (new FakePasswordHash())->needsRehash($passwordHashed);
+            }
+        };
+
+        $this->createExpecting(EmailAlreadyExistsException::class, self::dto(), $hasher);
+
+        self::assertSame(1, $hasher->hashes);
+    }
+
     /** @return iterable<string, array{string}> */
     public static function emailsOfTheExistingAccount(): iterable
     {
@@ -184,14 +221,14 @@ final class CreateUserServiceTest extends TestCase
         $this->createExpecting(CorruptedPersistedDataException::class, self::dto());
     }
 
-    private function create(?RegisterUserRequestDTO $data = null): User
+    private function create(?RegisterUserRequestDTO $data = null, ?PasswordHashInterface $hasher = null): User
     {
         $service = new CreateUserService(
             $this->users,
             $this->roles,
             $this->userRoles,
             $this->tokens,
-            new FakePasswordHash(),
+            $hasher ?? new FakePasswordHash(),
             new VerifyEmailExist($this->users),
         );
 
@@ -199,10 +236,10 @@ final class CreateUserServiceTest extends TestCase
     }
 
     /** @param class-string<\Throwable> $expected */
-    private function createExpecting(string $expected, RegisterUserRequestDTO $data): void
+    private function createExpecting(string $expected, RegisterUserRequestDTO $data, ?PasswordHashInterface $hasher = null): void
     {
         try {
-            $this->create($data);
+            $this->create($data, $hasher);
         } catch (\Throwable $e) {
             self::assertInstanceOf($expected, $e);
 

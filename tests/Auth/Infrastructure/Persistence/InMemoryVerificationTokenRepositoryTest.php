@@ -20,8 +20,8 @@ use Tests\Doubles\Auth\Domain\Repository\InMemoryVerificationTokenRepository;
  * Diferencias conocidas con el adaptador, fuera del contrato (comprobadas en VerificationTokenRepositoryTest):
  * - No tiene clave foránea: acepta un token de un usuario que no existe. Los tests de AccountConfirm se
  *   apoyan en eso para montar "un token cuyo usuario no está".
- * - Busca el valor del token letra por letra; MySQL lo compara con la regla de la columna, que no
- *   distingue mayúsculas ni tildes.
+ * - Acepta dos tokens con el mismo valor; MySQL los rechaza por el índice único (migración 008). Con 32
+ *   bytes aleatorios no pasa, así que el fake no copia la regla.
  * - Guarda la caducidad con sus microsegundos; MySQL la corta al segundo.
  * - Con dos tokens del mismo tipo y usuario devuelve el primero que se guardó; MySQL, el que encuentre.
  */

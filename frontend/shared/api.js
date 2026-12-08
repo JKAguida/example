@@ -4,6 +4,8 @@ export const PROFILE_KEY = 'profileJKApp';
 export const PROFILE_EXPIRATION = 7 * 24 * 60 * 60 * 1000;
 
 let refreshInProgress = null;
+/** Nombre del candado entre pestañas para el refresh (ver refreshOneTabAtATime). */
+const REFRESH_LOCK = 'jkapp-refresh';
 
 export async function fetchAPI(path, data, method, retry = 0) {
     let response = await doFetch(path, data, method);
@@ -59,11 +61,12 @@ async function doFetch(path, data, method) {
 /**
  * Pide un access token nuevo con la cookie httpOnly. Solo informa: true si lo consiguió, false si no
  * (y en ese caso limpia el token y la copia del perfil). No redirige: eso lo decide quien llama.
- * Es el único dueño de la nota `refreshInProgress`: si ya hay un refresh en curso espera ese mismo.
+ * Es el único dueño de la nota `refreshInProgress`: si ya hay un refresh en curso en esta pestaña, espera
+ * ese mismo. Entre pestañas los ordena refreshOneTabAtATime().
  */
 async function refresh() {
     if (!refreshInProgress) {
-        refreshInProgress = doFetch("/auth/refresh", null, "POST");
+        refreshInProgress = refreshOneTabAtATime();
     }
     try {
         const response = await refreshInProgress;
@@ -77,6 +80,22 @@ async function refresh() {
     } finally {
         refreshInProgress = null;
     }
+}
+
+/**
+ * El refresh, de una pestaña en una. Cada refresh token sirve una sola vez, y uno ya usado cierra todas
+ * las sesiones del usuario (detección de reutilización en el servidor). Dos pestañas que renuevan a la vez
+ * mandan la misma cookie, y la segunda contaba como reutilización. Con un candado con nombre (Web Locks
+ * API), que comparten todas las pestañas del mismo origen, la segunda espera a la primera; cuando le toca, el
+ * navegador ya guardó la cookie nueva y renueva con esa.
+ *
+ * Sin navigator.locks (navegador antiguo, o una página servida por http fuera de localhost, que no es un
+ * contexto seguro) se renueva sin candado, como antes.
+ */
+function refreshOneTabAtATime() {
+    const request = () => doFetch("/auth/refresh", null, "POST");
+    if (!globalThis.navigator?.locks) return request();
+    return navigator.locks.request(REFRESH_LOCK, request);
 }
 
 /**

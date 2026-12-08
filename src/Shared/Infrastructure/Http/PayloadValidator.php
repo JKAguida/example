@@ -21,7 +21,7 @@ final class PayloadValidator {
         }
 
         if(count($notFound)>0){
-            throw new IncompletePayloadException("El payload no esta completo, faltan: ".json_encode($notFound),$notFound);
+            throw new IncompletePayloadException("El payload no está completo, faltan: ".json_encode($notFound),$notFound);
         }
 
         // Todo lo que leen los controllers es texto. Una lista o un objeto acabaría en un TypeError (500) al

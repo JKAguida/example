@@ -102,7 +102,11 @@ final class SendPasswordRecoveryEmail implements EventListenerInterface {
             [$event->email()->value()],
             "Solicitud para cambio de contraseña",
             $body,
-            "Confirmación para el cambio de contraseña"
+            // El texto plano lleva el mismo enlace: hay clientes de correo que solo muestran este.
+            "Recupera tu cuenta\n\n"
+            ."Si solicitaste cambiar tu contraseña, abre este enlace para confirmar que eres tú:\n"
+            ."{$host}/Auth/ResetPassword/reset-password.html#confirmation={$token}\n\n"
+            ."Si tú no solicitaste nada, puedes ignorar este mensaje"
         );
 
         $this->mailer->send($mailDTO);

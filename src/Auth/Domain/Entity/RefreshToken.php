@@ -16,7 +16,7 @@ final class RefreshToken {
         private readonly string $userAgent,
         private readonly string $ip,
         // Cuándo se usó para renovar la sesión. Nulo mientras no se haya usado.
-        private ?DateTimeImmutable $rotatedAt = null
+        private readonly ?DateTimeImmutable $rotatedAt = null
     ){}
 
     public static function generate(UserId $userId,string $userAgent,string $ip) : self {
@@ -58,13 +58,8 @@ final class RefreshToken {
         return $this->refreshTokenExpiration->isExpired();
     }
 
-    // Un refresh token sirve para renovar una sola vez. La marca guarda cuándo se usó: si ya la tiene,
-    // se queda con la fecha del primer uso.
-    public function markAsRotated() : void {
-        if($this->wasRotated()) return;
-        $this->rotatedAt = new DateTimeImmutable();
-    }
-
+    // Un refresh token sirve para renovar una sola vez. La marca (cuándo se usó) la pone el repositorio con
+    // markAsRotated(), de forma atómica: la entidad solo la lee.
     public function wasRotated() : bool {
         return $this->rotatedAt !== null;
     }

@@ -20,7 +20,7 @@ final class EnvironmentLoader {
     public static function envOrFail(string $varName):string {
         $value = (string)getenv($varName);
         if($value===""){
-            throw new BadConfigurationException("La variable ".$varName." no esta definida en las variables de entorno");
+            throw new BadConfigurationException("La variable ".$varName." no está definida en las variables de entorno");
         }
         return $value;
     }

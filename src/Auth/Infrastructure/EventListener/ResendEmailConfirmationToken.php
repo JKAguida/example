@@ -97,7 +97,12 @@ final class ResendEmailConfirmationToken implements EventListenerInterface {
             [$event->email()->value()],
             "Confirma tu cuenta",
             $body,
-            "Por favor confirme su cuenta para poder usa el sistema"
+            // El texto plano lleva el mismo enlace: hay clientes de correo que solo muestran este.
+            "Confirma que eres tú\n\n"
+            ."Gracias por usar JKApp.\n\n"
+            ."Para confirmar que eres tú y empezar a usar la aplicación, abre este enlace:\n"
+            ."{$host}/Auth/ConfirmAccount/confirm-account.html#confirmation={$token}\n\n"
+            ."Si el enlace no se abre, cópialo en tu navegador"
         );
         $this->mailer->send($mailData);
     }   

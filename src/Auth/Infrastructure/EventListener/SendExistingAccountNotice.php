@@ -123,7 +123,17 @@ final class SendExistingAccountNotice implements EventListenerInterface {
             [$event->email()->value()],
             "Intento de registro con tu email",
             $body,
-            "Alguien intentó registrarse con tu email, que ya tiene una cuenta. Si fuiste tú, inicia sesión o recupera tu contraseña. Si no fuiste tú, no tienes que hacer nada"
+            // El texto plano lleva los mismos enlaces: hay clientes de correo que solo muestran este. No es
+            // HTML, así que el nombre va sin escapar.
+            "Hola, {$event->userName()->value()}.\n\n"
+            ."Alguien intentó registrarse en JKApp con este email, que ya tiene una cuenta. No se creó ninguna cuenta nueva y la tuya sigue igual.\n\n"
+            ."Si fuiste tú, no hace falta que te registres otra vez: inicia sesión con tu cuenta:\n"
+            ."{$host}/Auth/Login/login.html\n\n"
+            ."¿No recuerdas tu contraseña? Recupérala aquí:\n"
+            ."{$host}/Auth/RecoverAccount/recover.html\n\n"
+            ."¿Todavía no confirmaste tu cuenta? Pide otra vez el correo de confirmación:\n"
+            ."{$host}/Auth/ResendConfirmAccountToken/resendConfirmAccountToken.html\n\n"
+            ."Si no fuiste tú, no tienes que hacer nada: puedes ignorar este mensaje"
         );
         $this->mailer->send($mailData);
     }

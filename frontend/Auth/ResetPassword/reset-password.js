@@ -1,6 +1,7 @@
 import { fetchAPI } from "../../shared/api.js";
 import { validations, validateField, isEquals } from "../../shared/form-validations.js"
 import { toast } from "../../shared/toast.js";
+import { takeLinkToken, forgetLinkToken } from "../../shared/link-token.js";
 
 
 window.document.addEventListener('DOMContentLoaded', init);
@@ -33,26 +34,11 @@ async function init() {
             msgs: ["Este campo no puede ir vacío"]
         }
     }
-    const confirmation = takeTokenFromHash();
+    const confirmation = takeLinkToken();
     const isValid = await validateTokenAndShowResult(confirmation);
     if (isValid) {
         setupFormSubmit(confirmation);
     }
-}
-
-/**
- * El enlace del correo trae el token tras "#" (...reset-password.html#confirmation=<token>). El navegador
- * no manda esa parte al servidor, así que el token no queda en ningún registro de accesos. Se lee y se
- * quita de la barra de direcciones enseguida, para que no se quede a la vista ni viaje con la URL si
- * alguien la copia. Devuelve null si el enlace no lo trae.
- *
- * Desde ese momento el token solo vive en la memoria de esta página: si se recarga, hay que volver a
- * abrir el enlace del correo.
- */
-function takeTokenFromHash() {
-    const params = new URLSearchParams(window.location.hash.slice(1));
-    window.history.replaceState(null, '', window.location.pathname);
-    return params.get('confirmation');
 }
 
 async function validateTokenAndShowResult(confirmation) {
@@ -74,10 +60,12 @@ async function validateTokenAndShowResult(confirmation) {
             form.classList.remove("hidden");
         }, 2500);
         return true;
-    } else {
-        redirectTo("/Auth/RecoverAccount/recover.html");
-        return false
     }
+    // Un 401 es un enlace que no vale (no existe o caducó). Sin respuesta del servidor no se sabe: el token
+    // se queda y una recarga lo vuelve a intentar.
+    if (response.status === 401) forgetLinkToken();
+    redirectTo("/Auth/RecoverAccount/recover.html");
+    return false;
 }
 
 function setupFormSubmit(token) {
@@ -99,6 +87,7 @@ function setupFormSubmit(token) {
         }
         if (!response.ok && response.status) {
             if (response.status === 401) {
+                forgetLinkToken();
                 setTimeout(() => {
                     redirectTo("/Auth/RecoverAccount/recover.html");
                 }, 3000);
@@ -106,6 +95,7 @@ function setupFormSubmit(token) {
         }
 
         if (response.ok && response.status) {
+            forgetLinkToken();
             toast(null, "success", response.data.msg);
             form.reset();
             setTimeout(() => {

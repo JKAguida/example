@@ -20,7 +20,7 @@ final class Router {
         $uri_parts = explode('/',$path);
         // Una ruta sin barra no tiene segundo segmento: es un contexto desconocido (404), no un aviso de PHP.
         $bounded_context = $uri_parts[1] ?? '';
-        if(!isset(self::$routers[$bounded_context])) throw new InvalidPathException("El bounded context no esta definido.");
+        if(!isset(self::$routers[$bounded_context])) throw new InvalidPathException("El bounded context no está definido.");
         return self::$routers[$bounded_context]::router($method,$path) ?? throw new InvalidPathException("Ruta no econtrada: ".$path." Método: ".$method);
     }
 

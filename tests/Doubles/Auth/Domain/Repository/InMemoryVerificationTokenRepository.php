@@ -10,6 +10,7 @@ use App\Auth\Domain\ValueObject\TokenId;
 use App\Auth\Domain\ValueObject\TokenType;
 use App\Auth\Domain\ValueObject\TokenValue;
 use App\Auth\Domain\ValueObject\UserId;
+use DateTimeImmutable;
 use LogicException;
 
 /**
@@ -69,6 +70,17 @@ class InMemoryVerificationTokenRepository implements VerificationTokenRepository
             $this->tokens,
             fn(VerificationToken $stored) => !($stored->tokenType() === $tokenType && $stored->userId()->equals($userId)),
         );
+    }
+
+    public function deleteAllExpired(DateTimeImmutable $now): int
+    {
+        $before = count($this->tokens);
+        $this->tokens = array_filter(
+            $this->tokens,
+            fn(VerificationToken $stored) => $stored->tokenExpiration()->value() >= $now,
+        );
+
+        return $before - count($this->tokens);
     }
 
     private static function copy(VerificationToken $token): VerificationToken

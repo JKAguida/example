@@ -16,8 +16,8 @@ use App\Auth\Domain\Events\UserRegistered;
 use App\Auth\Infrastructure\EventListener\SendEmailConfirmation;
 use App\Auth\Application\DTO\RegisterUserRequestDTO;
 use App\Auth\Domain\ValueObject\RoleType;
-use App\Auth\Domain\Entity\Role;
-use App\Auth\Domain\Repository\RoleRepositoryInterface; 
+use App\Auth\Application\UseCase\SeedRoles;
+use App\Auth\Application\UseCase\PurgeExpiredTokens;
 
 try {
     EnvironmentLoader::load();
@@ -27,25 +27,27 @@ try {
     $dispatcher->addListener(UserRegistered::class,$container->get(SendEmailConfirmation::class));
 
     if(!isset($argv[1])){
-        fwrite(STDERR, "Sin argumentos válidos\n");      // → STDERR (errores)
+        fwrite(STDERR, "Sin argumentos válidos. Argumentos válidos: [ seed-roles, create-admin, purge-expired-tokens ].\n");      // → STDERR (errores)
         exit(1);
     }
     
     switch ($argv[1]) {
         case "seed-roles":
+            // Se puede repetir: guarda solo los roles que faltan (ver SeedRoles).
             echo "Registrando los roles...\n";
-            try {
-                $roleRepository = $container->get(RoleRepositoryInterface::class);
-                $adminRole = Role::create(RoleType::Admin);
-                $roleRepository->save($adminRole);
-                $userRole = Role::create(RoleType::User);
-                $roleRepository->save($userRole);
-            } catch (\Throwable $th) {
-                fwrite(STDERR, "algo falló al intentar registrar los roles:\n".$th);      // → STDERR (errores)
-                exit(1);
+            $created = $container->get(SeedRoles::class)->execute();
+            if ($created === []) {
+                echo "Los roles ya estaban registrados: no se guardó nada.\n";
+            } else {
+                echo "Roles registrados: ".implode(", ", array_map(fn(RoleType $type) => $type->value, $created)).".\n";
             }
-            
-            echo "Roles registrados...\n";
+            exit(0);
+        case "purge-expired-tokens":
+            // Para un cron (por ejemplo, una vez al día): borra las sesiones y los tokens de verificación
+            // caducados de todos los usuarios.
+            $purged = $container->get(PurgeExpiredTokens::class)->execute();
+            echo "Sesiones caducadas borradas: ".$purged->sessions()."\n";
+            echo "Tokens de verificación caducados borrados: ".$purged->verificationTokens()."\n";
             exit(0);
         case "create-admin":
             $useCase = $container->get(CreateAdminUser::class);
@@ -64,7 +66,7 @@ try {
             $lastName = stdinIsCanceled();
 
             while (trim($lastName)==="") {
-                echo "El campo de los apelidos no puede ir vacío, vuelva a ingresar los valores:\n";
+                echo "El campo de los apellidos no puede ir vacío, vuelva a ingresar los valores:\n";
                 $lastName = stdinIsCanceled();
             }
             
@@ -109,7 +111,7 @@ try {
             echo "Usuario registrado correctamente.\n";
             exit(0);
         default:
-            fwrite(STDERR, "Argumento no válido:\n Argumentos válidos: [ seed-roles, create-admin ].");      // → STDERR (errores)
+            fwrite(STDERR, "Argumento no válido:\n Argumentos válidos: [ seed-roles, create-admin, purge-expired-tokens ].\n");      // → STDERR (errores)
             exit(1);
     }
 } catch (\Throwable $th) {
@@ -127,7 +129,7 @@ function stdinIsCanceled():string{
 function stdinLineIsCanceled():string{
     $value = fgets(STDIN);
     if($value===false){
-        echo "Cancelando ejeción del script...";
+        echo "Cancelando la ejecución del script...\n";
         exit(1);
     }
     return rtrim($value,"\r\n");

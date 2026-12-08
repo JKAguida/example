@@ -17,11 +17,16 @@
         }
     ],
     "require": {
+        "php": ">=8.1",
+        "ext-mbstring": "*",
+        "ext-openssl": "*",
+        "ext-pdo_mysql": "*",
         "ramsey/uuid": "^4.9",
         "firebase/php-jwt": "^7.1",
         "phpmailer/phpmailer": "^7.1"
     },
     "require-dev": {
+        "ext-curl": "*",
         "phpstan/phpstan": "^2.2",
         "phpunit/phpunit": "^12.5"
     },

@@ -315,7 +315,7 @@ final class HandlerExceptionsTest extends TestCase
         self::assertStringContainsString('UNIQUE_EXCEPTION', $log);
         self::assertStringContainsString('POST', $log);
         self::assertStringContainsString('/auth/register', $log);
-        self::assertStringContainsString('El email ya esta registrado', $log);
+        self::assertStringContainsString('El email ya está registrado', $log);
     }
 
     /**

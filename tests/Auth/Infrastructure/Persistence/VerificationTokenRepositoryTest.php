@@ -164,25 +164,19 @@ final class VerificationTokenRepositoryTest extends VerificationTokenRepositoryC
     }
 
     /**
-     * Así está (fijado tal cual el 2026-12-07, sin decidir si debe cambiar). La columna `tokenValue` usa
-     * utf8mb4_unicode_ci, que al comparar no distingue mayúsculas, tildes ni espacios al final. Un token
-     * escrito de otra de esas formas encuentra la misma fila; el fake compara letra por letra y no lo
-     * encontraría.
-     *
-     * No facilita adivinar un token: quien no lo conoce tiene que acertar igualmente sus 64 caracteres.
-     * Queda anotado porque es una diferencia entre el fake y el adaptador, y porque para un secreto lo
-     * habitual es una comparación exacta (una columna binaria o ascii_bin).
+     * El valor del token es un secreto y se compara exacto: la columna `tokenValue` usa una collation binaria
+     * (migración 008). Hasta el 2026-12-07 usaba utf8mb4_unicode_ci, que no distingue mayúsculas, tildes ni
+     * espacios al final, y un token escrito de otra de esas formas encontraba la misma fila. Ahora el
+     * adaptador busca igual que el fake, letra por letra.
      */
     #[Test]
     #[DataProvider('otherWaysToWriteTheSameValue')]
-    public function the_column_also_matches_a_value_written_in_another_case_or_with_accents(string $sent): void
+    public function the_column_only_matches_the_value_written_exactly_as_it_was_issued(string $sent): void
     {
         $this->tokens->save(self::token(self::TOKEN_A, 'a', TokenType::EmailConfirmation, $this->ramon));
 
-        $found = $this->tokens->findByTokenValue(TokenValue::fromString($sent));
-
-        self::assertNotNull($found);
-        self::assertSame(str_repeat('a', 64), $found->tokenValue()->value(), 'lo que devuelve es el valor guardado, no el recibido');
+        self::assertNull($this->tokens->findByTokenValue(TokenValue::fromString($sent)));
+        self::assertNotNull($this->tokens->findByTokenValue(self::value('a')));
     }
 
     /** @return array<string, array{string}> */
@@ -193,6 +187,23 @@ final class VerificationTokenRepositoryTest extends VerificationTokenRepositoryC
             'con tildes' => [str_repeat('á', 64)],
             'con un espacio al final' => [str_repeat('a', 64) . ' '],
         ];
+    }
+
+    /**
+     * Dos tokens con el mismo valor no pueden convivir: el índice único de `tokenValue` (migración 008) lo
+     * impide, y es además el que usa la búsqueda por valor. Con 32 bytes aleatorios no debería pasar nunca;
+     * si pasara, findByTokenValue() devolvería uno cualquiera de los dos.
+     */
+    #[Test]
+    public function two_tokens_cannot_share_the_same_value(): void
+    {
+        $this->tokens->save(self::token(self::TOKEN_A, 'a', TokenType::EmailConfirmation, $this->ramon));
+
+        $rejection = $this->catchFrom(fn() => $this->tokens->save(self::token(self::TOKEN_B, 'a', TokenType::PasswordRecovery, $this->begona)));
+
+        self::assertInstanceOf(PDOException::class, $rejection);
+        self::assertSame(self::DUPLICATE_ENTRY, $rejection->errorInfo[1] ?? null);
+        self::assertStringContainsString('tokenValue', $rejection->getMessage(), 'lo rechaza el índice del valor, no otra clave');
     }
 
     #[Test]

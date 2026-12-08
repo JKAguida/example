@@ -26,13 +26,10 @@ final class RefreshTokenRepository implements RefreshTokenRepositoryInterface {
             "ip"=>$refreshToken->ip(),
             "rotatedAt"=>$refreshToken->rotatedAt()?->format("Y-m-d H:i:s"),
         ];
-        // Inserta o actualiza, como UserRepository::save(). tokenId es la única clave única de la tabla,
-        // así que el duplicado solo puede ser la misma fila, y de ella solo cambia la marca de uso.
+        // Solo sesiones nuevas: una que ya está la rechaza la clave primaria. La marca de uso la pone
+        // markAsRotated().
         $sql = "INSERT INTO refresh_tokens (tokenId, tokenValue, refreshTokenExpiration, userId, userAgent, ip, rotatedAt)
-                VALUES (:tokenId, :tokenValue, :refreshTokenExpiration, :userId, :userAgent, :ip, :rotatedAt)
-                ON DUPLICATE KEY UPDATE
-                    rotatedAt = VALUES(rotatedAt)
-                ";
+                VALUES (:tokenId, :tokenValue, :refreshTokenExpiration, :userId, :userAgent, :ip, :rotatedAt)";
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($data);
     }
@@ -103,6 +100,24 @@ final class RefreshTokenRepository implements RefreshTokenRepositoryInterface {
         $sql = "DELETE FROM refresh_tokens WHERE tokenId IN (".$placeholders.")";
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($expiredIds);
+    }
+
+    // Igual que deleteExpired(), en dos pasos y sin bloquear filas vivas: un DELETE por caducidad recorrería
+    // la tabla entera (la columna no tiene índice) y bloquearía cada fila que mira, también las sesiones que
+    // otra petición está renovando. Se borra por clave primaria, en tandas para no armar una sentencia enorme.
+    public function deleteAllExpired(DateTimeImmutable $now):int{
+        $stmt = $this->pdo->prepare("SELECT tokenId FROM refresh_tokens WHERE refreshTokenExpiration < :now");
+        $stmt->execute(["now"=>$now->format("Y-m-d H:i:s")]);
+        $expiredIds = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+        $deleted = 0;
+        foreach (array_chunk($expiredIds, 500) as $ids) {
+            $placeholders = implode(",", array_fill(0, count($ids), "?"));
+            $stmt = $this->pdo->prepare("DELETE FROM refresh_tokens WHERE tokenId IN (".$placeholders.")");
+            $stmt->execute($ids);
+            $deleted += $stmt->rowCount();
+        }
+        return $deleted;
     }
 
     /** @param array{tokenId:string,tokenValue:string,refreshTokenExpiration:string,userId:string,userAgent:string,ip:string,rotatedAt:?string } $refreshToken */
