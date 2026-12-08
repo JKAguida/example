@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Support\Database;
 
 use App\Shared\Infrastructure\Bootstrap\EnvironmentLoader;
+use App\Shared\Infrastructure\Persistence\MySqlConnection;
 use PDO;
 use PDOException;
 use RuntimeException;
@@ -215,17 +216,17 @@ final class TestDatabase
     }
 
     /**
-     * Abre una conexión como la de la app (SharedContainerConfig): mismo DSN y sin opciones.
+     * Abre la misma conexión que la app (MySqlConnection): un cambio en ella, como la sesión en UTC, llega
+     * también a los tests.
      *
      * @param ?TestDatabaseName $database null: sin base elegida, solo para crearla
      */
     private static function open(?TestDatabaseName $database): PDO
     {
         $host = EnvironmentLoader::envOrFail('DB_HOST');
-        $dsn = 'mysql:host=' . $host . ($database === null ? '' : ';dbname=' . $database->value()) . ';charset=utf8mb4';
 
         try {
-            $pdo = new PDO($dsn, EnvironmentLoader::envOrFail('DB_USER'), EnvironmentLoader::envOrFail('DB_PASSWORD'));
+            $pdo = MySqlConnection::open($host, $database?->value(), EnvironmentLoader::envOrFail('DB_USER'), EnvironmentLoader::envOrFail('DB_PASSWORD'));
         } catch (PDOException $e) {
             throw new RuntimeException(
                 sprintf(

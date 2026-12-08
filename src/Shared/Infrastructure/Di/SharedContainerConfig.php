@@ -16,6 +16,7 @@ use App\Shared\Infrastructure\Mailer\SmtpMailer;
 
 use App\Shared\Infrastructure\Http\Request;
 use App\Shared\Infrastructure\Bootstrap\EnvironmentLoader;
+use App\Shared\Infrastructure\Persistence\MySqlConnection;
 
 
 final class SharedContainerConfig {
@@ -31,8 +32,9 @@ final class SharedContainerConfig {
             Request::class  =>  function () { return Request::create(); },
             
             \PDO::class => function(){ 
-                return new \PDO(
-                    'mysql:host='.EnvironmentLoader::envOrFail('DB_HOST').';dbname='.EnvironmentLoader::envOrFail('DB_NAME').';charset=utf8mb4',
+                return MySqlConnection::open(
+                    EnvironmentLoader::envOrFail('DB_HOST'),
+                    EnvironmentLoader::envOrFail('DB_NAME'),
                     EnvironmentLoader::envOrFail('DB_USER'),
                     EnvironmentLoader::envOrFail('DB_PASSWORD')
                 );

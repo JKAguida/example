@@ -73,24 +73,15 @@ final class StoredDatesTest extends TestCase
     }
 
     /**
-     * HALLAZGO sin decidir (2026-12-07): la app trabaja en UTC, pero la sesión de MySQL no.
+     * La app trabaja en UTC y la sesión de MySQL también (MySqlConnection, desde el 2026-12-07).
      *
      * Los adaptadores mandan las fechas como texto sin zona ('2030-06-15 12:00:00') y las columnas son
      * TIMESTAMP, que MySQL guarda como un instante: para convertir el texto usa la zona horaria de la
-     * sesión. La conexión de la app (SharedContainerConfig) no fija ninguna, así que vale la del servidor.
-     * Si esa zona no es UTC, MySQL entiende "mediodía" como mediodía de allí y guarda otro instante.
-     *
-     * No se nota mientras se escriba y se lea con la misma zona (la ida y vuelta sale bien, y la caducidad
-     * la decide PHP, no MySQL). Se nota cuando algo más mira esas fechas: una consulta a mano con NOW(),
-     * otra herramienta, o el mismo servidor el día que cambie de zona o se mude a otro equipo; ahí todas
-     * las fechas guardadas, caducidades incluidas, se mueven las horas de diferencia. Y si la zona del
-     * servidor tiene cambio de hora, hay una hora al año que para MySQL no existe y esas escrituras fallan.
-     *
-     * En las mismas tablas, los `createdAt` que pone MySQL por su cuenta sí son el instante real (ver el
-     * otro test), así que en una fila conviven fechas con dos criterios.
-     *
-     * El test afirma lo correcto: lo guardado es el instante que la app quiso decir. Con una sesión en UTC
-     * pasa; mientras no lo esté queda como incompleto, con el desfase medido.
+     * sesión. Antes la conexión no fijaba ninguna y valía la del servidor (aquí CST): "mediodía" se guardaba
+     * como mediodía de allí, seis horas después. No se notaba mientras se escribiera y se leyera con la misma
+     * zona, pero en una misma fila convivían dos criterios (los createdAt que pone MySQL sí eran el instante
+     * real, ver el otro test) y todo se movía al cambiar de servidor. Las filas de antes las corrige la
+     * migración 007 (ver StoredDatesMigrationTest).
      */
     #[Test]
     public function the_dates_the_app_writes_are_stored_as_the_instant_they_mean(): void
@@ -107,24 +98,10 @@ final class StoredDatesTest extends TestCase
                 @@session.time_zone AS sessionTimeZone
             SQL)[0];
 
-        $sessionTimeZone = (string) $stored['sessionTimeZone'];
+        self::assertSame('+00:00', $stored['sessionTimeZone']);
         unset($stored['sessionTimeZone']);
         $instants = array_map(intval(...), $stored);
         $meant = $noon->getTimestamp();
-
-        // La firma del hallazgo: las cuatro columnas movidas lo mismo, que es lo que hace una zona horaria.
-        $shifts = array_values(array_unique(array_map(static fn(int $instant): int => $instant - $meant, $instants)));
-        if (count($shifts) === 1 && $shifts[0] !== 0) {
-            self::markTestIncomplete(sprintf(
-                'Hallazgo sin decidir: la sesión de MySQL no está en UTC (time_zone = %s). La app guardó "%s" queriendo '
-                . 'decir UTC y MySQL guardó el instante %s UTC, %+.1f horas, en las cuatro columnas de fecha que '
-                . 'escribe la app. Ver el comentario del test.',
-                $sessionTimeZone,
-                self::NOON,
-                gmdate('Y-m-d H:i:s', $meant + $shifts[0]),
-                $shifts[0] / 3600,
-            ));
-        }
 
         self::assertSame(array_fill_keys(array_keys($instants), $meant), $instants);
     }

@@ -98,10 +98,14 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   (`tests/Support/Database/`) se niega a tocar una base que no termine en `_test` (o lleve `_test_`) o que
   sea la de `DB_NAME`. Dos ejecuciones a la vez sobre la misma base: la segunda falla con el motivo y se
   usa otra con `DB_TEST_NAME`. También arrancan servidores `php -S` en puertos libres de `127.0.0.1`
-- `composer test` termina en "OK, but there were issues!" con 1 test incompleto a propósito (la zona
-  horaria de MySQL): un bug encontrado y sin decidir (ver Estado), que explica su fallo en la salida
+- `composer test` termina en "OK" sin avisos desde el 2026-12-07: ningún test incompleto. Un bug que se
+  encuentre y quede sin decidir se deja como test incompleto (ver Decisiones → Tests) y la salida lo explica
 - **Migración `006`** (2026-12-07): añade `rotatedAt` a `refresh_tokens`. Sin ella el login y el refresh dan
   500. Aplicada en la base de este equipo el 2026-12-07
+- **Migración `007`** (2026-12-07): corrige las fechas que la app escribió con la sesión de MySQL en la zona
+  del servidor. **Una sola vez y junto con el código que conecta en UTC** (`MySqlConnection`): aplicada dos
+  veces, o con el código viejo, mueve las fechas. Sin ella el código nuevo funciona, pero las fechas guardadas
+  antes quedan corridas el desfase del servidor (aquí 6 h: las sesiones viven 6 h de más)
 - Si el equipo usa una base que **ya tiene datos de antes del 2026-12-07**, revisar los ids: desde ese día
   `UUIDv7::fromString()` solo acepta v7 canónicos, y uno distinto da 500 al cargarse. Cada fila debe salir
   en 0 (consulta probada en MySQL 8.4; con la expresión en una variable `@v7` falla por mezcla de collations):
@@ -224,11 +228,6 @@ deciden de uno en uno.
 
 
 - Datos y configuración:
-  - **La sesión de MySQL no está en UTC** (`SYSTEM`, Ciudad de México): la app escribe `12:00` queriendo
-    decir UTC y MySQL guarda el instante `18:00 UTC`. Hoy funciona porque la misma sesión lo lee igual y
-    la caducidad la decide PHP, pero una misma fila mezcla criterios (las columnas que rellena MySQL sí
-    son el instante real) y una hora que cae en un cambio de hora local se rechaza. Arreglo habitual:
-    `SET time_zone = '+00:00'` al conectar, desplazando las fechas ya guardadas (test incompleto)
   
   - **Recargar "cambiar contraseña" pierde el token**: la página limpia la barra y lo guarda solo en
     memoria; una recarga (salir al gestor de contraseñas en el móvil) manda a pedir otro correo. Opciones:
@@ -249,6 +248,16 @@ deciden de uno en uno.
     por confirmar
   - `composer.json` no declara `ext-curl`; PHPUnit no fija UTC como los bootstraps
 
+- Hecho el 2026-12-07: **la sesión de MySQL va en UTC.** Estaba en la del servidor (`SYSTEM`, CST): la app
+  escribía "12:00" queriendo decir UTC y se guardaba el instante 18:00 UTC. Ahora conecta `MySqlConnection`,
+  compartida con los tests (se cierra la deuda de `TestDatabase` copiando el DSN), y la migración `007`
+  corrige lo guardado (ver Decisiones → Infraestructura). Tests primero: el último incompleto
+  (`StoredDatesTest`) pasa sin marca, más `MySqlConnectionTest` y `StoredDatesMigrationTest`, que escribe
+  filas como antes y aplica la `007` como a mano. Dos mutantes equivalentes en este servidor: quitar el
+  charset del DSN (MySQL 8 ya usa utf8mb4) y el `SET` de la `007` (con desfase fijo da lo mismo). Probado en
+  una copia con su propia base: con 001-006 y el código viejo, fechas corridas 6 h y la sesión caducando a
+  los 7,2 días; tras la `007` y el código nuevo, desfase 0 y 7,0 días, la cookie del login de antes sigue
+  renovando y ningún 500. **Falta aplicar la `007` en la base de este equipo**
 - Hecho el 2026-12-07: erratas de los mensajes que ve el usuario: "Inicio de sessión exitoso" (login),
   "recibiras" (reenviar confirmación), y "intente mas tarde" y "El usuario ya esta registrado" (tabla de
   errores). Tests primero: los dos incompletos dejaron de estarlo y los cuatro fallaron con el texto viejo. El
@@ -916,6 +925,17 @@ Principios que sostienen esa tabla:
 
 ### Infraestructura y operación
 - UTC en toda la app (`date_default_timezone_set` en ambos bootstraps) y en la BD
+- **La conexión a MySQL la abre `MySqlConnection`** (`Shared/Infrastructure/Persistence/`), para la app y
+  para `TestDatabase`: un cambio en ella llega a los tests. Pone la sesión en UTC (`SET time_zone =
+  '+00:00'`, con un `exec` después de conectar y no con la opción de PDO para el comando inicial, que cambia de
+  nombre en PHP 8.4). Las columnas son TIMESTAMP y los adaptadores mandan las fechas como texto sin zona:
+  con la sesión en la zona del servidor, "12:00" (UTC para la app) se guardaba como 12:00 hora local, y en
+  una fila convivían esas fechas con los `createdAt` que rellena MySQL, que sí eran el instante real. Las
+  filas de antes las corrige la migración `007` con `CONVERT_TZ(col, '+00:00', 'SYSTEM')`, solo en las
+  columnas que escribe la app y sin dejar que `ON UPDATE CURRENT_TIMESTAMP` toque los `updatedAt`. Se
+  descartaron configurar el servidor en UTC (depende de cada equipo) y aceptarlo como deuda. Precio: la `007`
+  se aplica una sola vez y junto con este código; un cliente de MySQL a mano sigue mostrando hora local
+  (decidido el 2026-12-07)
 - **Las trazas no copian argumentos**: ambos bootstraps fijan con `ini_set` `zend.exception_ignore_args = 1`
   (la traza no apunta ningún valor) y `zend.exception_string_param_max_len = 0` (respaldo: si alguien
   reactiva el primero, los textos salen como `'...'`; los números seguirían saliendo). Así un nombre, un
@@ -969,7 +989,7 @@ Principios que sostienen esa tabla:
   puerto habla de dominio ("márcala si nadie lo hizo") y no de bloqueos, y el fake lo cumple con un `if`
   (decidido el 2026-12-07)
 - `RefreshTokenRepository::save()` inserta o, si la sesión ya está, actualiza solo `rotatedAt`.
-  `deleteExpired()` recibe el "ahora" desde PHP (la sesión de MySQL no está en UTC) y borra por clave
+  `deleteExpired()` recibe el "ahora" desde PHP (la caducidad la decide PHP, no `NOW()`) y borra por clave
   primaria: el `DELETE` por `userId` producía deadlocks entre dos renovaciones simultáneas (decidido el
   2026-12-07)
 - Experimento planeado: MySQL en un equipo y PostgreSQL en otro. Nota: las migraciones **ya no son
@@ -1006,8 +1026,7 @@ Principios que sostienen esa tabla:
   usuario en todos los navegadores** y borra la cookie, así que el guard del login ya no la recupera (precio
   aceptado). Con peticiones de verdad simultáneas en un servidor de varios procesos pasa
   lo mismo: desde el 2026-12-07 solo una renueva (antes renovaban las dos)
-- **`TestDatabase` copia el DSN de `SharedContainerConfig`**: un cambio en la conexión de la app (por
-  ejemplo `SET time_zone`) no llega a los tests. La salida es una fábrica de `\PDO` en `src/` que usen los dos
+
 - **Ayudantes repetidos en los tests de controllers** (`responseTo()`, `failureOf()`, `setUp`/`tearDown`), por
   la regla del lote de no compartir archivos entre ramas. Candidatos a un trait
 - **El cliente HTTP conoce una ruta**: el caso especial de `/auth/me` en `fetchAPI` existe porque
