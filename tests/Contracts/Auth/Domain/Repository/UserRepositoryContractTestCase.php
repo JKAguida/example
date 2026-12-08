@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Contracts\Auth\Domain\Repository;
 
 use App\Auth\Domain\Entity\User;
+use App\Auth\Domain\Exception\EmailAlreadyExistsException;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Auth\Domain\ValueObject\Email;
 use App\Auth\Domain\ValueObject\LastName;
@@ -15,6 +16,7 @@ use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Tests\Contracts\CatchesWhatIsThrown;
 
 /**
  * Contrato de UserRepositoryInterface: lo que un caso de uso puede esperar de cualquier repositorio de
@@ -29,6 +31,8 @@ use PHPUnit\Framework\TestCase;
  */
 abstract class UserRepositoryContractTestCase extends TestCase
 {
+    use CatchesWhatIsThrown;
+
     protected const RAMON = '019aff3e-5a1b-7c2d-8e3f-4a5b6c7d8e9f';
     protected const BEGONA = '019aff3e-6b2c-7d3e-9f40-5b6c7d8e9fa0';
     protected const NOBODY = '019aff3e-7c3d-7e4f-8a51-6c7d8e9fa0b1';
@@ -121,6 +125,40 @@ abstract class UserRepositoryContractTestCase extends TestCase
 
         self::assertSameUser($changed, $this->users->findById($changed->userId()));
         self::assertSameUser($changed, $this->users->findByEmail($changed->email()));
+    }
+
+    /**
+     * El email es único, y save() decide por el id si crea o actualiza: una cuenta NUEVA (otro id) con un
+     * email que ya tiene otra cuenta se rechaza con EmailAlreadyExistsException, la misma excepción que
+     * VerifyEmailExist, y la que ya existía queda como estaba. Así quien llama trata igual el email repetido
+     * que ve antes de guardar y el que solo aparece al guardar (dos registros simultáneos).
+     *
+     * Hasta el 2026-12-07 el adaptador de MySQL hacía `INSERT … ON DUPLICATE KEY UPDATE`, que también salta
+     * con el email único: no fallaba, y le dejaba a la cuenta existente el nombre, los apellidos, la
+     * contraseña y la confirmación de la nueva. Al registro lo salvaba su transacción, no el repositorio.
+     */
+    #[Test]
+    public function a_new_account_with_an_email_already_taken_is_rejected_and_the_existing_account_is_untouched(): void
+    {
+        $existing = self::user(userId: self::RAMON, email: 'ramon@example.com');
+        $this->users->save($existing);
+        $newcomer = self::user(
+            userId: self::BEGONA,
+            userName: 'Intrusa',
+            lastName: 'Ajena',
+            email: 'ramon@example.com',
+            hash: self::OTHER_HASH,
+            isVerified: true,
+            createdAt: '2031-07-08 09:10:11',
+            updatedAt: '2031-07-08 09:10:11',
+        );
+
+        $rejection = $this->catchFrom(fn() => $this->users->save($newcomer));
+
+        self::assertInstanceOf(EmailAlreadyExistsException::class, $rejection, 'una cuenta nueva con un email ya registrado debe fallar');
+        self::assertSameUser($existing, $this->users->findById($existing->userId()));
+        self::assertSameUser($existing, $this->users->findByEmail($existing->email()));
+        self::assertNull($this->users->findById($newcomer->userId()), 'la cuenta nueva no quedó guardada');
     }
 
     /** El camino que siguen los casos de uso: cargar, cambiar con los métodos de la entidad y guardar. */

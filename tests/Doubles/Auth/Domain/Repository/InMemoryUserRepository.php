@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Doubles\Auth\Domain\Repository;
 
 use App\Auth\Domain\Entity\User;
+use App\Auth\Domain\Exception\EmailAlreadyExistsException;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Auth\Domain\ValueObject\Email;
 use App\Auth\Domain\ValueObject\UserId;
@@ -17,9 +18,8 @@ use App\Auth\Domain\ValueObject\UserId;
  * funcionar, porque el cambio ya estaría en memoria. Que se comporta como el adaptador de MySQL lo
  * comprueba UserRepositoryContractTestCase.
  *
- * No hace cumplir el email único: dos cuentas con el mismo email conviven aquí. No se copia la regla de la
- * base porque el adaptador de MySQL tampoco la hace cumplir bien (la segunda cuenta pisa a la primera: es
- * un hallazgo sin decidir, ver UserRepositoryTest).
+ * Hace cumplir el email único, como el índice de la base: guardar una cuenta nueva (otro id) con un email
+ * que ya tiene otra cuenta lanza EmailAlreadyExistsException, como el adaptador, y no cambia nada.
  *
  * No es final para que un test pueda provocar un fallo con una subclase anónima.
  */
@@ -48,6 +48,11 @@ class InMemoryUserRepository implements UserRepositoryInterface
 
     public function save(User $user): void
     {
+        foreach ($this->users as $id => $stored) {
+            if ($id !== $user->userId()->value() && $stored->email()->equals($user->email())) {
+                throw new EmailAlreadyExistsException('El email ya esta registrado: lo tiene otra cuenta (índice único de users)');
+            }
+        }
         $this->users[$user->userId()->value()] = self::copy($user);
     }
 

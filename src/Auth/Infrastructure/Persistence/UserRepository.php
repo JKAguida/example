@@ -8,7 +8,9 @@ use App\Auth\Domain\ValueObject\LastName;
 use App\Auth\Domain\ValueObject\Email;
 use App\Auth\Domain\ValueObject\Password;
 use App\Auth\Domain\Entity\User;
+use App\Auth\Domain\Exception\EmailAlreadyExistsException;
 use PDO;
+use PDOException;
 use DateTimeImmutable;
 
 final class UserRepository implements UserRepositoryInterface {
@@ -58,17 +60,45 @@ final class UserRepository implements UserRepositoryInterface {
             "createdAt"=>$user->createdAt()->format('Y-m-d H:i:s'), 
             "updatedAt"=>$user->updatedAt()->format('Y-m-d H:i:s'),
         ];
-        $sql = "INSERT INTO users (userId, userName, lastName, email, pass, isVerified, createdAt, updatedAt) 
-                VALUES (:userId, :userName, :lastName, :email, :pass, :isVerified, :createdAt, :updatedAt)
-                ON DUPLICATE KEY UPDATE
-                    userName = VALUES(userName),
-                    lastName = VALUES(lastName),
-                    pass = VALUES(pass),
-                    isVerified = VALUES(isVerified),
-                    updatedAt = VALUES(updatedAt)
-                ";
+        // Crear o actualizar lo decide el id. No se usa INSERT … ON DUPLICATE KEY UPDATE: también salta con
+        // el email único, y una cuenta nueva con un email ya usado reescribía la cuenta que lo tenía. El email
+        // y la fecha de alta no se actualizan nunca.
+        if($this->exists($user->userId())){
+            unset($data["email"], $data["createdAt"]);
+            $sql = "UPDATE users
+                    SET userName = :userName, lastName = :lastName, pass = :pass,
+                        isVerified = :isVerified, updatedAt = :updatedAt
+                    WHERE userId = :userId";
+            $stmt = $this->pdo->prepare($sql);
+            $stmt->execute($data);
+            return;
+        }
+
+        $sql = "INSERT INTO users (userId, userName, lastName, email, pass, isVerified, createdAt, updatedAt)
+                VALUES (:userId, :userName, :lastName, :email, :pass, :isVerified, :createdAt, :updatedAt)";
         $stmt = $this->pdo->prepare($sql);
-        $stmt->execute($data);
+        try {
+            $stmt->execute($data);
+        } catch (PDOException $e) {
+            if(!self::isTakenEmail($e)) throw $e;
+            // El email lo registró otra cuenta después de que el caso de uso lo comprobara (dos registros a
+            // la vez): es la misma situación que VerifyEmailExist, y sale con su misma excepción. La de PDO
+            // no se encadena porque su mensaje copia el email, y no tiene que llegar al log.
+            throw new EmailAlreadyExistsException(
+                "El email ya esta registrado: lo guardó otra cuenta entre la comprobación y el INSERT (índice UQK_users_email)"
+            );
+        }
+    }
+
+    /** Error 1062 (clave repetida) en el índice único del email. Con otra clave, el error sigue tal cual. */
+    private static function isTakenEmail(PDOException $e):bool{
+        return ($e->errorInfo[1] ?? null) === 1062 && str_contains($e->getMessage(), 'UQK_users_email');
+    }
+
+    private function exists(UserId $userId):bool{
+        $stmt = $this->pdo->prepare("SELECT 1 FROM users WHERE userId = :userId LIMIT 1");
+        $stmt->execute(["userId"=>$userId->value()]);
+        return $stmt->fetchColumn() !== false;
     }
 
     /** @param array{userId:string,userName:string,lastName:string,email:string,pass:string,isVerified:string,createdAt:string,updatedAt:string} $user */

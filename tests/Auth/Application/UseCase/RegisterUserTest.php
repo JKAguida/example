@@ -341,6 +341,36 @@ final class RegisterUserTest extends TestCase
     }
 
     /**
+     * Dos registros simultáneos del mismo email: los dos pasan la comprobación de VerifyEmailExist y el
+     * segundo choca al guardar con el email único. La respuesta tiene que ser la misma que con un email ya
+     * registrado (no falla, no crea nada y avisa a la cuenta), o el choque delataría que el email tiene
+     * cuenta. Hasta el 2026-12-07 ese choque salía como un 500.
+     */
+    #[Test]
+    public function an_email_taken_while_registering_ends_like_an_email_already_registered(): void
+    {
+        $this->users = new class extends InMemoryUserRepository {
+            private int $lookups = 0;
+
+            /** La primera búsqueda es la de VerifyEmailExist, que llega antes que el otro registro. */
+            public function findByEmail(Email $email): ?User
+            {
+                return ++$this->lookups === 1 ? null : parent::findByEmail($email);
+            }
+        };
+        $this->storeAccount();
+
+        $this->register();
+
+        self::assertSame(['begin', 'rollback'], $this->transaction->calls());
+        self::assertCount(1, $this->events->dispatched());
+        $event = $this->events->dispatched()[0];
+        self::assertInstanceOf(RegistrationAttemptedWithExistingEmail::class, $event);
+        self::assertSame(self::EXISTING_ID, $event->existingUserId()->value());
+        self::assertSame(self::EXISTING_NAME, $this->storedUser()->userName()->value(), 'la cuenta que ya existía no cambia');
+    }
+
+    /**
      * Entre que el alta ve que el email tiene cuenta y que se busca esa cuenta para avisarle, la cuenta
      * puede haber desaparecido. No queda nadie a quien avisar: termina sin error y sin aviso.
      */

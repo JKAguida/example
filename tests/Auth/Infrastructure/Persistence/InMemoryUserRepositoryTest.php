@@ -19,9 +19,7 @@ use Tests\Doubles\Auth\Domain\Repository\InMemoryUserRepository;
  * - Guarda las fechas con sus microsegundos; MySQL las corta al segundo.
  * - Al guardar otra vez un id conocido lo sustituye entero; MySQL no cambia ni el email ni la fecha de
  *   alta. Con la entidad User no se nota: no deja cambiar ninguno de los dos.
- * - Dos cuentas con el mismo email: aquí conviven y findByEmail() devuelve la primera que se guardó. En
- *   MySQL la segunda pisa a la primera (hallazgo sin decidir, ver UserRepositoryTest).
- */
+ *  */
 #[CoversNothing]
 final class InMemoryUserRepositoryTest extends UserRepositoryContractTestCase
 {

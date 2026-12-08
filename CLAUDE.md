@@ -97,7 +97,7 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   (`tests/Support/Database/`) se niega a tocar una base que no termine en `_test` (o lleve `_test_`) o que
   sea la de `DB_NAME`. Dos ejecuciones a la vez sobre la misma base: la segunda falla con el motivo y se
   usa otra con `DB_TEST_NAME`. También arrancan servidores `php -S` en puertos libres de `127.0.0.1`
-- `composer test` termina en "OK, but there were issues!" con 16 tests incompletos a propósito: son bugs
+- `composer test` termina en "OK, but there were issues!" con 15 tests incompletos a propósito: son bugs
   encontrados y sin decidir (ver Estado), y cada uno explica su fallo en la salida
 - **Migración `006`** (2026-12-07): añade `rotatedAt` a `refresh_tokens`. Sin ella el login y el refresh dan
   500. Aplicada en la base de este equipo el 2026-12-07
@@ -231,11 +231,8 @@ deciden de uno en uno.
     alternativa es tratarlo como reutilización
   - **Entradas inventadas en el log** (CWE-117): `HandlerExceptions` copia la ruta sin limpiar, y un salto
     de línea codificado en la URL escribe una segunda línea con aspecto auténtico (test incompleto)
-  - **`UserRepository::save()` pisa otra cuenta**: `ON DUPLICATE KEY UPDATE` también salta con el email
-    único, así que guardar una cuenta nueva con un email ya usado cambia nombre, apellidos, contraseña e
-    `isVerified` de la existente. Hoy lo deshace la transacción del registro (el token falla por la clave
-    foránea y el segundo de dos registros simultáneos recibe un 500). Arreglo habitual: `INSERT` para
-    altas y `UPDATE` por `userId` para cambios (test incompleto)
+    
+
 - Un error del cliente que sale como 500 en vez de 400 (todos ejecutados; cualquier visitante anónimo los
   provoca y cada uno deja una traza en el log):
   - **Un campo con el tipo JSON equivocado** (lista u objeto donde va un texto, o `?confirmation[]=x`)
@@ -269,7 +266,7 @@ deciden de uno en uno.
   - `refresh_tokens`: las filas usadas o caducadas solo las limpia un refresh del mismo usuario; sin
     índice en `tokenValue` (también en `verification_tokens`), que además se compara sin distinguir
     mayúsculas por la collation; `VALUES()` en `ON DUPLICATE KEY UPDATE` está en desuso en MySQL 8.4
-    (también en `UserRepository`)
+    (`RefreshTokenRepository`; `UserRepository` ya no lo usa)
   - `CheckAuthMiddleware` ignora lo que va tras el token y rechaza dos espacios tras `Bearer` (fijado tal
     cual). `seed-roles` dos veces falla con una `PDOException` (leído)
   - Textos: "Inicio de sessión exitoso" y "recibiras" (tests incompletos), "mas tarde" y "ya esta
@@ -280,6 +277,18 @@ deciden de uno en uno.
     por confirmar
   - `composer.json` no declara `ext-curl`; PHPUnit no fija UTC como los bootstraps
 
+- Hecho el 2026-12-07: **`UserRepository::save()` ya no pisa otra cuenta.** Hacía `INSERT … ON DUPLICATE
+  KEY UPDATE`, que también salta con el email único: guardar una cuenta nueva con un email ya usado le
+  dejaba a la cuenta existente el nombre, los apellidos, la contraseña y la confirmación de la nueva, sin
+  ningún error. Solo lo deshacía la transacción del registro. Ahora el adaptador mira si el id existe y
+  hace `UPDATE` por id o un `INSERT` normal (ver Decisiones → Infraestructura). Y el choque con el email
+  que solo aparece al guardar (dos registros simultáneos, que antes daban un 500) sale como
+  `EmailAlreadyExistsException`: el registro público responde su 201 y avisa a la cuenta, y el alta por
+  admin y el CLI dan su 409. Test primero, en el contrato: falló en el adaptador y en el fake, y pasa
+  con el arreglo. Ejecutado con los adaptadores de MySQL sobre la base de tests: alta, confirmar, login
+  con rehash (bcrypt → Argon2id) y cambiar contraseña guardan bien, y un segundo registro que no ve la
+  cuenta (carrera simulada) termina sin error, con el aviso a la cuenta existente y la cuenta intacta. No se
+  probó por HTTP contra la API ni con dos peticiones simultáneas de verdad
 - Hecho el 2026-12-07: `ResendConfirmationAccountToken` era el único caso de uso que llamaba a `begin()`
   **dentro** del `try`. Si la transacción no se podía abrir, el `catch` pedía un rollback que también
   fallaba ("There is no active transaction") y ese segundo error tapaba al primero en el log; el
@@ -740,7 +749,9 @@ Principios que sostienen esa tabla:
   puerto tiene dos clases concretas: la del adaptador de MySQL y la del fake (`InMemory…RepositoryTest`). Lo
   que solo hace MySQL va en el test del adaptador. Son excepciones a "replica la estructura de `src/`", igual
   que `StoredDatesTest` y los tests del apoyo; los tests de dobles y de apoyo llevan `#[CoversNothing]`
-- `InMemoryRoleRepository` e `InMemoryVerificationTokenRepository` rechazan filas repetidas, como la base.
+- `InMemoryRoleRepository` e `InMemoryVerificationTokenRepository` rechazan filas repetidas, como la base;
+  `InMemoryUserRepository` rechaza una cuenta nueva con un email ya usado con `EmailAlreadyExistsException`,
+  como el adaptador (el contrato lo exige a los dos).
   `InMemoryRefreshTokenRepository::count()` cuenta todas las filas y `liveCount()` las sesiones con las que
   todavía se puede renovar
 - **Servidor real**: lo que solo existe en una petición (cabeceras, cookies, CORS, cuerpo JSON) se prueba con
@@ -795,6 +806,15 @@ Principios que sostienen esa tabla:
   para guardarla tal como se tecleó, igual que el registro por la web y que `RawPassword`. Nombre,
   apellidos y email sí se recortan (decidido el 2026-12-07)
 - El CLI y los controllers invocan los mismos casos de uso: dos adaptadores primarios, un dominio
+- `UserRepository::save()` decide por el id: si existe, `UPDATE … WHERE userId` (sin tocar email ni
+  `createdAt`); si no, `INSERT` normal. Se descartó `ON DUPLICATE KEY UPDATE` porque salta con cualquier
+  clave única, también el email, y reescribía otra cuenta. Se mantuvo un solo `save()` en el puerto (no
+  `add()` + `save()`) para no cambiar los cuatro llamadores ni los tests. Precio: una consulta más por
+  guardado. Se descartó también "`UPDATE` y mirar las filas afectadas": MySQL cuenta 0 si los valores no
+  cambian. Si el `INSERT` choca con el índice `UQK_users_email` (error 1062 en esa clave, y solo esa),
+  lanza `EmailAlreadyExistsException`, la misma que `VerifyEmailExist`; el puerto lo declara. No encadena
+  la `PDOException`: su mensaje copia el email y `HandlerExceptions` registra la previa también en los 4xx
+  (decidido el 2026-12-07)
 - `RefreshTokenRepository::save()` inserta o, si la sesión ya está, actualiza solo `rotatedAt`.
   `deleteExpired()` recibe el "ahora" desde PHP (la sesión de MySQL no está en UTC) y borra por clave
   primaria: el `DELETE` por `userId` producía deadlocks entre dos renovaciones simultáneas (decidido el

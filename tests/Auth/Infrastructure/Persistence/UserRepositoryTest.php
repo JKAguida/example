@@ -17,12 +17,12 @@ use App\Shared\Domain\Exception\CorruptedPersistedDataException;
 use App\Shared\Domain\ValueObject\UUIDv7;
 use App\Shared\Infrastructure\Bootstrap\EnvironmentLoader;
 use PDO;
+use PDOException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use Tests\Contracts\Auth\Domain\Repository\UserRepositoryContractTestCase;
-use Tests\Contracts\CatchesWhatIsThrown;
 use Tests\Support\Database\Rows;
 use Tests\Support\Database\TestDatabase;
 
@@ -45,8 +45,6 @@ use Tests\Support\Database\TestDatabase;
 #[UsesClass(EnvironmentLoader::class)]
 final class UserRepositoryTest extends UserRepositoryContractTestCase
 {
-    use CatchesWhatIsThrown;
-
     private const COLUMNS = 'SELECT userId, userName, lastName, email, pass, isVerified, createdAt, updatedAt FROM users';
     private const INSERT_ROW = 'INSERT INTO users (userId, userName, lastName, email, pass) VALUES (:userId, :userName, :lastName, :email, :pass)';
 
@@ -151,52 +149,25 @@ final class UserRepositoryTest extends UserRepositoryContractTestCase
     }
 
     /**
-     * HALLAZGO sin decidir (2026-12-07). save() usa INSERT … ON DUPLICATE KEY UPDATE para que guardar otra
-     * vez a un usuario conocido lo actualice. Pero para MySQL "clave duplicada" es también el email
-     * (UQK_users_email): guardar una cuenta NUEVA, con otro id, y un email que ya tiene otra cuenta no
-     * falla. Hace el UPDATE sobre la cuenta que ya existía y le deja el nombre, los apellidos, la
-     * contraseña y la confirmación de la nueva. La nueva no llega a existir.
-     *
-     * Hoy el registro no llega a eso: CreateUserService mira antes si el email está libre, y si dos
-     * registros se cruzan, lo que se guarda después (el rol y el token, con el id nuevo) choca con la
-     * clave foránea y la transacción se deshace. Protege de rebote, no porque el repositorio lo impida.
-     *
-     * El test afirma lo correcto: guardar la cuenta nueva falla y la que ya existía sigue igual. Mientras
-     * el adaptador haga lo de arriba queda como incompleto; cuando se corrija, pasa sin tocarlo.
+     * Solo el choque con el índice del email se traduce a EmailAlreadyExistsException: con otra clave única
+     * el error de la base sale tal cual, porque ya no es "ese email tiene cuenta". La tabla no tiene hoy otra
+     * clave única que un INSERT pueda repetir (el id lo mira save() antes), así que el test le añade una al
+     * nombre y la quita al terminar.
      */
     #[Test]
-    public function a_new_account_with_an_email_already_taken_is_rejected_and_the_existing_account_is_untouched(): void
+    public function a_repeated_value_in_another_unique_key_is_not_reported_as_a_taken_email(): void
     {
-        $existing = self::user(userId: self::RAMON, email: 'ramon@example.com');
-        $this->users->save($existing);
-        $newcomer = self::user(
-            userId: self::BEGONA,
-            userName: 'Intrusa',
-            lastName: 'Ajena',
-            email: 'ramon@example.com',
-            hash: self::OTHER_HASH,
-            isVerified: true,
-            createdAt: '2031-07-08 09:10:11',
-            updatedAt: '2031-07-08 09:10:11',
-        );
+        $this->pdo->exec('ALTER TABLE users ADD UNIQUE KEY test_unique_userName (userName)');
+        try {
+            $this->users->save(self::user(userId: self::RAMON, userName: 'Mismo', email: 'ramon@example.com'));
 
-        $rejection = $this->catchFrom(fn() => $this->users->save($newcomer));
-
-        $stored = $this->storedUser(self::RAMON);
-        if ($rejection === null && self::fields($stored) !== self::fields($existing)) {
-            self::markTestIncomplete(sprintf(
-                'Hallazgo sin decidir: guardar una cuenta nueva con un email que ya tiene otra no falla y pisa a la que '
-                . 'ya existía (nombre "%s" → "%s", confirmada: %s → %s, y también apellidos y contraseña). Ver el comentario del test.',
-                $existing->userName()->value(),
-                $stored->userName()->value(),
-                $existing->isVerified() ? 'sí' : 'no',
-                $stored->isVerified() ? 'sí' : 'no',
-            ));
+            $rejection = $this->catchFrom(fn() => $this->users->save(self::user(userId: self::BEGONA, userName: 'Mismo', email: 'begona@example.com')));
+        } finally {
+            $this->pdo->exec('ALTER TABLE users DROP INDEX test_unique_userName');
         }
 
-        self::assertNotNull($rejection, 'guardar una cuenta nueva con un email ya registrado debe fallar');
-        self::assertSameUser($existing, $stored);
-        self::assertNull($this->users->findById($newcomer->userId()), 'la cuenta nueva no quedó guardada');
+        self::assertInstanceOf(PDOException::class, $rejection);
+        self::assertSame(1062, $rejection->errorInfo[1] ?? null);
     }
 
     /**
