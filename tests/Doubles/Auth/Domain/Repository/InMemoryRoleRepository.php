@@ -32,8 +32,12 @@ class InMemoryRoleRepository implements RoleRepositoryInterface
         if (isset($this->roles[$role->roleId()->value()])) {
             throw new LogicException('Ese rol ya está guardado: la tabla real rechaza el id repetido.');
         }
-        if ($this->findByRoleType($role->roleType()) !== null) {
-            throw new LogicException('Ya hay un rol de ese tipo: la tabla real solo admite uno.');
+        // Se mira en lo guardado y no con findByRoleType(): una subclase anónima que lo sobrescriba para
+        // provocar un fallo no debe cambiar también lo que hace save().
+        foreach ($this->roles as $stored) {
+            if ($stored->roleType() === $role->roleType()) {
+                throw new LogicException('Ya hay un rol de ese tipo: la tabla real solo admite uno.');
+            }
         }
         $this->roles[$role->roleId()->value()] = self::copy($role);
     }
