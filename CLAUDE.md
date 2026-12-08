@@ -52,7 +52,8 @@ No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPU
 dominio (value objects y entidades), los trece casos de uso de Auth, `CreateUserService`, los cinco
 repositorios de MySQL y `TransactionManager`, la capa HTTP (`Request`, `Response`, `PayloadValidator`,
 `HandlerExceptions`, `CookieManager`, `CORSMiddleware`, routers, `CheckAuthMiddleware` y los doce
-controllers), los cuatro listeners de correo y `PasswordHash`. Lo demás se prueba levantando la app.
+controllers), los cuatro listeners de correo, el mensaje que
+arma `SmtpMailer` y `PasswordHash`. Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -204,8 +205,8 @@ No se probó `/auth/me` con un access token real.
 
 **Con eso los trece casos de uso de Auth tienen tests** (2026-12-07). El mismo día, el lote de 8 ramas
 añadió tests de los repositorios de MySQL (con tests de contrato fake ↔ adaptador), de la capa HTTP y de
-los listeners de correo. Sin tests automáticos quedan: el JWT (`JWTGenerate`, `JWTVerify`), `SmtpMailer`,
-el `EventDispatcher`, el contenedor de DI, `EnvironmentLoader`, `bin/cli.php` y el arranque real
+los listeners de correo. Sin tests automáticos quedan: el JWT (`JWTGenerate`, `JWTVerify`), el envío
+de `SmtpMailer` (el mensaje que arma sí tiene, desde el 2026-12-07), el `EventDispatcher`, el contenedor de DI, `EnvironmentLoader`, `bin/cli.php` y el arranque real
 (`public/index.php`: probarlo pide decidir antes cómo apunta la app a la base de tests y a un correo falso,
 porque `EnvironmentLoader` siempre lee el `.env`).
 
@@ -232,8 +233,6 @@ deciden de uno en uno.
     `SET time_zone = '+00:00'` al conectar, desplazando las fechas ya guardadas (test incompleto)
   - **Sin `ORIGIN_ONE`** la app arranca sin avisar: CORS manda una cabecera de permiso vacía (no autoriza a
     nadie; test incompleto) y los correos salen con enlaces relativos
-  - **`SmtpMailer` no fija el juego de caracteres**: PHPMailer usa `iso-8859-1` y el texto va en UTF-8, así
-    que las tildes pueden verse rotas. Es una línea
   - **Recargar "cambiar contraseña" pierde el token**: la página limpia la barra y lo guarda solo en
     memoria; una recarga (salir al gestor de contraseñas en el móvil) manda a pedir otro correo. Opciones:
     aceptarlo, guardarlo en `sessionStorage` hasta usarlo, o limpiar la barra solo tras usarlo
@@ -253,6 +252,13 @@ deciden de uno en uno.
     por confirmar
   - `composer.json` no declara `ext-curl`; PHPUnit no fija UTC como los bootstraps
 
+- Hecho el 2026-12-07: **los correos ya declaran UTF-8.** `SmtpMailer` no fijaba el juego de caracteres:
+  PHPMailer declaraba `iso-8859-1` con los textos en UTF-8, y un cliente que respete lo declarado leía
+  "RecuperaciÃ³n de contraseÃ±a". Los cuatro correos llevan tildes, "ñ" o "¿¡". Para poder probarlo, el
+  armado del mensaje salió de `send()` a `message()` (ver Decisiones → Infraestructura), y `SmtpMailerTest`
+  lo lee sin red, como un cliente: asunto y las dos partes del cuerpo, más STARTTLS, autenticación y
+  remitente. Tests primero (fallaron los 3 de la codificación). **Falta mandar un correo real** y mirarlo en
+  el buzón: el envío y la negociación STARTTLS solo se prueban así
 - Hecho el 2026-12-07: `Router::resolve()` con una ruta sin barra (`''`, `auth`, `*`) lanzaba el aviso de PHP
   "Undefined array key 1" antes del 404. Ahora sin segundo segmento es un contexto desconocido (una línea,
   `?? ''`). Se quitó la marca de incompleto del test, que falló sin el arreglo. **Por HTTP no llegaba**,
@@ -912,6 +918,11 @@ Principios que sostienen esa tabla:
   para guardarla tal como se tecleó, igual que el registro por la web y que `RawPassword`. Nombre,
   apellidos y email sí se recortan (decidido el 2026-12-07)
 - El CLI y los controllers invocan los mismos casos de uso: dos adaptadores primarios, un dominio
+- `SmtpMailer::message(MailDTO): PHPMailer` arma el mensaje sin destinatarios y `send()` los añade de uno
+  en uno, reutilizando la conexión como antes. Es público solo para probar el mensaje sin red (`preSend()` y
+  `getSentMIMEMessage()`); no está en el puerto. Declara UTF-8 (`CharSet`), que es como van los textos de la
+  app. Se descartó un servidor SMTP falso en los tests porque la conexión exige STARTTLS (decidido el
+  2026-12-07)
 - `UserRepository::save()` decide por el id: si existe, `UPDATE … WHERE userId` (sin tocar email ni
   `createdAt`); si no, `INSERT` normal. Se descartó `ON DUPLICATE KEY UPDATE` porque salta con cualquier
   clave única, también el email, y reescribía otra cuenta. Se mantuvo un solo `save()` en el puerto (no

@@ -19,9 +19,33 @@ final class SmtpMailer implements MailerInterface {
     ){}
 
     public function send(MailDTO $data):void {
+        $mail = $this->message($data);
+
+        try {
+            foreach ($data->recipients() as $email) {
+                $mail->addAddress($email);
+                $mail->send();
+                $mail->clearAddresses();
+                error_log("[SmtpMailer]: Email enviado");
+            }
+        } catch (\Throwable $th) {
+                error_log("[SmtpMailer]: Email no enviado".$th->getMessage());
+                throw $th;
+        }finally{
+            $mail->smtpClose();
+        }
+    }
+
+    /**
+     * El mensaje listo para mandar, sin destinatarios: send() los va añadiendo de uno en uno y reutiliza la
+     * conexión. Público para poder probar el mensaje sin red (con preSend()); no es parte del puerto.
+     */
+    public function message(MailDTO $data):PHPMailer {
         $appName="JKApp";
         $mail = new PHPMailer(true);
-        
+        // Los textos de la app van en UTF-8. Sin esto PHPMailer declara iso-8859-1 y las tildes se leen rotas.
+        $mail->CharSet = PHPMailer::CHARSET_UTF8;
+
         //$mail->SMTPDebug = SMTP::DEBUG_SERVER; //Enable verbose debug output
         $mail->isSMTP(); //Send using SMTP
         $mail->Host       = $this->host; //Set the SMTP server to send through
@@ -39,18 +63,6 @@ final class SmtpMailer implements MailerInterface {
         $mail->Body = $data->messageBody();
         $mail->AltBody = $data->altBody().' - '.$appName;
 
-        try {
-            foreach ($data->recipients() as $email) {
-                $mail->addAddress($email);
-                $mail->send();
-                $mail->clearAddresses();
-                error_log("[SmtpMailer]: Email enviado");
-            }
-        } catch (\Throwable $th) {
-                error_log("[SmtpMailer]: Email no enviado".$th->getMessage());
-                throw $th;
-        }finally{
-            $mail->smtpClose();
-        }
+        return $mail;
     }
 }
