@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JKApp - Mis rutinas</title>
+    <link rel="stylesheet" href="../../shared/app.css">
+    <link rel="stylesheet" href="../Exercises/exercises.css">
+    <link rel="stylesheet" href="routines.css">
+</head>
+
+<body class="layout">
+    <jk-header></jk-header>
+
+    <main class="layout__main exercises">
+        <h1 class="heading">Mis rutinas</h1>
+
+        <!-- Sin ejercicios no se puede armar una rutina: se manda a crearlos y el formulario no se muestra. -->
+        <p class="exercises__empty hidden" id="no-exercises-msg">
+            Para armar una rutina necesitas ejercicios.
+            <a class="routines__link" href="../Exercises/exercises.html">Crea tus ejercicios</a> y vuelve aquí.
+        </p>
+
+        <!-- Alta y edición comparten formulario: editar rellena los campos y cambia el título y el botón. -->
+        <form class="form exercises__form hidden" id="routine-form" novalidate>
+            <h2 class="exercises__form-title" id="form-title">Nueva rutina</h2>
+            <div class="form__campo">
+                <label for="name" class="form__campo--label">Nombre</label>
+                <input type="text" name="name" id="name" maxlength="60" placeholder="Ej. Torso" autocomplete="off">
+            </div>
+            <fieldset class="routines__entries-box">
+                <legend class="form__campo--label">Ejercicios, en el orden en que se hacen</legend>
+                <ol class="routines__entries" id="entries"></ol>
+                <button type="button" class="btn exercises__cancel" id="add-entry-btn">Añadir ejercicio</button>
+            </fieldset>
+            <div class="form__campo exercises__actions">
+                <button type="submit" class="btn form__btn--primary" id="save-btn">Guardar rutina</button>
+                <button type="button" class="btn exercises__cancel hidden" id="cancel-btn">Cancelar edición</button>
+            </div>
+        </form>
+
+        <p class="exercises__empty hidden" id="empty-msg">Todavía no tienes rutinas.</p>
+        <ul class="exercises__list" id="routine-list"></ul>
+    </main>
+
+    <jk-footer></jk-footer>
+    <script src="routines.js" type="module"></script>
+</body>
+
+</html>

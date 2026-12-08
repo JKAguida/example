@@ -202,11 +202,26 @@ console.log('== Borrar ==');
     await fire(buttons(cards(p)[0])[1], 'click');
     check('si el borrado falla: aviso y no recarga', p.toasts().some(t => t.classes.includes('toast--error')) && p.fetches.length === 2);
 }
+{
+    const inUse = { status: 409, json: { code: 'EXERCISE_IN_USE', msg: 'El ejercicio está en alguna de tus rutinas.', data: { routines: ['Torso', 'Día <b>1</b>'] } } };
+    const p = await open([list([PRESS]), inUse]);
+    await fire(buttons(cards(p)[0])[1], 'click');
+    const warning = p.toasts().find(t => t.classes.includes('toast--warning'));
+    check('409 EXERCISE_IN_USE: aviso que nombra las rutinas, como texto', warning?.text?.includes('"Torso"') && warning.text.includes('"Día <b>1</b>"'), JSON.stringify(p.toasts()));
+    check('  no recarga la lista y el ejercicio sigue', p.fetches.length === 2 && cards(p).length === 1);
+    check('  nada escribe innerHTML', innerHtmlWrites === 0);
+}
+{
+    const p = await open([list([PRESS]), { status: 409, json: { code: 'EXERCISE_IN_USE', msg: 'x', data: { routines: [] } } }]);
+    await fire(buttons(cards(p)[0])[1], 'click');
+    check('EXERCISE_IN_USE sin nombres (lo detectó la base): aviso genérico', p.toasts().some(t => t.classes.includes('toast--warning') && /alguna de tus rutinas/.test(t.text)), JSON.stringify(p.toasts()));
+}
 
 console.log('== Navegación ==');
 {
     const { PATHS_NAVIGATION } = await import(pathToFileURL(path.join(root, 'frontend/shared/jk-navigation/jk-navigation.js')).href + '?nav');
     check('jk-navigation enlaza "Mis ejercicios"', PATHS_NAVIGATION.some(l => l.title === 'Mis ejercicios' && l.path === '/Training/Exercises/exercises.html'));
+    check('jk-navigation enlaza "Mis rutinas"', PATHS_NAVIGATION.some(l => l.title === 'Mis rutinas' && l.path === '/Training/Routines/routines.html'));
 }
 
 console.log(failures === 0 ? '\nTodo bien' : `\n${failures} fallo(s)`);

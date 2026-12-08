@@ -1,0 +1,253 @@
+// Recorre la página "Mis rutinas" con un navegador de mentira (no es un navegador real).
+// Se ejecuta con `composer test-frontend` (todos) o `node tests/frontend/routines.test.mjs`.
+// Sirve para ver qué peticiones salen, qué se pinta y cómo reacciona a cada `code`; no prueba el CSS ni el DOM real.
+import { check, finish, importFresh, quiet } from './support/harness.mjs';
+
+let innerHtmlWrites = 0;
+let all = [];
+class FakeElement {
+    constructor(tag) {
+        this.tagName = tag; this.id = ''; this.value = ''; this.textContent = ''; this.innerText = '';
+        this.children = []; this.listeners = {}; this.removed = false; this.attrs = {}; this.after_ = [];
+        this.disabled = false; this.href = ''; this.target = ''; this.rel = ''; this.type = '';
+        const classes = new Set();
+        this.classList = {
+            add: (...c) => c.forEach(x => classes.add(x)), remove: (...c) => c.forEach(x => classes.delete(x)),
+            contains: c => classes.has(c), toggle: (c, force) => (force ?? !classes.has(c)) ? classes.add(c) : classes.delete(c),
+        };
+        all.push(this);
+    }
+    set innerHTML(v) { innerHtmlWrites++; }
+    remove() { this.removed = true; }
+    addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
+    getElementsByClassName(cls) { return this.children.filter(c => c.classList.contains(cls) && !c.removed); }
+    appendChild(el) { this.children.push(el); }
+    append(...els) { this.children.push(...els); }
+    replaceChildren(...els) { this.children = els; }
+    after(el) { this.after_.push(el); }
+    setAttribute(k, v) { this.attrs[k] = String(v); }
+    removeAttribute(k) { delete this.attrs[k]; }
+    focus() { this.focused = true; }
+    scrollIntoView() {}
+}
+
+const PAGE_IDS = ['routine-form', 'form-title', 'name', 'entries', 'add-entry-btn', 'save-btn', 'cancel-btn', 'routine-list', 'empty-msg', 'no-exercises-msg'];
+
+/** Abre la página con una sesión ya guardada y esas respuestas del servidor, en orden. */
+async function open(responses, { confirmAnswer = true } = {}) {
+    all = []; innerHtmlWrites = 0;
+    const byId = {};
+    for (const id of PAGE_IDS) { const el = new FakeElement('x'); el.id = id; byId[id] = el; }
+    for (const id of ['cancel-btn', 'empty-msg', 'no-exercises-msg', 'routine-form']) byId[id].classList.add('hidden');
+    byId['routine-form'].reset = () => { byId['name'].value = ''; };
+    const body = new FakeElement('body');
+    const fetches = [];
+    const confirms = [];
+    const store = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
+    const win = {
+        location: { replace(url) { this.replaced = url; } },
+        document: {
+            getElementById: id => all.find(e => e.id === id && !e.removed) ?? null,
+            getElementsByTagName: tag => tag === 'body' ? [body] : [],
+            createElement: tag => new FakeElement(tag),
+        },
+        customElements: { define() {} },
+        confirm: msg => { confirms.push(msg); return confirmAnswer; },
+        sessionStorage: store(), localStorage: store(),
+    };
+    win.sessionStorage.setItem('accessTokenJkApp', 'token-de-prueba');
+    win.localStorage.setItem('profileJKApp', JSON.stringify({ saved_at: Date.now(), profile: { userName: 'Ana' } }));
+    globalThis.window = win; globalThis.document = win.document;
+    globalThis.sessionStorage = win.sessionStorage; globalThis.localStorage = win.localStorage;
+    globalThis.HTMLElement ??= class {};
+    globalThis.setTimeout = () => 0; globalThis.clearTimeout = () => {};
+    globalThis.fetch = async (url, config) => {
+        fetches.push({ url, method: config.method, body: config.body ? JSON.parse(config.body) : null, auth: config.headers.Authorization });
+        const r = responses.shift() ?? { status: 500, json: { code: 'SERVER_ERROR', msg: 'sin respuesta preparada' } };
+        if (r.network) throw new Error('Failed to fetch');
+        return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => r.json };
+    };
+    await importFresh('frontend/Training/Routines/routines.js');
+    await quiet(settle);
+    const toasts = () => body.children.filter(c => !c.removed).map(t => ({ classes: [...['toast--error', 'toast--success', 'toast--warning'].filter(c => t.classList.contains(c))], text: t.children[0]?.innerText }));
+    return { el: byId, fetches, confirms, toasts };
+}
+
+async function settle() { for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r)); }
+async function fire(target, type, ev = { preventDefault() {} }) { await quiet(async () => { for (const fn of target.listeners[type] ?? []) await fn(ev); }); await settle(); }
+
+const ok = (key, items) => ({ status: 200, json: { status: 'success', code: null, msg: 'ok', data: { [key]: items } } });
+const exercisesOk = items => ok('exercises', items);
+const routinesOk = items => ok('routines', items);
+const cards = p => p.el['routine-list'].children;
+const rows = p => p.el['entries'].children;
+/** Los controles de una fila: select, series, mín., máx., peso, y los botones ↑ ↓ Quitar. */
+const controls = row => {
+    const [exercise, sets, repsMin, repsMax, weight] = row.children.slice(0, 5).map(label => label.children[1]);
+    const [up, down, remove] = row.children[5].children;
+    return { exercise, sets, repsMin, repsMax, weight, up, down, remove };
+};
+const type = async (input, value) => { input.value = value; await fire(input, input.tagName === 'select' ? 'change' : 'input'); };
+const fieldError = () => all.find(e => e.id === 'field-error' && !e.removed);
+
+const PRESS = { id: 'id-press', name: 'Press <img src=x onerror=alert(1)>', notes: null, videoUrl: 'https://example.com/p.gif' };
+const DOM = { id: 'id-dom', name: 'Dominadas', notes: null, videoUrl: 'javascript:alert(1)' };
+const TORSO = {
+    id: 'id-torso', name: 'Torso',
+    entries: [
+        { exercise: { id: 'id-press', name: PRESS.name, videoUrl: PRESS.videoUrl }, sets: 4, repsMin: 8, repsMax: 12, weightKg: 22.5 },
+        { exercise: { id: 'id-dom', name: 'Dominadas', videoUrl: 'javascript:alert(1)' }, sets: 3, repsMin: 5, repsMax: 5, weightKg: null },
+    ],
+};
+
+console.log('== Cargar ==');
+{
+    const p = await open([exercisesOk([PRESS, DOM]), routinesOk([TORSO])]);
+    check('salen GET /training/exercises y GET /training/routines con el access token',
+        p.fetches.map(f => `${f.method} ${f.url} ${f.auth}`).join('|') === 'GET http://localhost:8000/training/exercises Bearer token-de-prueba|GET http://localhost:8000/training/routines Bearer token-de-prueba',
+        JSON.stringify(p.fetches));
+    check('con ejercicios, el formulario se muestra con una entrada', !p.el['routine-form'].classList.contains('hidden') && rows(p).length === 1);
+    check('  el selector ofrece los ejercicios por su nombre, como texto', controls(rows(p)[0]).exercise.children.map(o => `${o.value}=${o.textContent}`).join('|') === `id-press=${PRESS.name}|id-dom=Dominadas`);
+    const card = cards(p)[0];
+    check('una tarjeta por rutina, con el nombre como texto', cards(p).length === 1 && card.children[0].textContent === 'Torso');
+    const lines = card.children[1].children;
+    check('  cada entrada en una línea: ejercicio, series × reps y peso', lines[0].textContent === `${PRESS.name} — 4 × 8-12 · 22,5 kg` && lines[1].textContent === 'Dominadas — 3 × 5 · peso corporal', lines.map(l => l.textContent).join(' | '));
+    check('  el enlace https se pinta con noopener noreferrer; el javascript: no', lines[0].children[0]?.href === PRESS.videoUrl && lines[0].children[0].rel === 'noopener noreferrer' && lines[1].children.length === 0);
+    check('el aviso de lista vacía sigue oculto', p.el['empty-msg'].classList.contains('hidden'));
+    check('nada escribe innerHTML', innerHtmlWrites === 0, String(innerHtmlWrites));
+}
+{
+    const p = await open([exercisesOk([]), routinesOk([])]);
+    check('sin ejercicios: aviso con enlace a "Mis ejercicios" y el formulario oculto', !p.el['no-exercises-msg'].classList.contains('hidden') && p.el['routine-form'].classList.contains('hidden'));
+    check('  y sin rutinas, el aviso de lista vacía', !p.el['empty-msg'].classList.contains('hidden'));
+}
+{
+    const p = await open([{ status: 500, json: { code: 'SERVER_ERROR', msg: 'x' } }]);
+    check('si los ejercicios no cargan: aviso de error y no pide las rutinas', p.toasts().some(t => t.classes.includes('toast--error')) && p.fetches.length === 1);
+}
+
+console.log('== Filas de entradas ==');
+{
+    const p = await open([exercisesOk([PRESS, DOM]), routinesOk([])]);
+    check('con una sola entrada, ↑, ↓ y Quitar están desactivados', ['up', 'down', 'remove'].every(k => controls(rows(p)[0])[k].disabled));
+    await type(controls(rows(p)[0]).sets, '5');
+    await fire(p.el['add-entry-btn'], 'click');
+    check('Añadir ejercicio suma una fila y conserva lo escrito en la otra', rows(p).length === 2 && controls(rows(p)[0]).sets.value === '5');
+    await type(controls(rows(p)[1]).exercise, 'id-dom');
+    await fire(controls(rows(p)[1]).up, 'click');
+    check('↑ sube la segunda entrada', controls(rows(p)[0]).exercise.value === 'id-dom' && controls(rows(p)[1]).sets.value === '5');
+    await fire(controls(rows(p)[0]).down, 'click');
+    check('↓ la vuelve a bajar', controls(rows(p)[1]).exercise.value === 'id-dom');
+    check('  los controles se nombran con su posición (aria-label)', controls(rows(p)[1]).sets.attrs['aria-label'] === 'Series de la entrada 2' && controls(rows(p)[1]).up.attrs['aria-label'] === 'Subir la entrada 2');
+    await fire(controls(rows(p)[0]).remove, 'click');
+    check('Quitar deja solo la otra', rows(p).length === 1 && controls(rows(p)[0]).exercise.value === 'id-dom');
+    for (let i = 0; i < 30; i++) await fire(p.el['add-entry-btn'], 'click');
+    check('no pasa de 30 entradas y avisa', rows(p).length === 30 && p.toasts().some(t => t.classes.includes('toast--warning')));
+}
+
+console.log('== Crear ==');
+{
+    const created = { status: 201, json: { code: null, msg: 'Rutina creada.', data: { routine: TORSO } } };
+    const p = await open([exercisesOk([PRESS, DOM]), routinesOk([]), created, routinesOk([TORSO])]);
+    p.el['name'].value = ' Torso ';
+    const first = controls(rows(p)[0]);
+    await type(first.sets, '4'); await type(first.repsMin, '8'); await type(first.repsMax, '12'); await type(first.weight, '22,5');
+    await fire(p.el['add-entry-btn'], 'click');
+    const second = controls(rows(p)[1]);
+    await type(second.exercise, 'id-dom'); await type(second.repsMin, '5'); await type(second.repsMax, '5');
+    await fire(p.el['routine-form'], 'submit');
+    const post = p.fetches[2];
+    check('sale POST /training/routines/create', post?.method === 'POST' && post.url === 'http://localhost:8000/training/routines/create');
+    check('  con el nombre tal cual, las entradas en orden y los números como números JSON', JSON.stringify(post?.body) === JSON.stringify({
+        name: ' Torso ',
+        entries: [
+            { exerciseId: 'id-press', sets: 4, repsMin: 8, repsMax: 12, weightKg: 22.5 },
+            { exerciseId: 'id-dom', sets: 3, repsMin: 5, repsMax: 5, weightKg: null },
+        ],
+    }), JSON.stringify(post?.body));
+    check('  después recarga las rutinas, avisa y vuelve a un formulario limpio', p.fetches[3]?.url.endsWith('/training/routines') && cards(p).length === 1 && p.toasts().some(t => t.classes.includes('toast--success')) && rows(p).length === 1 && p.el['name'].value === '');
+}
+{
+    const p = await open([exercisesOk([PRESS]), routinesOk([])]);
+    const cases = [
+        ['nombre en blanco', () => { p.el['name'].value = '  '; }, 'name'],
+        ['series 0', async () => { p.el['name'].value = 'Torso'; await type(controls(rows(p)[0]).sets, '0'); }, 'entries'],
+        ['series con decimales', async () => { await type(controls(rows(p)[0]).sets, '3.5'); }, 'entries'],
+        ['mínimo > máximo', async () => { await type(controls(rows(p)[0]).sets, '3'); await type(controls(rows(p)[0]).repsMin, '12'); await type(controls(rows(p)[0]).repsMax, '8'); }, 'entries'],
+        ['peso con 3 decimales', async () => { await type(controls(rows(p)[0]).repsMin, '8'); await type(controls(rows(p)[0]).weight, '12.125'); }, 'entries'],
+        ['peso 0', async () => { await type(controls(rows(p)[0]).weight, '0'); }, 'entries'],
+        ['peso de más de 1000', async () => { await type(controls(rows(p)[0]).weight, '1000.5'); }, 'entries'],
+    ];
+    for (const [name, prepare, where] of cases) {
+        await prepare();
+        await fire(p.el['routine-form'], 'submit');
+        check(`${name}: no sale petición y avisa bajo ${where === 'name' ? 'el nombre' : 'las entradas'} (role=alert)`,
+            p.fetches.length === 2 && fieldError()?.attrs.role === 'alert' && p.el[where].attrs['aria-describedby'] === 'field-error'
+            && all.filter(e => e.id === 'field-error' && !e.removed).length === 1, fieldError()?.textContent);
+    }
+}
+{
+    const p = await open([exercisesOk([PRESS]), routinesOk([]), { status: 409, json: { code: 'UNIQUE_EXCEPTION', msg: 'Ya tienes una rutina con ese nombre.' } }]);
+    p.el['name'].value = 'Torso';
+    await fire(p.el['routine-form'], 'submit');
+    check('409: el mensaje del servidor va bajo el nombre y se conserva lo escrito', fieldError()?.textContent === 'Ya tienes una rutina con ese nombre.' && p.el['name'].value === 'Torso' && p.el['name'].classList.contains('error'));
+}
+{
+    const p = await open([exercisesOk([PRESS, DOM]), routinesOk([]), { status: 400, json: { code: 'INVALID_INPUT', msg: 'x' } }, exercisesOk([PRESS])]);
+    p.el['name'].value = 'Torso';
+    await fire(p.el['add-entry-btn'], 'click');
+    await type(controls(rows(p)[1]).exercise, 'id-dom');
+    await fire(p.el['routine-form'], 'submit');
+    check('400 INVALID_INPUT (otra pestaña borró un ejercicio): aviso bajo las entradas y recarga los ejercicios', fieldError()?.attrs.role === 'alert' && p.el['entries'].classList.contains('error') && p.fetches[3]?.url.endsWith('/training/exercises'));
+    check('  conserva lo escrito y el selector ya solo ofrece los que existen', rows(p).length === 2 && p.el['name'].value === 'Torso' && controls(rows(p)[1]).exercise.children.length === 1);
+}
+{
+    const p = await open([exercisesOk([PRESS]), routinesOk([]), { network: true }]);
+    p.el['name'].value = 'Torso';
+    await fire(p.el['routine-form'], 'submit');
+    check('sin servidor: aviso de conexión, se conserva lo escrito y el botón vuelve a estar activo', p.toasts().some(t => /conectar/.test(t.text)) && p.el['name'].value === 'Torso' && p.el['save-btn'].disabled === false);
+}
+
+console.log('== Editar ==');
+{
+    const updated = { status: 200, json: { code: null, data: { routine: TORSO } } };
+    const p = await open([exercisesOk([PRESS, DOM]), routinesOk([TORSO]), updated, routinesOk([TORSO])]);
+    await fire(cards(p)[0].children[2].children[0], 'click');
+    check('Editar rellena el nombre y una fila por entrada, en orden', p.el['name'].value === 'Torso' && rows(p).length === 2 && controls(rows(p)[0]).exercise.value === 'id-press' && controls(rows(p)[0]).weight.value === '22.5' && controls(rows(p)[1]).weight.value === '');
+    check('  cambia el título y muestra "Cancelar edición"', p.el['form-title'].textContent === 'Editar rutina' && !p.el['cancel-btn'].classList.contains('hidden'));
+    await fire(controls(rows(p)[1]).up, 'click');
+    await fire(p.el['routine-form'], 'submit');
+    check('al guardar sale POST /training/routines/update con el id y la lista entera reordenada', p.fetches[2]?.url === 'http://localhost:8000/training/routines/update' && p.fetches[2].body.id === 'id-torso' && p.fetches[2].body.entries.map(e => e.exerciseId).join() === 'id-dom,id-press');
+    check('  después vuelve al alta', p.el['form-title'].textContent === 'Nueva rutina' && p.el['cancel-btn'].classList.contains('hidden'));
+}
+{
+    const p = await open([exercisesOk([PRESS, DOM]), routinesOk([TORSO]), { status: 404, json: { code: 'NOT_FOUND', msg: 'La rutina no existe.' } }, routinesOk([])]);
+    await fire(cards(p)[0].children[2].children[0], 'click');
+    await fire(p.el['routine-form'], 'submit');
+    check('404 al editar (la borró otra pestaña): aviso, vuelve al alta y recarga', p.toasts().some(t => t.classes.includes('toast--warning')) && p.el['form-title'].textContent === 'Nueva rutina' && cards(p).length === 0);
+}
+{
+    const p = await open([exercisesOk([PRESS, DOM]), routinesOk([TORSO])]);
+    await fire(cards(p)[0].children[2].children[0], 'click');
+    await fire(p.el['cancel-btn'], 'click');
+    check('Cancelar edición: formulario de alta con una entrada vacía', p.el['form-title'].textContent === 'Nueva rutina' && p.el['name'].value === '' && rows(p).length === 1);
+}
+
+console.log('== Borrar ==');
+{
+    const p = await open([exercisesOk([PRESS]), routinesOk([TORSO])], { confirmAnswer: false });
+    await fire(cards(p)[0].children[2].children[1], 'click');
+    check('si no se confirma, no sale ninguna petición; la pregunta nombra la rutina', p.fetches.length === 2 && p.confirms[0]?.includes('"Torso"'));
+}
+{
+    const p = await open([exercisesOk([PRESS]), routinesOk([TORSO]), { status: 200, json: { code: null, msg: 'Rutina eliminada.' } }, routinesOk([])]);
+    await fire(cards(p)[0].children[2].children[1], 'click');
+    check('confirmado: POST /training/routines/delete con el id y nada más, y recarga', p.fetches[2]?.url === 'http://localhost:8000/training/routines/delete' && JSON.stringify(p.fetches[2].body) === JSON.stringify({ id: 'id-torso' }) && cards(p).length === 0);
+}
+{
+    const p = await open([exercisesOk([PRESS]), routinesOk([TORSO]), { status: 500, json: { code: 'SERVER_ERROR', msg: 'Ha ocurrido un error en el servidor.' } }]);
+    await fire(cards(p)[0].children[2].children[1], 'click');
+    check('si el borrado falla: aviso y no recarga', p.toasts().some(t => t.classes.includes('toast--error')) && p.fetches.length === 3);
+}
+
+finish();

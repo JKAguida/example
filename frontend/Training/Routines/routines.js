@@ -1,0 +1,378 @@
+import "../../shared/jk-header/jk-header.js";
+import "../../shared/jk-footer/jk-footer.js";
+import { fetchAPI, me } from "../../shared/api.js";
+import { toast } from "../../shared/toast.js";
+
+const form = window.document.getElementById('routine-form');
+const formTitle = window.document.getElementById('form-title');
+const nameInput = window.document.getElementById('name');
+const entriesList = window.document.getElementById('entries');
+const addEntryBtn = window.document.getElementById('add-entry-btn');
+const saveBtn = window.document.getElementById('save-btn');
+const cancelBtn = window.document.getElementById('cancel-btn');
+const list = window.document.getElementById('routine-list');
+const emptyMsg = window.document.getElementById('empty-msg');
+const noExercisesMsg = window.document.getElementById('no-exercises-msg');
+
+/** Los mismos límites que el servidor, para avisar antes; quien decide es el servidor. */
+const MAX_ENTRIES = 30;
+const SETS = { min: 1, max: 20 };
+const REPS = { min: 1, max: 100 };
+const MAX_KG = 1000;
+
+/** Los ejercicios del usuario, para los selectores de cada entrada. */
+let exercises = [];
+/** Las entradas del formulario, en orden. Cada una: { exerciseId, sets, repsMin, repsMax, weightKg } como texto. */
+let entries = [];
+/** El id de la rutina que se está editando, o null si el formulario es de alta. */
+let editingId = null;
+
+form.addEventListener('submit', onSubmit);
+cancelBtn.addEventListener('click', resetForm);
+addEntryBtn.addEventListener('click', () => {
+    if (entries.length >= MAX_ENTRIES) return toast(null, 'warning', `Una rutina lleva ${MAX_ENTRIES} ejercicios como mucho.`);
+    entries.push(newEntry());
+    renderEntries();
+});
+
+init();
+
+async function init() {
+    const session = await me();
+    // 'no-session': el guard ya está llevando al login, la página no hace nada.
+    if (session.state === 'error') {
+        toast(null, 'error', 'No se pudo comprobar tu sesión. Intenta de nuevo más tarde.');
+        return;
+    }
+    if (session.state !== 'ok') return;
+    if (await loadExercises()) await loadRoutines();
+}
+
+/** @returns {Promise<boolean>} si se pudieron cargar */
+async function loadExercises() {
+    const response = await fetchAPI('/training/exercises', null, 'GET');
+    if (response.status !== 200) {
+        toast(null, 'error', 'No se pudieron cargar tus ejercicios. Intenta de nuevo más tarde.');
+        return false;
+    }
+    exercises = Array.isArray(response.data?.data?.exercises) ? response.data.data.exercises : [];
+    const none = exercises.length === 0;
+    noExercisesMsg.classList.toggle('hidden', !none);
+    form.classList.toggle('hidden', none);
+    if (!none && entries.length === 0) resetForm();
+    return true;
+}
+
+async function loadRoutines() {
+    const response = await fetchAPI('/training/routines', null, 'GET');
+    if (response.status !== 200) {
+        toast(null, 'error', 'No se pudieron cargar tus rutinas. Intenta de nuevo más tarde.');
+        return;
+    }
+    const routines = Array.isArray(response.data?.data?.routines) ? response.data.data.routines : [];
+    list.replaceChildren(...routines.map(routineCard));
+    emptyMsg.classList.toggle('hidden', routines.length > 0);
+}
+
+// ---- Tarjetas de la lista ----
+
+function routineCard(routine) {
+    const item = window.document.createElement('li');
+    const title = window.document.createElement('h2');
+    const steps = window.document.createElement('ol');
+    const actions = window.document.createElement('div');
+    const editBtn = window.document.createElement('button');
+    const deleteBtn = window.document.createElement('button');
+
+    item.classList.add('exercise');
+    title.classList.add('exercise__name');
+    title.textContent = routine.name;
+    steps.classList.add('routine__entries');
+    steps.append(...(Array.isArray(routine.entries) ? routine.entries : []).map(entryLine));
+
+    actions.classList.add('exercise__actions');
+    editBtn.type = 'button';
+    editBtn.classList.add('btn', 'exercise__btn');
+    editBtn.textContent = 'Editar';
+    editBtn.addEventListener('click', () => startEditing(routine));
+    deleteBtn.type = 'button';
+    deleteBtn.classList.add('btn', 'exercise__btn', 'exercise__btn--danger');
+    deleteBtn.textContent = 'Borrar';
+    deleteBtn.addEventListener('click', () => deleteRoutine(routine, deleteBtn));
+    actions.append(editBtn, deleteBtn);
+
+    item.append(title, steps, actions);
+    return item;
+}
+
+/** "Press de banca — 4 × 8-12 · 22,5 kg", con el enlace al vídeo si lo hay. */
+function entryLine(entry) {
+    const line = window.document.createElement('li');
+    line.classList.add('routine__entry');
+    const reps = entry.repsMin === entry.repsMax ? `${entry.repsMin}` : `${entry.repsMin}-${entry.repsMax}`;
+    const weight = typeof entry.weightKg === 'number' ? `${String(entry.weightKg).replace('.', ',')} kg` : 'peso corporal';
+    line.textContent = `${entry.exercise?.name ?? '—'} — ${entry.sets} × ${reps} · ${weight}`;
+
+    // Como en "Mis ejercicios": solo https, en otra pestaña y sin darle acceso a esta.
+    const url = entry.exercise?.videoUrl;
+    if (typeof url === 'string' && url.startsWith('https://')) {
+        const link = window.document.createElement('a');
+        link.classList.add('exercise__link');
+        link.href = url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.textContent = 'Ver ejecución';
+        line.append(link);
+    }
+    return line;
+}
+
+// ---- Filas de entradas del formulario ----
+
+function newEntry() {
+    return { exerciseId: exercises[0]?.id ?? '', sets: '3', repsMin: '8', repsMax: '12', weightKg: '' };
+}
+
+function renderEntries() {
+    entriesList.replaceChildren(...entries.map(entryRow));
+}
+
+function entryRow(entry, index) {
+    const row = window.document.createElement('li');
+    row.classList.add('entry-row');
+    const position = `de la entrada ${index + 1}`;
+
+    const select = window.document.createElement('select');
+    for (const exercise of exercises) {
+        const option = window.document.createElement('option');
+        option.value = exercise.id;
+        option.textContent = exercise.name;
+        select.append(option);
+    }
+    select.value = entry.exerciseId;
+    select.addEventListener('change', () => { entry.exerciseId = select.value; });
+
+    row.append(
+        field('Ejercicio', `Ejercicio ${position}`, select, 'entry-row__field--exercise'),
+        field('Series', `Series ${position}`, numberInput(entry, 'sets', 1), 'entry-row__field--number'),
+        field('Reps mín.', `Repeticiones mínimas ${position}`, numberInput(entry, 'repsMin', 1), 'entry-row__field--number'),
+        field('Reps máx.', `Repeticiones máximas ${position}`, numberInput(entry, 'repsMax', 1), 'entry-row__field--number'),
+        field('Peso (kg)', `Peso en kilos ${position}, vacío si es peso corporal`, numberInput(entry, 'weightKg', 0.01), 'entry-row__field--number'),
+        rowButtons(index),
+    );
+    return row;
+}
+
+function field(text, accessibleName, control, modifier) {
+    const label = window.document.createElement('label');
+    label.classList.add('entry-row__field', modifier);
+    const caption = window.document.createElement('span');
+    caption.textContent = text;
+    control.setAttribute('aria-label', accessibleName);
+    label.append(caption, control);
+    return label;
+}
+
+function numberInput(entry, key, step) {
+    const input = window.document.createElement('input');
+    input.type = 'number';
+    input.setAttribute('step', String(step));
+    input.setAttribute('min', key === 'weightKg' ? '0.01' : '1');
+    input.value = entry[key];
+    input.addEventListener('input', () => { entry[key] = input.value; });
+    return input;
+}
+
+function rowButtons(index) {
+    const box = window.document.createElement('div');
+    box.classList.add('entry-row__buttons');
+    const up = smallButton('↑', `Subir la entrada ${index + 1}`, index === 0, () => move(index, -1));
+    const down = smallButton('↓', `Bajar la entrada ${index + 1}`, index === entries.length - 1, () => move(index, 1));
+    const remove = smallButton('Quitar', `Quitar la entrada ${index + 1}`, entries.length === 1, () => {
+        entries.splice(index, 1);
+        renderEntries();
+    });
+    box.append(up, down, remove);
+    return box;
+}
+
+function smallButton(text, accessibleName, disabled, onClick) {
+    const button = window.document.createElement('button');
+    button.type = 'button';
+    button.classList.add('btn', 'exercise__btn');
+    button.textContent = text;
+    button.setAttribute('aria-label', accessibleName);
+    button.disabled = disabled;
+    button.addEventListener('click', onClick);
+    return button;
+}
+
+function move(index, delta) {
+    const target = index + delta;
+    if (target < 0 || target >= entries.length) return;
+    [entries[index], entries[target]] = [entries[target], entries[index]];
+    renderEntries();
+}
+
+// ---- Alta y edición ----
+
+function startEditing(routine) {
+    editingId = routine.id;
+    nameInput.value = routine.name;
+    entries = (Array.isArray(routine.entries) ? routine.entries : []).map(e => ({
+        exerciseId: e.exercise?.id ?? '',
+        sets: String(e.sets),
+        repsMin: String(e.repsMin),
+        repsMax: String(e.repsMax),
+        weightKg: typeof e.weightKg === 'number' ? String(e.weightKg) : '',
+    }));
+    renderEntries();
+    formTitle.textContent = 'Editar rutina';
+    saveBtn.textContent = 'Guardar cambios';
+    cancelBtn.classList.remove('hidden');
+    clearFieldError();
+    form.scrollIntoView({ behavior: 'smooth' });
+    nameInput.focus();
+}
+
+function resetForm() {
+    editingId = null;
+    form.reset();
+    entries = [newEntry()];
+    renderEntries();
+    formTitle.textContent = 'Nueva rutina';
+    saveBtn.textContent = 'Guardar rutina';
+    cancelBtn.classList.add('hidden');
+    clearFieldError();
+}
+
+/**
+ * Convierte las entradas del formulario a lo que espera el servidor (números JSON), con las mismas reglas.
+ * @returns {{ entries: object[] } | { error: string }}
+ */
+function readEntries() {
+    if (entries.length === 0) return { error: 'Añade al menos un ejercicio.' };
+    const out = [];
+    for (const [i, e] of entries.entries()) {
+        const n = `En la entrada ${i + 1}`;
+        if (e.exerciseId === '') return { error: `${n}, elige un ejercicio.` };
+        const sets = wholeNumber(e.sets), repsMin = wholeNumber(e.repsMin), repsMax = wholeNumber(e.repsMax);
+        if (sets === null || sets < SETS.min || sets > SETS.max) return { error: `${n}, las series van de ${SETS.min} a ${SETS.max}.` };
+        if (repsMin === null || repsMax === null || repsMin < REPS.min || repsMax > REPS.max) {
+            return { error: `${n}, las repeticiones van de ${REPS.min} a ${REPS.max}.` };
+        }
+        if (repsMin > repsMax) return { error: `${n}, el mínimo de repeticiones no puede ser mayor que el máximo.` };
+        let weightKg = null;
+        if (String(e.weightKg).trim() !== '') {
+            weightKg = Number(String(e.weightKg).replace(',', '.'));
+            const twoDecimals = /^\d+(\.\d{1,2})?$/.test(String(e.weightKg).trim().replace(',', '.'));
+            if (!Number.isFinite(weightKg) || !twoDecimals || weightKg <= 0 || weightKg > MAX_KG) {
+                return { error: `${n}, el peso tiene que ser mayor que 0 y de ${MAX_KG} kg como mucho, con 2 decimales como máximo (vacío si es peso corporal).` };
+            }
+        }
+        out.push({ exerciseId: e.exerciseId, sets, repsMin, repsMax, weightKg });
+    }
+    return { entries: out };
+}
+
+/** Un entero escrito como "8"; cualquier otra cosa ("8.5", "", "ocho") es null. */
+function wholeNumber(text) {
+    const t = String(text).trim();
+    return /^\d+$/.test(t) ? Number(t) : null;
+}
+
+async function onSubmit(event) {
+    event.preventDefault();
+    clearFieldError();
+
+    if (nameInput.value.trim() === '') return showFieldError(nameInput, 'Escribe un nombre.');
+    const read = readEntries();
+    if (read.error) return showFieldError(entriesList, read.error);
+
+    const payload = { name: nameInput.value, entries: read.entries };
+    const editing = editingId !== null;
+    if (editing) payload.id = editingId;
+    const path = editing ? '/training/routines/update' : '/training/routines/create';
+
+    saveBtn.disabled = true;
+    try {
+        const response = await fetchAPI(path, payload, 'POST');
+        await handleSaveResponse(response, editing);
+    } finally {
+        saveBtn.disabled = false;
+    }
+}
+
+async function handleSaveResponse(response, editing) {
+    if (response.status === 200 || response.status === 201) {
+        toast(null, 'success', editing ? 'Rutina actualizada.' : 'Rutina creada.');
+        resetForm();
+        await loadRoutines();
+        return;
+    }
+    if (response.status === null) {
+        toast(null, 'error', 'No se pudo conectar con el servidor. Intenta de nuevo.');
+        return;
+    }
+
+    const code = response.data?.code;
+    const msg = response.data?.msg;
+    if (code === 'UNIQUE_EXCEPTION') return showFieldError(nameInput, msg ?? 'Ya tienes una rutina con ese nombre.');
+    if (code === 'INVALID_INPUT') {
+        // Lo más probable, si el formulario ya validó: otra pestaña borró un ejercicio. Se recargan los ejercicios
+        // y se repintan las filas con los selectores al día; lo escrito se queda (loadExercises() no toca las
+        // entradas si ya hay alguna).
+        showFieldError(entriesList, 'Revisa los ejercicios: alguno ya no existe o un dato no es válido.');
+        await loadExercises();
+        renderEntries();
+        return;
+    }
+    if (code === 'NOT_FOUND') {
+        // La borró otra pestaña mientras se editaba: se vuelve al alta con la lista al día.
+        toast(null, 'warning', 'Esa rutina ya no existe.');
+        resetForm();
+        await loadRoutines();
+        return;
+    }
+    toast(null, 'error', msg ?? 'No se pudo guardar la rutina.');
+}
+
+async function deleteRoutine(routine, button) {
+    if (!window.confirm(`¿Borrar la rutina "${routine.name}"? Tus ejercicios se quedan.`)) return;
+
+    button.disabled = true;
+    const response = await fetchAPI('/training/routines/delete', { id: routine.id }, 'POST');
+    button.disabled = false;
+
+    if (response.status === 200) {
+        toast(null, 'success', 'Rutina borrada.');
+    } else if (response.data?.code === 'NOT_FOUND') {
+        toast(null, 'warning', 'Esa rutina ya no existía.');
+    } else {
+        toast(null, 'error', response.data?.msg ?? 'No se pudo borrar la rutina.');
+        return;
+    }
+    if (editingId === routine.id) resetForm();
+    await loadRoutines();
+}
+
+/** Un solo aviso a la vez, debajo del campo (o de la lista de entradas) y anunciado a los lectores de pantalla. */
+function showFieldError(element, msg) {
+    const error = window.document.createElement('span');
+    error.classList.add('form__campo--error');
+    error.id = 'field-error';
+    error.setAttribute('role', 'alert');
+    error.textContent = msg;
+    element.classList.add('error');
+    element.setAttribute('aria-describedby', 'field-error');
+    element.after(error);
+    if (element === nameInput) nameInput.focus();
+}
+
+function clearFieldError() {
+    window.document.getElementById('field-error')?.remove();
+    for (const element of [nameInput, entriesList]) {
+        element.classList.remove('error');
+        element.removeAttribute('aria-describedby');
+    }
+}

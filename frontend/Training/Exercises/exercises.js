@@ -179,6 +179,13 @@ async function deleteExercise(exercise, button) {
         toast(null, 'success', 'Ejercicio borrado.');
     } else if (response.data?.code === 'NOT_FOUND') {
         toast(null, 'warning', 'Ese ejercicio ya no existía.');
+    } else if (response.data?.code === 'EXERCISE_IN_USE') {
+        // El servidor manda los nombres de las rutinas que lo usan (vacío si lo detectó la base sin nombrarlas).
+        const names = Array.isArray(response.data?.data?.routines) ? response.data.data.routines.filter(n => typeof n === 'string') : [];
+        toast(null, 'warning', names.length > 0
+            ? `No se puede borrar: está en tus rutinas ${names.map(n => `"${n}"`).join(', ')}. Quítalo de ellas primero.`
+            : 'No se puede borrar: está en alguna de tus rutinas. Quítalo de ellas primero.');
+        return;
     } else {
         toast(null, 'error', response.data?.msg ?? 'No se pudo borrar el ejercicio.');
         return;

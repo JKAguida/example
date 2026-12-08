@@ -4,8 +4,8 @@ export const PATHS_NAVIGATION = [
         title:'Mis ejercicios',
     },
     {
-        path:'#',
-        title:'Link 2',
+        path:'/Training/Routines/routines.html',
+        title:'Mis rutinas',
     },
     {
         path:'#',
