@@ -97,7 +97,7 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   (`tests/Support/Database/`) se niega a tocar una base que no termine en `_test` (o lleve `_test_`) o que
   sea la de `DB_NAME`. Dos ejecuciones a la vez sobre la misma base: la segunda falla con el motivo y se
   usa otra con `DB_TEST_NAME`. También arrancan servidores `php -S` en puertos libres de `127.0.0.1`
-- `composer test` termina en "OK, but there were issues!" con 8 tests incompletos a propósito: son bugs
+- `composer test` termina en "OK, but there were issues!" con 5 tests incompletos a propósito: son bugs
   encontrados y sin decidir (ver Estado), y cada uno explica su fallo en la salida
 - **Migración `006`** (2026-12-07): añade `rotatedAt` a `refresh_tokens`. Sin ella el login y el refresh dan
   500. Aplicada en la base de este equipo el 2026-12-07
@@ -217,23 +217,11 @@ deciden de uno en uno.
     intentar entrar: `NOT_VERIFIED` si el email estaba libre, `BAD_CREDENTIALS` si ya tenía cuenta
     (ejecutado por HTTP; deja una cuenta sin confirmar y un correo por prueba). Y el tiempo: unos 160 ms
     con email nuevo frente a unos 2,5 ms con email existente, porque ese camino no calcula el hash
-  
-  
   - **El precio aceptado del refresh estricto se paga a menudo**: dos pestañas que renuevan a la vez
     (restaurar el navegador con dos pestañas de la app) cierran todo. La salida es un candado entre
     pestañas en el front
-  
-  
-    
 
-- Un error del cliente que sale como 500 en vez de 400 (todos ejecutados; cualquier visitante anónimo los
-  provoca y cada uno deja una traza en el log):
-  
-  
-  
-  
-  - **`Router::resolve()` con una ruta sin barra** lanza el aviso "Undefined array key 1" antes del 404
-    (test incompleto)
+- Un error que sale con la clasificación equivocada:
   - Un `roleType` o `tokenType` desconocido en la base sale como `ValueError` (500 `SERVER_ERROR`) y no
     como `CORRUPTED_DATA` (leído)
 - Datos y configuración:
@@ -261,11 +249,17 @@ deciden de uno en uno.
   - Textos: "Inicio de sessión exitoso" y "recibiras" (tests incompletos), "mas tarde" y "ya esta
     registrado" en la tabla de errores, y el texto plano de los correos no lleva el enlace
 - De los tests:
-  - Los tests de bugs sin decidir se marcan de dos formas (ver Decisiones → Tests): falta unificarlo
   - Dos ejecuciones a la vez sobre la base de tests: la segunda falla al momento en vez de esperar; está
     por confirmar
   - `composer.json` no declara `ext-curl`; PHPUnit no fija UTC como los bootstraps
 
+- Hecho el 2026-12-07: `Router::resolve()` con una ruta sin barra (`''`, `auth`, `*`) lanzaba el aviso de PHP
+  "Undefined array key 1" antes del 404. Ahora sin segundo segmento es un contexto desconocido (una línea,
+  `?? ''`). Se quitó la marca de incompleto del test, que falló sin el arreglo. **Por HTTP no llegaba**,
+  aunque estaba anotado como algo que provoca cualquier visitante: probado con peticiones en crudo a `php -S`
+  arrancado como la app, un destino sin barra corta la conexión y `*` llega como `PATH_INFO = "/*"`; con
+  Apache o Nginx se rechaza antes (no probado) y `OPTIONS *` lo corta CORS. Se arregló para que el router no
+  dependa de eso. No se probó en una copia de la API
 - Hecho el 2026-12-07: **un User-Agent largo o que no es UTF-8 ya no da 500.** `refresh_tokens.userAgent` es
   `VARCHAR(500)` en utf8mb4 y MySQL en modo estricto rechaza lo que no cabe (error 1406) o no es UTF-8 válido
   (1366, también una "ñ" en Latin-1), así que el login y el refresh daban 500. Solo con la contraseña correcta
@@ -876,9 +870,9 @@ Principios que sostienen esa tabla:
 - Dobles añadidos el 2026-12-07: `MailerSpy` (anota los correos) y `FakeTokenValidator` (pareja de
   `FakeTokenGenerator`; el token caducado se pide con `expiredTokenFor()`)
 - **Un bug encontrado y sin decidir** se deja como test que afirma lo correcto, marcado como incompleto con
-  la explicación (`phpunit.xml` muestra los detalles). Conviven dos formas, pendiente de unificar: la marca
-  fija (`markTestIncomplete()` y `// @phpstan-ignore deadCode.unreachable`, en `RouterTest`) y la condicional,
-  que solo marca mientras el síntoma siga, así desaparece sola al arreglarlo (el resto)
+  la explicación (`phpunit.xml` muestra los detalles). La marca es condicional: solo marca mientras el
+  síntoma siga, así desaparece sola al arreglarlo. La forma fija (`markTestIncomplete()` al empezar y
+  `@phpstan-ignore deadCode.unreachable`) solo la usaba `RouterTest` y se fue con su arreglo (2026-12-07)
 - Namespace `Tests\` en `autoload-dev`: el autoload de producción no carga los tests
 - Configuración estricta: deprecations, notices, warnings y tests "risky" cuentan como fallo, y cada clase
   declara qué cubre con `#[CoversClass]`

@@ -147,21 +147,15 @@ final class RouterTest extends TestCase
     }
 
     /**
-     * Hallazgo sin decidir (2026-12-07): con una ruta sin ninguna barra, Router::resolve() lee un
-     * segundo segmento que no existe y PHP lanza el aviso "Undefined array key 1" antes de la
-     * InvalidPathException. La excepción es la correcta; el aviso sobra. Con la configuración estricta de
-     * phpunit.xml un aviso cuenta como fallo, así que este test falla en cuanto se le quite la marca.
+     * Una ruta sin ninguna barra no tiene segundo segmento: es un 404 como cualquier contexto desconocido, sin
+     * el aviso "Undefined array key 1" que PHP lanzaba antes (con la configuración estricta de phpunit.xml un
+     * aviso cuenta como fallo). Por HTTP no llega: `php -S` corta la conexión o da un PATH_INFO con barra, y
+     * `OPTIONS *` lo corta CORS antes. Se arregló igual, para que el router no dependa de eso (2026-12-07).
      */
     #[Test]
     #[DataProvider('pathsWithoutASlash')]
     public function a_path_without_a_slash_is_not_found_and_raises_no_php_warning(string $path): void
     {
-        self::markTestIncomplete(
-            'Router::resolve() lanza el aviso de PHP "Undefined array key 1" con una ruta sin barras. '
-            . 'Pendiente de decidir; al corregirlo, quitar esta marca.'
-        );
-
-        // @phpstan-ignore deadCode.unreachable (el test queda escrito para cuando se corrija)
         $this->expectException(InvalidPathException::class);
 
         Router::resolve('GET', $path);
