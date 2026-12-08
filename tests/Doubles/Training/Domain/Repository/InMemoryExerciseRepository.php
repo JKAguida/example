@@ -47,6 +47,19 @@ class InMemoryExerciseRepository implements ExerciseRepositoryInterface
         return $mine;
     }
 
+    public function findByIdsAndOwner(array $ids, OwnerId $ownerId): array
+    {
+        $found = [];
+        foreach ($ids as $id) {
+            $exercise = $this->findByIdAndOwner($id, $ownerId);
+            if ($exercise !== null) {
+                $found[$id->value()] = $exercise;
+            }
+        }
+
+        return array_values($found);
+    }
+
     public function save(Exercise $exercise): void
     {
         $id = $exercise->id()->value();

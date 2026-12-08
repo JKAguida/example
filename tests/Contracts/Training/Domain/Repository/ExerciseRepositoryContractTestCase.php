@@ -211,6 +211,30 @@ abstract class ExerciseRepositoryContractTestCase extends TestCase
         self::assertNotNull($this->exercises->findByIdAndOwner(ExerciseId::fromString(self::PRESS), OwnerId::fromString(self::ANA)));
     }
 
+    /** Para las entradas de una rutina: de la lista pedida vienen solo los del dueño; ni ajenos ni inexistentes. */
+    #[Test]
+    public function find_by_ids_returns_only_the_ones_of_the_owner(): void
+    {
+        $this->exercises->save(self::exercise(self::PRESS, self::ANA, 'Press'));
+        $this->exercises->save(self::exercise(self::DOMINADAS, self::BETO, 'Dominadas'));
+
+        $found = $this->exercises->findByIdsAndOwner(
+            [ExerciseId::fromString(self::PRESS), ExerciseId::fromString(self::DOMINADAS), ExerciseId::fromString(self::UNKNOWN)],
+            OwnerId::fromString(self::ANA),
+        );
+
+        self::assertSame(['Press'], self::names($found));
+        self::assertSame(self::ANA, $found[0]->ownerId()->value());
+    }
+
+    #[Test]
+    public function find_by_ids_with_an_empty_list_returns_nothing(): void
+    {
+        $this->exercises->save(self::exercise(self::PRESS, self::ANA, 'Press'));
+
+        self::assertSame([], $this->exercises->findByIdsAndOwner([], OwnerId::fromString(self::ANA)));
+    }
+
     protected static function exercise(string $id, string $owner, string $name, ?string $notes = null, ?string $url = null): Exercise
     {
         return Exercise::reconstitute(

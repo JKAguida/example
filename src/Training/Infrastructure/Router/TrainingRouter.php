@@ -8,10 +8,14 @@ use App\Training\Infrastructure\Controllers\CreateExerciseController;
 use App\Training\Infrastructure\Controllers\DeleteExerciseController;
 use App\Training\Infrastructure\Controllers\ListExercisesController;
 use App\Training\Infrastructure\Controllers\UpdateExerciseController;
+use App\Training\Infrastructure\Controllers\CreateRoutineController;
+use App\Training\Infrastructure\Controllers\DeleteRoutineController;
+use App\Training\Infrastructure\Controllers\ListRoutinesController;
+use App\Training\Infrastructure\Controllers\UpdateRoutineController;
 
 /**
  * Todo en Training es de un usuario: todas las rutas llevan CheckAuthMiddleware. Las rutas son fijas; el id
- * de un ejercicio va en el cuerpo del POST, no en la URL.
+ * de un ejercicio o de una rutina va en el cuerpo del POST, no en la URL.
  *
  * Usa el middleware de Auth: la infraestructura de un contexto puede apoyarse en la de otro (el dominio de
  * Training no sabe nada de Auth).
@@ -27,6 +31,10 @@ final class TrainingRouter {
                 "controller" => ListExercisesController::class,
                 "middlewares" => [CheckAuthMiddleware::class]
             ],
+            "/training/routines" => [
+                "controller" => ListRoutinesController::class,
+                "middlewares" => [CheckAuthMiddleware::class]
+            ],
         ],
         'POST' => [
             "/training/exercises/create" => [
@@ -39,6 +47,18 @@ final class TrainingRouter {
             ],
             "/training/exercises/delete" => [
                 "controller" => DeleteExerciseController::class,
+                "middlewares" => [CheckAuthMiddleware::class]
+            ],
+            "/training/routines/create" => [
+                "controller" => CreateRoutineController::class,
+                "middlewares" => [CheckAuthMiddleware::class]
+            ],
+            "/training/routines/update" => [
+                "controller" => UpdateRoutineController::class,
+                "middlewares" => [CheckAuthMiddleware::class]
+            ],
+            "/training/routines/delete" => [
+                "controller" => DeleteRoutineController::class,
                 "middlewares" => [CheckAuthMiddleware::class]
             ],
         ]

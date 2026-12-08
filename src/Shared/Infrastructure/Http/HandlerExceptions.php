@@ -20,6 +20,9 @@ use App\Shared\Infrastructure\Http\Exception\IncompletePayloadException;
 use App\Shared\Infrastructure\Exception\BadConfigurationException;
 use App\Auth\Application\Security\Exception\AccessTokenExpiredException;
 use App\Training\Domain\Exception\ExerciseNotFoundException;
+use App\Training\Domain\Exception\ExerciseInUseException;
+use App\Training\Domain\Exception\RoutineNameAlreadyExistsException;
+use App\Training\Domain\Exception\RoutineNotFoundException;
 use App\Training\Domain\Exception\ExerciseNameAlreadyExistsException;
 
 
@@ -102,6 +105,23 @@ final class HandlerExceptions {
             'status_code'=> 409,
             'code' => 'UNIQUE_EXCEPTION',
             'msg' => 'Ya tienes un ejercicio con ese nombre.'
+        ],
+        // Lleva en `data` los nombres de las rutinas que lo usan (ExceptionContextInterface).
+        ExerciseInUseException::class => [
+            'status_code'=> 409,
+            'code' => 'EXERCISE_IN_USE',
+            'msg' => 'El ejercicio está en alguna de tus rutinas: quítalo de ellas antes de borrarlo.'
+        ],
+        // Como los ejercicios: ajena, inexistente o con el id mal escrito salen igual.
+        RoutineNotFoundException::class => [
+            'status_code'=> 404,
+            'code' => 'NOT_FOUND',
+            'msg' => 'La rutina no existe.'
+        ],
+        RoutineNameAlreadyExistsException::class => [
+            'status_code'=> 409,
+            'code' => 'UNIQUE_EXCEPTION',
+            'msg' => 'Ya tienes una rutina con ese nombre.'
         ],
     ];
 

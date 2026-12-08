@@ -14,6 +14,7 @@ use App\Training\Domain\ValueObject\VideoUrl;
 use PHPUnit\Framework\TestCase;
 use Tests\Doubles\Shared\Application\Port\TransactionManagerSpy;
 use Tests\Doubles\Training\Domain\Repository\InMemoryExerciseRepository;
+use Tests\Doubles\Training\Domain\Repository\InMemoryRoutineRepository;
 use Tests\Support\Http\RunsControllers;
 
 /**
@@ -28,11 +29,14 @@ abstract class ExerciseControllersTestCase extends TestCase
     protected const BETO = '019aff3e-6b2c-7d3e-9f40-5b6c7d8e9fa0';
 
     protected InMemoryExerciseRepository $exercises;
+    /** Lo usa DeleteExercise, que no borra un ejercicio que está en alguna rutina. */
+    protected InMemoryRoutineRepository $routines;
     protected TransactionManagerSpy $transaction;
 
     protected function setUp(): void
     {
         $this->exercises = new InMemoryExerciseRepository();
+        $this->routines = new InMemoryRoutineRepository();
         $this->transaction = new TransactionManagerSpy();
         $this->startCapturing();
     }

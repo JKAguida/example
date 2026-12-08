@@ -34,6 +34,25 @@ final class PayloadValidator {
     }
 
     /**
+     * Campos que son una lista JSON (las entradas de una rutina): tienen que estar, como en validate(), y ser una
+     * lista, no un objeto ni un valor suelto. Qué lleva cada elemento no lo sabe este validador compartido: lo
+     * comprueba el controller de su contexto. Una lista vacía pasa: cuántos elementos valen lo decide el dominio.
+     *
+     * @param ?array<mixed> $payload
+     * @param list<string> $listFields
+     */
+    public static function validateList(?array $payload,array $listFields):void{
+        $notFound = array_values(array_filter($listFields, fn(string $field) => !isset($payload[$field])));
+        if(count($notFound)>0){
+            throw new IncompletePayloadException("El payload no está completo, faltan: ".json_encode($notFound),$notFound);
+        }
+        $notList = array_values(array_filter($listFields, fn(string $field) => !is_array($payload[$field]) || !array_is_list($payload[$field])));
+        if(count($notList)>0){
+            throw new InvalidInputException("Campos que no son una lista: ".json_encode($notList));
+        }
+    }
+
+    /**
      * Campos opcionales: pueden faltar o venir en null, y si vienen con algo tiene que ser texto, por lo mismo
      * que en validate(). Sin cuerpo no hay nada que comprobar: isset() sobre null es false.
      *

@@ -16,6 +16,15 @@ interface ExerciseRepositoryInterface {
     public function findAllByOwner(OwnerId $ownerId):array;
 
     /**
+     * Los de esa lista que son del dueño, en cualquier orden; los ajenos y los que no existen no vienen. Para
+     * comprobar las entradas de una rutina con una sola consulta.
+     *
+     * @param list<ExerciseId> $ids
+     * @return list<Exercise>
+     */
+    public function findByIdsAndOwner(array $ids, OwnerId $ownerId):array;
+
+    /**
      * Crea el ejercicio o, si su id ya está guardado, lo actualiza (sin cambiar su dueño).
      *
      * @throws \App\Training\Domain\Exception\ExerciseNameAlreadyExistsException si el dueño ya tiene otro
@@ -23,5 +32,9 @@ interface ExerciseRepositoryInterface {
      */
     public function save(Exercise $exercise):void;
 
+    /**
+     * @throws \App\Training\Domain\Exception\ExerciseInUseException si alguna rutina lo usa (en MySQL, la clave
+     *         foránea; quien borra pregunta antes a RoutineRepositoryInterface::routineNamesUsing())
+     */
     public function delete(Exercise $exercise):void;
 }

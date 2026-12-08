@@ -3,6 +3,7 @@
 namespace App\Training\Infrastructure\Persistence;
 use App\Training\Domain\Entity\Exercise;
 use App\Training\Domain\Exception\ExerciseNameAlreadyExistsException;
+use App\Training\Domain\Exception\ExerciseInUseException;
 use App\Training\Domain\Repository\ExerciseRepositoryInterface;
 use App\Training\Domain\ValueObject\ExerciseId;
 use App\Training\Domain\ValueObject\ExerciseName;
@@ -33,6 +34,26 @@ final class ExerciseRepository implements ExerciseRepositoryInterface {
             "SELECT " . self::COLUMNS . " FROM training_exercises WHERE ownerId = :ownerId ORDER BY name, exerciseId"
         );
         $stmt->execute(["ownerId"=>$ownerId->value()]);
+
+        $exercises = [];
+        foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            $exercises[] = self::reconstitute($row);
+        }
+        return $exercises;
+    }
+
+    public function findByIdsAndOwner(array $ids, OwnerId $ownerId):array {
+        if ($ids === []) return [];
+        $placeholders = [];
+        $params = ["ownerId"=>$ownerId->value()];
+        foreach ($ids as $i => $id) {
+            $placeholders[] = ":id$i";
+            $params["id$i"] = $id->value();
+        }
+        $stmt = $this->pdo->prepare(
+            "SELECT " . self::COLUMNS . " FROM training_exercises WHERE ownerId = :ownerId AND exerciseId IN (" . implode(', ', $placeholders) . ")"
+        );
+        $stmt->execute($params);
 
         $exercises = [];
         foreach ($stmt->fetchAll(PDO::FETCH_ASSOC) as $row) {
@@ -72,7 +93,14 @@ final class ExerciseRepository implements ExerciseRepositoryInterface {
     public function delete(Exercise $exercise):void {
         // También por dueño: defensa en profundidad, aunque el caso de uso solo borra lo que cargó "de este dueño".
         $stmt = $this->pdo->prepare("DELETE FROM training_exercises WHERE exerciseId = :exerciseId AND ownerId = :ownerId");
-        $stmt->execute(["exerciseId"=>$exercise->id()->value(), "ownerId"=>$exercise->ownerId()->value()]);
+        try {
+            $stmt->execute(["exerciseId"=>$exercise->id()->value(), "ownerId"=>$exercise->ownerId()->value()]);
+        } catch (PDOException $e) {
+            // 1451: una entrada de rutina lo usa (ON DELETE RESTRICT). Quien borra lo mira antes; esto solo pasa si
+            // una rutina lo añadió entre medias, y entonces no hay nombres que dar.
+            if (!(($e->errorInfo[1] ?? null) === 1451 && str_contains($e->getMessage(), 'FK_training_routine_entries_exercises'))) throw $e;
+            throw new ExerciseInUseException([], "Una entrada de rutina usa el ejercicio (clave foránea FK_training_routine_entries_exercises)");
+        }
     }
 
     /** Error 1062 (clave repetida) en el índice único (dueño, nombre). Con otra clave, el error sigue tal cual. */

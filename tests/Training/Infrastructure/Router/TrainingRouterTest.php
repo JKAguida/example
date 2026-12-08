@@ -11,6 +11,10 @@ use App\Training\Infrastructure\Controllers\CreateExerciseController;
 use App\Training\Infrastructure\Controllers\DeleteExerciseController;
 use App\Training\Infrastructure\Controllers\ListExercisesController;
 use App\Training\Infrastructure\Controllers\UpdateExerciseController;
+use App\Training\Infrastructure\Controllers\CreateRoutineController;
+use App\Training\Infrastructure\Controllers\DeleteRoutineController;
+use App\Training\Infrastructure\Controllers\ListRoutinesController;
+use App\Training\Infrastructure\Controllers\UpdateRoutineController;
 use App\Training\Infrastructure\Router\TrainingRouter;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -51,6 +55,10 @@ final class TrainingRouterTest extends TestCase
             'POST /training/exercises/create' => ['POST', '/training/exercises/create', CreateExerciseController::class, $withSession],
             'POST /training/exercises/update' => ['POST', '/training/exercises/update', UpdateExerciseController::class, $withSession],
             'POST /training/exercises/delete' => ['POST', '/training/exercises/delete', DeleteExerciseController::class, $withSession],
+            'GET /training/routines'          => ['GET', '/training/routines', ListRoutinesController::class, $withSession],
+            'POST /training/routines/create'  => ['POST', '/training/routines/create', CreateRoutineController::class, $withSession],
+            'POST /training/routines/update'  => ['POST', '/training/routines/update', UpdateRoutineController::class, $withSession],
+            'POST /training/routines/delete'  => ['POST', '/training/routines/delete', DeleteRoutineController::class, $withSession],
         ];
     }
 
@@ -71,6 +79,8 @@ final class TrainingRouterTest extends TestCase
             'barra al final'            => ['GET', '/training/exercises/'],
             'DELETE de REST'            => ['DELETE', '/training/exercises'],
             'sin el prefijo'            => ['GET', '/exercises'],
+            'listar rutinas por POST'   => ['POST', '/training/routines'],
+            'id de rutina en la ruta'   => ['GET', '/training/routines/019aff3e-7c3d-7e4f-8a51-000000000001'],
         ];
     }
 
@@ -126,7 +136,7 @@ final class TrainingRouterTest extends TestCase
                 $routes["$method $path"] = ['path' => $path, 'controller' => $entry['controller'], 'middlewares' => $entry['middlewares'] ?? []];
             }
         }
-        self::assertCount(4, $routes, 'La tabla de TrainingRouter cambió: añade la ruta nueva a routes()');
+        self::assertCount(8, $routes, 'La tabla de TrainingRouter cambió: añade la ruta nueva a routes()');
 
         return $routes;
     }

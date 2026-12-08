@@ -22,6 +22,9 @@ use App\Shared\Infrastructure\Http\HandlerExceptions;
 use App\Shared\Infrastructure\Http\Response;
 use App\Training\Domain\Exception\ExerciseNameAlreadyExistsException;
 use App\Training\Domain\Exception\ExerciseNotFoundException;
+use App\Training\Domain\Exception\ExerciseInUseException;
+use App\Training\Domain\Exception\RoutineNameAlreadyExistsException;
+use App\Training\Domain\Exception\RoutineNotFoundException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -57,6 +60,9 @@ use Throwable;
 #[UsesClass(InvalidPathException::class)]
 #[UsesClass(ExerciseNotFoundException::class)]
 #[UsesClass(ExerciseNameAlreadyExistsException::class)]
+#[UsesClass(ExerciseInUseException::class)]
+#[UsesClass(RoutineNotFoundException::class)]
+#[UsesClass(RoutineNameAlreadyExistsException::class)]
 final class HandlerExceptionsTest extends TestCase
 {
     /** Mensaje que llevan las excepciones de estos tests: va al log y el cliente no debe leerlo nunca. */
@@ -164,6 +170,18 @@ final class HandlerExceptionsTest extends TestCase
                 new ExerciseNameAlreadyExistsException($log), 409, 'UNIQUE_EXCEPTION',
                 'Ya tienes un ejercicio con ese nombre.',
             ],
+            'ejercicio que está en alguna rutina' => [
+                new ExerciseInUseException(['Torso'], $log), 409, 'EXERCISE_IN_USE',
+                'El ejercicio está en alguna de tus rutinas: quítalo de ellas antes de borrarlo.',
+            ],
+            'rutina que no existe o no es del usuario' => [
+                new RoutineNotFoundException($log), 404, 'NOT_FOUND',
+                'La rutina no existe.',
+            ],
+            'nombre de rutina repetido' => [
+                new RoutineNameAlreadyExistsException($log), 409, 'UNIQUE_EXCEPTION',
+                'Ya tienes una rutina con ese nombre.',
+            ],
             'dato corrupto' => [
                 new CorruptedPersistedDataException($log), 500, 'CORRUPTED_DATA',
                 self::INTERNAL_ERROR,
@@ -195,6 +213,19 @@ final class HandlerExceptionsTest extends TestCase
         sort($registered);
         sort($tested);
         self::assertSame($registered, $tested);
+    }
+
+    /**
+     * Las rutinas que usan el ejercicio van en `data` (el front las enseña) y no en el log: son nombres que
+     * escribió el usuario, como los de los ejercicios, que tampoco llegan al log.
+     */
+    #[Test]
+    public function an_exercise_in_use_sends_the_names_of_the_routines_in_data_and_not_to_the_log(): void
+    {
+        $handled = self::handle(new ExerciseInUseException(['Torso', 'Día 1: pierna']));
+
+        self::assertSame(['routines' => ['Torso', 'Día 1: pierna']], $handled['envelope']['data']);
+        self::assertStringNotContainsString('Torso', $handled['log']);
     }
 
     /**

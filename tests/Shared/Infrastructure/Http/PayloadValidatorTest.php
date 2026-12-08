@@ -247,6 +247,89 @@ final class PayloadValidatorTest extends TestCase
     }
 
     /**
+     * Un campo que es una lista (las entradas de una rutina): tiene que estar y ser una lista JSON. Qué lleva
+     * cada elemento no es cosa del validador compartido: lo lee el controller de su contexto.
+     *
+     * @param array<mixed> $list
+     */
+    #[Test]
+    #[DataProvider('lists')]
+    public function a_list_field_is_accepted_when_it_is_a_json_list(array $list): void
+    {
+        PayloadValidator::validateList(['name' => 'Torso', 'entries' => $list], ['entries']);
+
+        $this->addToAssertionCount(1);
+    }
+
+    /** @return array<string, array{array<mixed>}> */
+    public static function lists(): array
+    {
+        return [
+            'con elementos'                          => [[['sets' => 3], ['sets' => 4]]],
+            // json_decode convierte [] y {} en el mismo array vacío: cuántos elementos valen lo decide el dominio.
+            'vacía'                                  => [[]],
+        ];
+    }
+
+    /** @param ?array<mixed> $payload */
+    #[Test]
+    #[DataProvider('payloadsWithoutTheList')]
+    public function a_missing_list_field_makes_the_payload_incomplete(?array $payload): void
+    {
+        try {
+            PayloadValidator::validateList($payload, ['entries']);
+            self::fail('Se esperaba IncompletePayloadException');
+        } catch (IncompletePayloadException $e) {
+            self::assertSame(['missingFields' => ['entries']], $e->context());
+        }
+    }
+
+    /** @return array<string, array{?array<mixed>}> */
+    public static function payloadsWithoutTheList(): array
+    {
+        return [
+            'sin cuerpo'  => [null],
+            'sin el campo' => [['name' => 'Torso']],
+            'en null'     => [['entries' => null]],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('valuesThatAreNotAList')]
+    public function a_list_field_that_is_not_a_list_is_rejected_as_client_input(mixed $value): void
+    {
+        $this->expectException(InvalidInputException::class);
+
+        PayloadValidator::validateList(['entries' => $value], ['entries']);
+    }
+
+    /** @return array<string, array{mixed}> */
+    public static function valuesThatAreNotAList(): array
+    {
+        return [
+            'un objeto'    => [['exerciseId' => 'x', 'sets' => 3]],
+            'un texto'     => ['[1,2]'],
+            'un número'    => [3],
+            'un booleano'  => [true],
+            // Un objeto JSON con claves numéricas desordenadas ({"1":…,"0":…}) no es una lista.
+            'claves fuera de orden' => [[1 => 'b', 0 => 'a']],
+        ];
+    }
+
+    #[Test]
+    public function its_message_names_the_list_fields_that_are_not_lists_and_copies_none_of_the_values(): void
+    {
+        try {
+            PayloadValidator::validateList(['entries' => ['secreto' => 'valor']], ['entries']);
+            self::fail('Se esperaba InvalidInputException');
+        } catch (InvalidInputException $e) {
+            self::assertStringContainsString('entries', $e->getMessage());
+            self::assertStringNotContainsString('secreto', $e->getMessage());
+            self::assertStringNotContainsString('valor', $e->getMessage());
+        }
+    }
+
+    /**
      * Valida el payload y devuelve los campos que el validador dice que faltan, o null si lo acepta.
      *
      * @param ?array<mixed> $payload
