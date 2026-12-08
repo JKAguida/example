@@ -24,7 +24,6 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
-use PHPUnit\Framework\ExpectationFailedException;
 use PHPUnit\Framework\TestCase;
 use ReflectionProperty;
 use Throwable;
@@ -338,14 +337,13 @@ final class HandlerExceptionsTest extends TestCase
     }
 
     /**
-     * HALLAZGO SIN DECIDIR, no es un test en verde: el manejador copia la ruta en el log tal como llega, y
-     * la ruta la escribe el cliente. Si trae un salto de línea, lo que va detrás queda en el log como una
-     * entrada aparte que nadie del servidor escribió (falsificación de registros, CWE-117).
+     * Cada error ocupa una sola línea del log, venga de donde venga lo que lleva (decidido el 2026-12-07).
+     * La ruta la escribe el cliente: con un salto de línea (`%0A` en la URL), lo de detrás quedaba en el log
+     * como una entrada aparte que nadie del servidor escribió (falsificación de registros, CWE-117).
      *
-     * El caso es el de una ruta que no existe, tal como lo arma Router: la ruta llega dos veces, como
-     * `$path` y dentro del mensaje de la excepción. El test afirma lo correcto: el error queda en el log y
-     * ocupa una sola línea (no lleva excepción previa). Mientras no se arregle sale como incompleto con la
-     * explicación; el día que se arregle pasa solo y se puede quitar el try/catch.
+     * Es el caso de una ruta que no existe, tal como lo arma Router: la ruta llega dos veces, como `$path` y
+     * dentro del mensaje. El salto se escribe como `\n`, así lo inventado se sigue viendo, pero dentro de
+     * la línea del error.
      */
     #[Test]
     public function a_path_with_a_line_break_cannot_write_a_second_entry_in_the_log(): void
@@ -359,16 +357,89 @@ final class HandlerExceptionsTest extends TestCase
         // El error tiene que seguir en el log: dejar de escribirlo no cuenta como arreglo.
         self::assertStringContainsString('404', $log);
         self::assertStringContainsString('NOT_FOUND', $log);
-        self::assertStringContainsString('/auth/x', $log);
-        try {
-            self::assertCount(1, explode("\n", trim($log)));
-        } catch (ExpectationFailedException) {
-            self::markTestIncomplete(
-                'Bug conocido, sin decidir: una ruta con un salto de línea escribe entradas inventadas en el log. '
-                . 'HandlerExceptions::handle() copia la ruta, el método y el mensaje de la excepción sin limpiar '
-                . 'los caracteres de control.',
-            );
-        }
+        self::assertStringContainsString('/auth/x\\n[07-Dec-2026', $log);
+        self::assertCount(1, self::linesOf($log));
+    }
+
+    /**
+     * Lo que se limpia es la entrada entera, no solo la ruta: un mensaje que copie algo del cliente, o el
+     * método, tampoco puede partir la línea. Así la garantía no depende de quién escriba el mensaje.
+     */
+    #[Test]
+    public function a_line_break_in_the_message_or_the_method_stays_inside_the_entry_too(): void
+    {
+        $log = self::handle(new InvalidInputException("primera\nsegunda"), "GET\r\nX", '/auth/me')['log'];
+
+        self::assertCount(1, self::linesOf($log));
+        self::assertStringContainsString('primera\\nsegunda', $log);
+        self::assertStringContainsString('GET\\r\\nX', $log);
+    }
+
+    /**
+     * La traza de la excepción previa también queda en la línea, con sus saltos escritos como `\n`. Es el
+     * precio aceptado: en crudo se lee peor, pero cada error sigue siendo una sola entrada.
+     */
+    #[Test]
+    public function the_stack_trace_of_the_previous_exception_stays_in_the_same_line(): void
+    {
+        $exception = new \LogicException('falló algo', 0, new \RuntimeException('la causa'));
+
+        $log = self::handle($exception)['log'];
+
+        self::assertCount(1, self::linesOf($log));
+        self::assertStringContainsString('la causa', $log);
+        self::assertStringContainsString('Stack trace:\\n#0', $log);
+    }
+
+    /**
+     * Otros caracteres que algunos visores o herramientas tratan como fin de línea, y los de control en
+     * general (un `\0` puede cortar la línea en algunas herramientas). Ninguno llega tal cual al log.
+     */
+    #[Test]
+    #[DataProvider('charactersThatCanBreakALine')]
+    public function other_line_breaks_and_control_characters_are_written_escaped(string $character, string $escaped): void
+    {
+        $log = self::handle(new InvalidInputException('antes' . $character . 'después'))['log'];
+
+        self::assertStringNotContainsString($character, $log);
+        self::assertStringContainsString('antes' . $escaped . 'después', $log);
+        self::assertCount(1, self::linesOf($log));
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function charactersThatCanBreakALine(): array
+    {
+        return [
+            'retorno de carro'        => ["\r", '\\r'],
+            'tabulador'               => ["\t", '\\t'],
+            'tabulador vertical'      => ["\x0B", '\\x0B'],
+            'salto de página'         => ["\x0C", '\\x0C'],
+            'byte nulo'               => ["\x00", '\\x00'],
+            'escape (colores ANSI)'   => ["\x1B", '\\x1B'],
+            'DEL'                     => ["\x7F", '\\x7F'],
+            'NEL (U+0085)'            => ["\u{85}", '\\u{85}'],
+            'separador de línea'      => ["\u{2028}", '\\u{2028}'],
+            'separador de párrafo'    => ["\u{2029}", '\\u{2029}'],
+        ];
+    }
+
+    /** Una ruta con bytes que no son UTF-8 válido también se escribe, en una línea. */
+    #[Test]
+    public function a_path_that_is_not_valid_utf8_is_still_logged_in_one_line(): void
+    {
+        $path = "/auth/\xFF\xFE\nentrada inventada";
+
+        $log = self::handle(new InvalidPathException('Ruta no econtrada'), 'GET', $path)['log'];
+
+        self::assertStringContainsString('NOT_FOUND', $log);
+        self::assertStringContainsString("/auth/\xFF\xFE\\nentrada inventada", $log);
+        self::assertCount(1, self::linesOf($log));
+    }
+
+    /** @return list<string> las líneas del log; error_log() añade un salto al final de cada entrada */
+    private static function linesOf(string $log): array
+    {
+        return explode("\n", rtrim($log, "\n"));
     }
 
     /**

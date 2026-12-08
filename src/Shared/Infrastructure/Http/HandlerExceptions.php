@@ -111,7 +111,7 @@ final class HandlerExceptions {
         }
 
         $prev = $exception->getPrevious();
-        error_log("[".$status_code."][".$code."] [".$method ." - ". $path."]: ".$exception->getMessage().(isset($prev)?$prev:''));
+        error_log(self::oneLine("[".$status_code."][".$code."] [".$method ." - ". $path."]: ".$exception->getMessage().(isset($prev)?$prev:'')));
         
         $data = null;
         if($exception instanceof ExceptionContextInterface){
@@ -124,5 +124,23 @@ final class HandlerExceptions {
             status:$status,
             data:$data
         );
+    }
+
+    /**
+     * Una entrada del log ocupa siempre una línea (CWE-117). La ruta, el método y a veces el mensaje los
+     * escribe el cliente: un salto de línea en ellos dejaba en el log una entrada inventada. Se escapa la
+     * entrada entera, también la traza de la excepción previa, para que la garantía no dependa de quién
+     * escriba cada mensaje. Los caracteres de control salen como `\n`, `\r`, `\t` o `\xHH`, y los tres que
+     * algunos visores toman por fin de línea (NEL, U+2028, U+2029) como `\u{…}`. Se hace con strtr y una
+     * tabla fija, sin expresiones regulares: no falla con bytes que no son UTF-8 válido.
+     * Límite aceptado: la barra invertida no se escapa, así que un `\n` escrito como texto se ve igual que
+     * un salto escapado; no crea una línea nueva.
+     */
+    private static function oneLine(string $entry):string{
+        $escapes = ["\n"=>'\n', "\r"=>'\r', "\t"=>'\t', "\u{85}"=>'\u{85}', "\u{2028}"=>'\u{2028}', "\u{2029}"=>'\u{2029}'];
+        foreach([...range(0x00, 0x1F), 0x7F] as $byte){
+            $escapes[chr($byte)] ??= sprintf('\x%02X', $byte);
+        }
+        return strtr($entry, $escapes);
     }
 }

@@ -97,7 +97,7 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   (`tests/Support/Database/`) se niega a tocar una base que no termine en `_test` (o lleve `_test_`) o que
   sea la de `DB_NAME`. Dos ejecuciones a la vez sobre la misma base: la segunda falla con el motivo y se
   usa otra con `DB_TEST_NAME`. También arrancan servidores `php -S` en puertos libres de `127.0.0.1`
-- `composer test` termina en "OK, but there were issues!" con 9 tests incompletos a propósito: son bugs
+- `composer test` termina en "OK, but there were issues!" con 8 tests incompletos a propósito: son bugs
   encontrados y sin decidir (ver Estado), y cada uno explica su fallo en la salida
 - **Migración `006`** (2026-12-07): añade `rotatedAt` a `refresh_tokens`. Sin ella el login y el refresh dan
   500. Aplicada en la base de este equipo el 2026-12-07
@@ -229,8 +229,7 @@ deciden de uno en uno.
     pestañas en el front
   - **`Logout` con una cookie que el ladrón ya rotó borra la prueba** y la sesión del ladrón sigue. La
     alternativa es tratarlo como reutilización
-  - **Entradas inventadas en el log** (CWE-117): `HandlerExceptions` copia la ruta sin limpiar, y un salto
-    de línea codificado en la URL escribe una segunda línea con aspecto auténtico (test incompleto)
+  
     
 
 - Un error del cliente que sale como 500 en vez de 400 (todos ejecutados; cualquier visitante anónimo los
@@ -272,6 +271,13 @@ deciden de uno en uno.
     por confirmar
   - `composer.json` no declara `ext-curl`; PHPUnit no fija UTC como los bootstraps
 
+- Hecho el 2026-12-07: **nadie puede inventar entradas en el log** (CWE-117). `HandlerExceptions` copiaba
+  la ruta tal cual, y un `%0A` en la URL dejaba en el log líneas con la fecha y el formato que quisiera el
+  visitante. Ahora cada entrada ocupa una sola línea, con los caracteres de control escapados en toda la
+  entrada (ver Decisiones → Infraestructura). Tests primero (14 fallaron con el código anterior).
+  Probado en una copia de la API, antes y después: `GET /auth/x%0A[fecha] [200][OK] …` dejaba dos líneas
+  inventadas y ahora queda todo en la línea del 404, con `\n` visible; lo mismo con U+2028. No se provocó
+  un 500 real para ver su traza en una línea (lo cubren los tests)
 - Hecho el 2026-12-07: **una cookie mandada como lista ya no da 500.** Con `refreshTokenJKApp[]=x` (o
   `[a]=x`) PHP entrega un array, y `CookieManager::get()` lo devolvía a un `?string`: `TypeError` en refresh
   y en los dos logout. Ahora `get()` solo devuelve texto; lo demás cuenta como cookie ausente. Test primero
@@ -822,6 +828,14 @@ Principios que sostienen esa tabla:
   a que `HandlerExceptions` no registre la traza, porque la traza es lo que dice dónde se rompió algo.
   Precio: **un punto de entrada nuevo tiene que repetir las dos líneas**. Si el servidor bloquea esos
   ajustes (`php_admin_value`), `ini_set` falla en silencio (decidido el 2026-12-07)
+- **Una entrada del log = una línea** (CWE-117): `HandlerExceptions` escapa la entrada entera antes de
+  `error_log()`, no solo la ruta: los caracteres de control salen como `\n`, `\r`, `\t` o `\xHH`, y NEL,
+  U+2028 y U+2029 como `\u{…}`. Se eligió frente a limpiar solo lo que viene del cliente (método, ruta),
+  porque así la garantía no depende de que una excepción futura no copie un dato del cliente en su
+  mensaje. Se hace con `strtr` y una tabla fija, no con una expresión regular, que fallaría con bytes que
+  no son UTF-8 válido. Precio: la traza de la excepción previa (los 500) queda en una línea larga con `\n`
+  literales. Límite: la barra invertida no se escapa, así que un `\n` escrito como texto se ve igual que
+  uno escapado, sin crear una línea. Descartado por ahora: el log en JSON (decidido el 2026-12-07)
 - `.env`: `EnvironmentLoader` pasa cada línea tal cual a `putenv()`. Formato `CLAVE=valor` **sin comillas**
   aunque el valor lleve espacios (App Password de Gmail): las comillas quedarían dentro del valor.
   Comentarios solo con `#` al inicio de la línea
