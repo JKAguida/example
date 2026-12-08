@@ -42,6 +42,11 @@ criterio (decidir, revisar, verificar), así que cada cambio debe poder explicar
   `.claude/worktrees/training-ejercicios`, en la rama `feat/training-ejercicios`, que sale del `main` local.
   Es el único worktree abierto, así que CLAUDE.md se actualiza en él. Al terminar la entrega 1 el usuario
   pidió a Claude el commit en la rama y la fusión en `main` (2026-12-07). Tampoco cambia la regla general
+- Excepción del 2026-12-07, pedida por el usuario ("un worktree con todos los pendientes, une todo en `main` y
+  haz el push"): worktree `.claude/worktrees/training-rutinas`, rama `feat/training-rutinas` desde `main`, un
+  commit de Claude por bloque (guard, deuda, rutinas backend, rutinas front, CLAUDE.md), fusión directa en
+  `main` y `git push origin main` solo si el remoto no se había movido. Es la primera vez que Claude sube a
+  `main`, y solo con ese permiso explícito. Tampoco cambia la regla general
 - Conversar en español
 
 Etapa anterior, modo tutor (Claude no escribía código): sigue en la rama `feat-to-learn`.
@@ -57,8 +62,11 @@ dominio (value objects y entidades), los quince casos de uso de Auth, `CreateUse
 repositorios de MySQL y `TransactionManager`, la capa HTTP (`Request`, `Response`, `PayloadValidator`,
 `HandlerExceptions`, `CookieManager`, `CORSMiddleware`, routers, `CheckAuthMiddleware` y los doce
 controllers), los cuatro listeners de correo, el mensaje que
-arma `SmtpMailer` y `PasswordHash`. De Training (desde el 2026-12-07): su dominio, sus cuatro casos de uso,
-`ExerciseRepository`, `TrainingRouter` y sus cuatro controllers. Lo demás se prueba levantando la app.
+arma `SmtpMailer` y `PasswordHash`. De Training (desde el 2026-12-07): su dominio, sus ocho casos de uso
+(ejercicios y rutinas) con `RoutineEntriesOfOwner`, `ExerciseRepository`, `RoutineRepository`,
+`TrainingRouter` y sus ocho controllers. Del front, en Node (`composer test-frontend`): el guard de `api.js`,
+el candado del refresh, el token de los enlaces y las páginas de confirmar cuenta, ejercicios y rutinas. Lo
+demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -72,6 +80,10 @@ DB_TEST_NAME=<DB_NAME>_test_2 composer test   # otra base de tests, si otra ejec
 vendor/bin/phpunit --testsuite domain                       # una suite (domain, application o integration)
 vendor/bin/phpunit --testdox                                # con los nombres de los casos legibles
 vendor/bin/phpunit tests/Auth/Domain/ValueObject/EmailTest.php    # un solo archivo
+vendor/bin/phpstan analyse --level 7 tests   # los tests también pasan limpios (no están en phpstan.neon)
+
+composer test-frontend              # los tests del front en Node ≥ 18 (tests/frontend/, sin npm)
+node tests/frontend/routines.test.mjs   # uno solo
 
 php -S localhost:8000 -t public     # API. El front tiene http://localhost:8000 fijo en frontend/shared/api.js
 php -S localhost:3000 -t frontend   # front estático (sirve cualquier servidor con raíz en frontend/)
@@ -120,6 +132,11 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   de este equipo el 2026-12-07
 - **Migración `009`** (2026-12-07): crea `training_exercises` ("Mis ejercicios"). Sin ella las rutas de
   `/training/` dan 500. **Sin aplicar todavía en la base de este equipo**
+- **Migración `010`** (2026-12-07): crea `training_routines` y `training_routine_entries`. Va después de la
+  `009` (sus entradas apuntan a `training_exercises`). Sin ella las rutas de rutinas y **borrar un ejercicio**
+  dan 500 (`DeleteExercise` pregunta a las rutinas). **Sin aplicar todavía en la base de este equipo**. Con
+  ella, MySQL no deja borrar a mano una cuenta que tenga rutinas (error 1451): antes hay que borrar sus
+  rutinas (ver Decisiones → Training)
 - `composer.json` declara PHP ≥ 8.1 y las extensiones que se usan (`mbstring`, `openssl`, `pdo_mysql`; en
   desarrollo `curl`): `composer install` avisa si falta alguna. PHPUnit corre en UTC (`phpunit.xml`), venga
   como venga el `php.ini`
@@ -162,8 +179,8 @@ PHPStan nivel 7 sin errores                      ✓
 
 - Hecho: componentes `jk-header`, `jk-footer` y `jk-navigation`, y el guard `me()` en `frontend/shared/api.js`
 - Falta: que el usuario recorra el ciclo con su cuenta contra la API real. Todo lo que depende de una
-  sesión iniciada solo se probó contra una API falsa, porque Claude no tiene cuenta. Los enlaces de
-  `jk-navigation` siguen siendo de relleno (`PATHS_NAVIGATION` con `#`)
+  sesión iniciada solo se probó contra una API falsa, porque Claude no tiene cuenta. `jk-navigation` enlaza
+  "Mis ejercicios" y "Mis rutinas"; el tercer enlace sigue siendo de relleno (`#`)
 - Hecho el 2026-12-05: estilos del header, footer y perfil, con menú de hamburguesa por debajo de 768px
 - Hecho el 2026-12-05: `me.js` pinta nombre, apellidos, email y roles en `<main>`
 - Hecho el 2026-12-05: tras un login correcto se va a `/Auth/Me/me.html` (constante `HOME_PAGE` en
@@ -171,12 +188,10 @@ PHPStan nivel 7 sin errores                      ✓
   `logout.js`. Con eso el ciclo entrar → perfil → salir ya se puede recorrer
 - Hecho el 2026-12-05, los cuatro pendientes del guard (ver Decisiones → Frontend): valida la copia
   guardada, devuelve siempre un estado, el login tiene su guard (`hasSession()`) y `refresh()` solo informa
-- Dos casos del guard vistos y sin resolver:
-  - `refresh()` trata como "sin sesión" cualquier respuesta que no sea 200: un 500 o el servidor caído
-    durante el refresh también borran el token, y `fetchAPI` manda al login (leído en el código; ejecutado
-    solo desde `hasSession()` con servidor simulado)
-  - Si el refresh funciona pero `/auth/me` sigue en 401, `me()` devuelve `'no-session'` y nadie redirige
-    (visto con servidor simulado; no se conoce un camino real que lo provoque)
+- Hecho el 2026-12-07, los dos casos del guard que quedaban (ver Decisiones → Frontend): un 500 o el
+  servidor caído durante el refresh ya no cierran la sesión de la pestaña (solo un 401), y un 401 repetido
+  justo después de renovar manda al login. Probado en Node con un servidor falso
+  (`tests/frontend/api-guard.test.mjs`) y mutaciones; no en un navegador
 
 **En curso (desde 2026-12-07): tests automatizados del backend.** PHPUnit 12 instalado. Con tests: todos
 los value objects de Auth y `UUIDv7` de Shared (también los enums `RoleType` y `TokenType` desde que tienen
@@ -515,9 +530,9 @@ pospuesto y lo hecho.
 **Orden propuesto el 2026-12-04 (sin aprobar todavía por el usuario):** pendientes del guard (cerrados el
 2026-12-05) → terminar la vista de perfil (escrita el 2026-12-05) → tests automatizados (casos de uso, repositorios y capa HTTP, el 2026-12-07) → Training.
 
-**Bounded context Training — EN CURSO (desde el 2026-12-07, rama `feat/training-ejercicios`).** Rutinas de
-ejercicio con ejercicios propios de cada usuario. Las decisiones están en Decisiones → Training. Va en tres
-entregas: 1) "Mis ejercicios", backend y front; 2) rutinas, backend; 3) páginas de rutinas.
+**Bounded context Training — LAS TRES ENTREGAS ESCRITAS (2026-12-07), falta la revisión del usuario.**
+Rutinas de ejercicio con ejercicios propios de cada usuario. Las decisiones están en Decisiones → Training.
+Tres entregas: 1) "Mis ejercicios", backend y front; 2) rutinas, backend; 3) páginas de rutinas.
 
 - **Entrega 1 escrita (2026-12-07), falta la revisión del usuario.** CRUD de "Mis ejercicios": dominio,
   cuatro casos de uso, `ExerciseRepository`, migración `009`, cuatro rutas protegidas, la página
@@ -540,10 +555,24 @@ entregas: 1) "Mis ejercicios", backend y front; 2) rutinas, backend; 3) páginas
   antes y después: los tres tokens rotos pasan de 500 a 401 y de 6 líneas 5xx a 0 en el log, un token
   válido sigue dando 200 en `/auth/me` y en `/training/exercises`, y con una llave de 1024 bits la respuesta
   es 500 `BAD_CONFIGURATION` con los bits en el log
-- Siguiente: entrega 2 (rutinas en el backend). Decisiones abiertas para plantear al empezarla: validar un
-  cuerpo con una lista de entradas y números (`PayloadValidator` solo conoce texto), límites de la rutina
-  (¿puede estar vacía?, máximo de entradas), qué devuelve el detalle (nombre y enlace de cada ejercicio) y
-  la regla de `DeleteExercise` con un ejercicio en uso (409 con en cuántas rutinas está)
+- **Entrega 2 escrita (2026-12-07, rama `feat/training-rutinas`), falta la revisión del usuario.** Rutinas en
+  el backend: agregado `Routine` con sus entradas (1 a 30), cuatro casos de uso más `RoutineEntriesOfOwner`,
+  `RoutineRepository`, migración `010`, cuatro rutas protegidas, y `DeleteExercise` que responde 409
+  `EXERCISE_IN_USE` con los nombres de las rutinas. Tests primero en cada pieza, con mutaciones: las que
+  sobreviven son equivalentes (el filtro por dueño de la consulta de entradas, que ya llegan filtradas por
+  rutina, y la salida temprana de `ListRoutines` con la lista vacía). Probado en una copia de la API (puerto
+  8001, base `_wt_training`, dos usuarios inventados y confirmados con SQL, sin correos): CRUD completo;
+  nombre repetido 409, y el mismo nombre en otro usuario 201; un ejercicio ajeno, inexistente o mal escrito,
+  0 o 31 entradas, mínimo > máximo, 3 decimales, números como texto, entradas como objeto o una entrada que
+  es texto dan 400; sin `entries`, `INCOMPLETE_PAYLOAD`; la rutina de otro usuario 404; borrar un ejercicio en
+  uso 409 con `["Pierna","Torso pesado"]`; MySQL no deja borrar la cuenta con rutinas (1451). Ningún 5xx en
+  el log y ningún nombre de rutina en él
+- **Entrega 3 escrita (2026-12-07), falta la revisión del usuario.** La página `frontend/Training/Routines/`
+  (lista + formulario con filas de entradas, ↑/↓, quitar), "Mis rutinas" en `jk-navigation` y el aviso de
+  `EXERCISE_IN_USE` con los nombres en "Mis ejercicios". Probada en Node con el navegador de mentira
+  (`tests/frontend/routines.test.mjs`, 41 comprobaciones) y 22 mutaciones, todas detectadas tras cerrar un
+  hueco. **Falta**: aplicar la `009` y la `010` en la base de este equipo y recorrer las dos páginas en el
+  navegador con una cuenta de verdad
 
 ---
 
@@ -570,17 +599,20 @@ src/
     Infrastructure/   Controllers (uno por ruta), Persistence, Security (JWT, Argon2id),
                       EventListener, Router, Middleware, Di
   Training/
-    Domain/           Exercise + sus VOs (OwnerId propio, sin importar Auth), repositorio
-                      (interfaz), excepciones
-    Application/      UseCase (Create/List/Update/DeleteExercise), DTO
-    Infrastructure/   Controllers (uno por ruta, + ExerciseJson), Persistence, Router, Di
+    Domain/           Exercise y Routine (con RoutineEntries) + sus VOs (OwnerId propio, sin
+                      importar Auth), repositorios (interfaces), excepciones
+    Application/      UseCase (Create/List/Update/Delete de Exercise y de Routine),
+                      Service (RoutineEntriesOfOwner), DTO
+    Infrastructure/   Controllers (uno por ruta, + ExerciseJson, RoutineJson,
+                      RoutineEntriesJson), Persistence, Router, Di
 
 public/index.php      bootstrap HTTP
 bin/cli.php           bootstrap CLI (seed-roles, create-admin, purge-expired-tokens)
 config/auth.php       rutas de las llaves RSA
 database/migrations/  SQL numerado (MySQL)
-frontend/             Auth/{Register,Login,Me,...} + Training/Exercises
-                      + shared/{api,toast,form-validations,logout}
+frontend/             Auth/{Register,Login,Me,...} + Training/{Exercises,Routines}
+                      + shared/{api,toast,form-validations,logout,link-token}
+tests/frontend/       tests del front en Node (run.mjs + un .test.mjs por pieza)
 ```
 
 Otros documentos: `ARQUITECTURA.md` es la guía conceptual de las tres capas (qué va en cada una y por qué).
@@ -737,6 +769,10 @@ distintas determinó cuántas excepciones crear.
 | ruta no encontrada | 404 | NOT_FOUND |
 | ejercicio que no existe, ajeno o con el id mal escrito (Training) | 404 | NOT_FOUND (colapsados, como los tokens) |
 | nombre de ejercicio que el usuario ya usa (Training) | 409 | UNIQUE_EXCEPTION |
+| rutina que no existe, ajena o con el id mal escrito (Training) | 404 | NOT_FOUND |
+| nombre de rutina que el usuario ya usa (Training) | 409 | UNIQUE_EXCEPTION |
+| ejercicio de una entrada que no existe o es ajeno (Training) | 400 | INVALID_INPUT (colapsados) |
+| borrar un ejercicio que está en rutinas (Training) | 409 | EXERCISE_IN_USE (+ nombres en `data.routines`) |
 | no autorizado | 403 | NOT_AUTHORIZED |
 | dato corrupto / config / inesperado | 500 | CORRUPTED_DATA / BAD_CONFIGURATION / SERVER_ERROR (msg genérico + log) |
 
@@ -782,6 +818,9 @@ Principios que sostienen esa tabla:
   nunca manda una lista donde va un texto, así que no necesita otra salida. Se descartó atrapar `TypeError`
   en `HandlerExceptions` (un bug nuestro saldría como culpa del cliente). Precio: un número o un booleano
   (`"rawPassword": 12345678`), que PHP convertía en texto, ahora es un 400 (decidido el 2026-12-07)
+- `PayloadValidator::validateList()` para un campo que es una lista (las entradas de una rutina): falta →
+  400 `INCOMPLETE_PAYLOAD`; no es una lista JSON (también un objeto) → 400 `INVALID_INPUT`. Lo de dentro lo
+  valida el lector de cada contexto (`RoutineEntriesJson`) (2026-12-07)
 - `PayloadValidator::validateOptional()` para los campos opcionales (notas y enlace de un ejercicio): pueden
   faltar o venir en `null`, y si traen algo tiene que ser texto, con el mismo 400 `INVALID_INPUT` (2026-12-07)
 - **`Request::create()` deja el User-Agent como UTF-8 válido de 500 caracteres como mucho**: `mb_scrub` cambia
@@ -909,10 +948,18 @@ Principios que sostienen esa tabla:
   Mismo estilo que `fetchAPI`. `api.js` no pinta interfaz: el aviso lo muestra cada página
   (decidido el 2026-12-05)
 - **`refresh()` solo informa; quien manda al login es `fetchAPI`**, en un único lugar, para que cualquier
-  petición futura lo herede. `refresh()` devuelve `true`/`false`, limpia token y copia si falla y es el
-  único dueño de la nota `refreshInProgress` (no recibe parámetros). El login usa `hasSession()`, que le
-  pregunta a `refresh()` directamente y tampoco redirige: la página decide ir a la app. No pasa por
-  `me()` porque eso provocaba un bucle de recargas (decidido el 2026-12-05)
+  petición futura lo herede. `refresh()` es el único dueño de la nota `refreshInProgress` (no recibe
+  parámetros). El login usa `hasSession()`, que le pregunta a `refresh()` directamente y tampoco redirige:
+  la página decide ir a la app. No pasa por `me()` porque eso provocaba un bucle de recargas (decidido el
+  2026-12-05)
+- **`refresh()` distingue tres salidas** (`{ state, response }`): `'ok'` guarda el token; `'no-session'`
+  (solo un 401) limpia token y copia y `fetchAPI` manda al login; `'error'` (500, servidor caído) no borra
+  nada ni redirige, y `fetchAPI` devuelve esa respuesta fallida, así `me()` da `'error'` y la página avisa.
+  `hasSession()` con error deja a la persona en el login sin borrar nada. Se descartó dejarlo como estaba:
+  un 500 pasajero durante el refresh cerraba la sesión de la pestaña (decidido el 2026-12-07)
+- **Un 401 en la petición repetida justo después de renovar es sesión terminada**: `fetchAPI` limpia y manda
+  al login (solo reintenta una vez). Sigue siendo el único sitio que redirige; se descartó que lo hiciera
+  `me()` (decidido el 2026-12-07)
 - `fetchAPI` refresca ante `ACCESS_TOKEN_EXPIRED` en cualquier ruta, y ante `TOKEN_INVALID` **solo** en
   `/auth/me`: el backend usa ese mismo `code` para los tokens de verificación (confirmar cuenta,
   recuperar contraseña), y refrescar ahí mandaría al login a un visitante anónimo
@@ -1014,14 +1061,21 @@ Principios que sostienen esa tabla:
   comando para usar otra (`DB_TEST_NAME`), sin tocar nada. Se descartó esperar el turno: una ejecución
   parada parece colgada (comprobado el 2026-12-07)
 - PHPUnit fija `date.timezone=UTC` en `phpunit.xml`, como los bootstraps (2026-12-07)
-- Tests de controllers de Training: `tests/Support/Http/RunsControllers` (trait) ejecuta el controller,
-  captura la salida y el status, y da `failureOf()` y `assertNothingWasSent()`. Los cuatro heredan de
-  `ExerciseControllersTestCase`, que monta el fake y pone el usuario en la petición con `setUserId()`, como
-  `CheckAuthMiddleware`. Los de Auth siguen con sus copias (ver Deuda). El método se llama `handle()` porque
-  `run()` es un método final de `TestCase` (2026-12-07)
-- El front se prueba en Node con un navegador de mentira (arneses fuera del repositorio, en la carpeta
-  temporal del trabajo): **no quedan en el proyecto** y se pierden con ella. Guardarlos en el repositorio
-  (por ejemplo `tests/frontend/`) está sin decidir
+- Tests de controllers: `tests/Support/Http/RunsControllers` (trait), en los 12 de Auth y en las bases de
+  Training. Da `startCapturing()`/`stopCapturing()` (para `setUp`/`tearDown`), `runController()`,
+  `failureOfController()`, `sentJson()` y `assertNothingWasSent()`. Los nombres llevan "Controller" porque
+  `run()` es un método final de `TestCase`. Los de Training heredan de `ExerciseControllersTestCase` o
+  `RoutineControllersTestCase`, que montan los fakes y ponen el usuario en la petición con `setUserId()`,
+  como `CheckAuthMiddleware`. Pasar Auth al trait no cambió el número de tests ni de aserciones (2026-12-07)
+- **El nombre de la cookie de sesión vive en `RefreshTokenCookie::NAME`** (`Auth/Application/Security/`), y
+  lo usan `Login`, `Refresh`, `Logout` y `LogoutAll`. **Los tests conservan el literal `'refreshTokenJKApp'`**
+  a propósito: cambiar el nombre cierra todas las sesiones abiertas, y eso tiene que romper un test. Se
+  descartó usar la constante también en los tests (el cambio pasaría sin avisar) (decidido el 2026-12-07)
+- **El front se prueba en Node, en `tests/frontend/`** (`composer test-frontend`, que ejecuta `run.mjs`):
+  un `.test.mjs` por pieza, con un navegador de mentira y un servidor falso, Node ≥ 18 y sin npm. Lo mínimo
+  común (contar fallos, cargar el módulo de cero, callar los `console.log`) está en `support/harness.mjs`;
+  cada arnés monta su propio navegador de mentira (juntarlo en un módulo queda como deuda). No prueban el CSS
+  ni un navegador real. Se descartó dejarlos fuera del repositorio, donde se perdían (decidido el 2026-12-07)
 - Namespace `Tests\` en `autoload-dev`: el autoload de producción no carga los tests
 - Configuración estricta: deprecations, notices, warnings y tests "risky" cuentan como fallo, y cada clase
   declara qué cubre con `#[CoversClass]`
@@ -1042,9 +1096,49 @@ Principios que sostienen esa tabla:
   + series + rango de repeticiones + peso opcional, en orden). Las entradas se cambian editando la rutina,
   que se manda **entera** (nombre + lista completa). Se descartaron un solo agregado (el ejercicio copiado en
   cada rutina) y tres (entradas con CRUD propio)
-- Repeticiones como **rango** (8-12; un número fijo es 10-10); peso opcional en kg (entrega 2)
-- **No se borra un ejercicio que está en alguna rutina**: 409 diciendo en cuántas, respaldado por `ON DELETE
-  RESTRICT` (entrega 2). Se descartaron el borrado en cascada y el archivado
+- Repeticiones como **rango** (8-12; un número fijo es 10-10); peso opcional en kg
+- **No se borra un ejercicio que está en alguna rutina**, respaldado por `ON DELETE RESTRICT`. Se
+  descartaron el borrado en cascada y el archivado. Desde la entrega 2 (2026-12-07) responde 409
+  **`EXERCISE_IN_USE`** con `data.routines` = los nombres de las rutinas del usuario que lo usan (vía
+  `ExceptionContextInterface`; el mensaje del log solo lleva cuántas). `DeleteExercise` pregunta a
+  `routineNamesUsing()` dentro de la transacción; si una petición simultánea lo cuela, el adaptador traduce el
+  1451 de `FK_training_routine_entries_exercises` (y solo esa) a la misma excepción, sin nombres, y el front
+  muestra un aviso genérico. Se prefirieron los nombres a "en cuántas", decidido antes: dicen más y son
+  del usuario
+- Rutinas, decidido con el plan de la entrega 2 (2026-12-07):
+  - **Cuerpo con lista y números**: `PayloadValidator::validateList()` exige que el campo sea una lista JSON
+    (no un objeto); cada entrada la lee `RoutineEntriesJson` en el controller: objeto con `exerciseId`
+    (texto), `sets`, `repsMin` y `repsMax` (enteros JSON) y `weightKg` opcional (número o `null`). Un tipo
+    equivocado es 400 `INVALID_INPUT`, con el índice y el campo en el log, sin el valor. Los rangos los
+    validan los value objects. Se descartaron los números como texto y una librería de JSON Schema
+  - **Límites**: nombre con las reglas del de un ejercicio (`RoutineName`, 1-60, único por usuario, misma
+    collation, 409 `UNIQUE_EXCEPTION` por el índice `UQK_training_routines_owner_name`); **de 1 a 30
+    entradas** (no se guarda vacía); un ejercicio puede repetirse; series 1-20; repeticiones 1-100 con
+    mínimo ≤ máximo; peso mayor que 0 y hasta 1000 kg con 2 decimales como mucho (sin peso = peso corporal).
+    El peso va en el dominio en centésimas (entero, sin errores de coma flotante), en MySQL `DECIMAL(6,2)` y
+    sale como número JSON (`22.5`)
+  - **El listado trae todo**: `GET /training/routines` devuelve cada rutina con sus entradas en orden y, en
+    cada una, el ejercicio (`id`, `name`, `videoUrl`). Sin endpoint para una rutina suelta. Rutas:
+    `POST /training/routines/create|update|delete`, con el id en el cuerpo, como los ejercicios
+  - **Ejercicio de una entrada que no existe o es ajeno: 400 `INVALID_INPUT`**, colapsados para no revelar
+    ids ajenos. Se descartó 404, que en el front ya significa "la rutina que editabas ya no existe". Lo
+    comprueba `RoutineEntriesOfOwner` (servicio de aplicación, como `CreateUserService`: no abre
+    transacción), que comparten `CreateRoutine` y `UpdateRoutine` con `findByIdsAndOwner()` del repositorio
+    de ejercicios
+  - **Orden**: la posición es el de la lista enviada, guardado en `position` (clave primaria `routineId,
+    position`); editar borra y reinserta todas las entradas en la misma transacción. En el front, ↑/↓ (se
+    descartó arrastrar y soltar por la accesibilidad con teclado)
+  - **Una cuenta con rutinas no se puede borrar a mano** (comprobado en MySQL y fijado por un test): las
+    cascadas `users → ejercicios` y `users → rutinas → entradas` chocan con el `RESTRICT` de `entradas →
+    ejercicio` (error 1451). Se mantiene el `RESTRICT`: hoy ninguna función de la app borra cuentas, y quien
+    lo haga a mano borra antes las rutinas del usuario. Se descartó `CASCADE` en la base con la regla solo
+    en la app
+- El front de "Mis rutinas" (`frontend/Training/Routines/`) copia el patrón de "Mis ejercicios" y reutiliza
+  su CSS. Valida en el navegador las mismas reglas que el servidor y manda los números como números JSON (el
+  peso acepta coma decimal). Decide por el `code`: `UNIQUE_EXCEPTION` bajo el nombre; `INVALID_INPUT` (lo más
+  probable: otra pestaña borró un ejercicio) avisa bajo las entradas, recarga los ejercicios y conserva lo
+  escrito; `NOT_FOUND` al editar vuelve al alta y recarga. Sin ejercicios, el formulario se oculta y se
+  enlaza a "Mis ejercicios" (2026-12-07)
 - **Lo ajeno sale como 404**, igual que lo que no existe: no se revela que un id es de otro (IDOR). El
   repositorio solo busca "el X de este dueño" (`findByIdAndOwner`), y `save()`/`delete()` no cambian ni
   tocan lo de otro dueño (defensa en profundidad, también en el fake). Se descartó 403
@@ -1183,7 +1277,6 @@ Principios que sostienen esa tabla:
   `PasswordRecovery` el mismo fallo solo aparece con emails que tienen cuenta (los demás reciben 200), así
   que mientras el correo esté caído deja ver qué emails están registrados; en
   `ResendConfirmationAccountToken`, qué cuentas están sin confirmar. La salida es una cola
-- **`'refreshTokenJKApp'`** literal en 7 lugares
 - **Logs de depuración**: `[DEBUG_ORIGIN]` por request, 2 `console.log` en `api.js` (uno imprime el
   access token). Se dejan a propósito durante el desarrollo
 - **Fugas aceptadas a propósito** (UX > OWASP estricto): `TOKEN_EXPIRED` y "cuenta no confirmada"
@@ -1204,8 +1297,9 @@ Principios que sostienen esa tabla:
   rotación: la segunda petición **cierra todas las sesiones del usuario** (precio aceptado)
 
 
-- **Ayudantes repetidos en los tests de controllers** (`responseTo()`, `failureOf()`, `setUp`/`tearDown`), por
-  la regla del lote de no compartir archivos entre ramas. Candidatos a un trait
+- **Navegador de mentira repetido en los tests del front**: cada `tests/frontend/*.test.mjs` monta el suyo
+  (`FakeElement`, `open()`); `exercises.test.mjs` y `routines.test.mjs` casi iguales. Candidato a un módulo
+  en `tests/frontend/support/`
 - **El cliente HTTP conoce una ruta**: el caso especial de `/auth/me` en `fetchAPI` existe porque
   "no traes access token" y "tu enlace de verificación no vale" comparten `code`. La salida limpia es un
   `code` propio para "no autenticado" en el middleware
