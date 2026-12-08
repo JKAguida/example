@@ -14,8 +14,12 @@ use App\Auth\Domain\ValueObject\UserId;
  *
  * Guarda y devuelve copias rehechas con reconstitute(), como el repositorio real al leer de MySQL. Si
  * devolviera el mismo objeto, un caso de uso que cambia un usuario y olvida llamar a save() parecería
- * funcionar, porque el cambio ya estaría en memoria. Tampoco hace cumplir lo que hace la base (el email
- * único): eso lo probarán los tests de integración.
+ * funcionar, porque el cambio ya estaría en memoria. Que se comporta como el adaptador de MySQL lo
+ * comprueba UserRepositoryContractTestCase.
+ *
+ * No hace cumplir el email único: dos cuentas con el mismo email conviven aquí. No se copia la regla de la
+ * base porque el adaptador de MySQL tampoco la hace cumplir bien (la segunda cuenta pisa a la primera: es
+ * un hallazgo sin decidir, ver UserRepositoryTest).
  *
  * No es final para que un test pueda provocar un fallo con una subclase anónima.
  */

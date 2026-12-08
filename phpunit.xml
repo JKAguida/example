@@ -17,6 +17,7 @@
          displayDetailsOnTestsThatTriggerDeprecations="true"
          displayDetailsOnTestsThatTriggerNotices="true"
          displayDetailsOnTestsThatTriggerWarnings="true"
+         displayDetailsOnIncompleteTests="true"
          failOnPhpunitDeprecation="true"
          failOnDeprecation="true"
          failOnNotice="true"
