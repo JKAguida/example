@@ -36,6 +36,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\Http\RunsControllers;
 use Tests\Doubles\Auth\Domain\Repository\InMemoryRoleRepository;
 use Tests\Doubles\Auth\Domain\Repository\InMemoryUserRepository;
 use Tests\Doubles\Auth\Domain\Repository\InMemoryUserRoleRepository;
@@ -79,6 +80,8 @@ use Tests\Doubles\Shared\Application\Port\TransactionManagerSpy;
 #[UsesClass(IncompletePayloadException::class)]
 final class RegisterControllerTest extends TestCase
 {
+    use RunsControllers;
+
     private const EMAIL = 'ana@example.com';
     private const FIELDS = ['userName', 'lastName', 'email', 'rawPassword'];
 
@@ -99,6 +102,13 @@ final class RegisterControllerTest extends TestCase
         $this->userRoles = new InMemoryUserRoleRepository($this->roles);
         $this->transaction = new TransactionManagerSpy();
         $this->events = new EventDispatcherSpy();
+        $this->startCapturing();
+    }
+
+    /** El status que deja el controller es estado global del proceso: no se le deja puesto a la clase siguiente. */
+    protected function tearDown(): void
+    {
+        $this->stopCapturing();
     }
 
     #[Test]
@@ -193,13 +203,28 @@ final class RegisterControllerTest extends TestCase
     }
 
     /**
-     * Hace la petición como la haría el bootstrap y devuelve lo que saldría por HTTP. El estado empieza en
-     * 200 en cada petición para que no se quede el de la anterior.
+     * Hace la petición como la haría el bootstrap y devuelve lo que saldría por HTTP. El estado vuelve a
+     * empezar en cada petición para que no se quede el de la anterior.
      *
      * @param ?array<string, mixed> $body
      * @return array{status: int|bool, output: string}
      */
     private function post(?array $body): array
+    {
+        $this->startCapturing();
+        $this->runController($this->controller($body));
+
+        return ['status' => http_response_code(), 'output' => $this->sentBody];
+    }
+
+    /** @param ?array<string, mixed> $body */
+    private function failureOfPost(?array $body): \Throwable
+    {
+        return $this->failureOfController($this->controller($body));
+    }
+
+    /** @param ?array<string, mixed> $body */
+    private function controller(?array $body): RegisterController
     {
         $createUser = new CreateUserService(
             $this->users,
@@ -209,32 +234,11 @@ final class RegisterControllerTest extends TestCase
             new FakePasswordHash(),
             new VerifyEmailExist($this->users),
         );
-        $controller = new RegisterController(
+
+        return new RegisterController(
             new RegisterUser($createUser, $this->users, $this->events, $this->transaction),
             Request::reconstitute('POST', '/auth/register', $body, [], '203.0.113.7', null, 'PHPUnit'),
         );
-
-        http_response_code(200);
-        ob_start();
-        try {
-            $controller->execute();
-        } finally {
-            $output = (string) ob_get_clean();
-        }
-
-        return ['status' => http_response_code(), 'output' => $output];
-    }
-
-    /** @param ?array<string, mixed> $body */
-    private function failureOfPost(?array $body): \Throwable
-    {
-        try {
-            $response = $this->post($body);
-        } catch (\Throwable $e) {
-            return $e;
-        }
-
-        self::fail('Se esperaba que la petición fallara, y respondió: ' . $response['output']);
     }
 
     /**

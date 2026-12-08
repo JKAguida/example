@@ -26,6 +26,7 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\Http\RunsControllers;
 use Tests\Doubles\Auth\Domain\Repository\InMemoryRoleRepository;
 use Tests\Doubles\Auth\Domain\Repository\InMemoryUserRepository;
 use Tests\Doubles\Auth\Domain\Repository\InMemoryUserRoleRepository;
@@ -56,6 +57,8 @@ use Tests\Doubles\Auth\Domain\Service\FakePasswordHash;
 #[UsesClass(Response::class)]
 final class GetUserControllerTest extends TestCase
 {
+    use RunsControllers;
+
     private const ANA = '019aff3e-5a1b-7c2d-8e3f-4a5b6c7d8e9f';
     private const BETO = '019aff3e-6b2c-7d3e-9f40-5b6c7d8e9fa0';
     private const NOBODY = '019aff3e-7c3d-7e4f-8a51-6c7d8e9fa0b1';
@@ -67,8 +70,8 @@ final class GetUserControllerTest extends TestCase
     /** Los roles del sistema ya están guardados, como después de `seed-roles`. */
     protected function setUp(): void
     {
-        // El status es estado global del proceso: cada test parte del 200 de una petición recién llegada.
-        http_response_code(200);
+        // El status es estado global del proceso: cada test parte de uno que ninguna respuesta usa (599).
+        $this->startCapturing();
         $this->users = new InMemoryUserRepository();
         $this->roles = new InMemoryRoleRepository();
         $this->roles->save(Role::create(RoleType::User));
@@ -79,7 +82,7 @@ final class GetUserControllerTest extends TestCase
     /** El status que deja el controller es estado global del proceso: no se le deja puesto a la clase siguiente. */
     protected function tearDown(): void
     {
-        http_response_code(200);
+        $this->stopCapturing();
     }
 
     /**
@@ -180,35 +183,15 @@ final class GetUserControllerTest extends TestCase
      */
     private function responseTo(Request $request): array
     {
-        ob_start();
-        try {
-            $this->controller($request)->execute();
-            $sent = (string) ob_get_contents();
-        } finally {
-            ob_end_clean();
-        }
+        $this->runController($this->controller($request));
 
-        $envelope = json_decode($sent, true, 512, JSON_THROW_ON_ERROR);
-        self::assertIsArray($envelope);
-
-        return $envelope;
+        return $this->sentJson();
     }
 
     /** La excepción con la que falla el controller, que además no debe haber respondido nada antes de fallar. */
     private function failureOf(Request $request): \Throwable
     {
-        ob_start();
-        try {
-            $this->controller($request)->execute();
-        } catch (\Throwable $e) {
-            self::assertSame('', ob_get_contents(), 'un controller que falla no responde: la respuesta la arma el handler');
-
-            return $e;
-        } finally {
-            ob_end_clean();
-        }
-
-        self::fail('Se esperaba que el controller fallara');
+        return $this->failureOfController($this->controller($request));
     }
 
     private function storeUser(string $userId, string $name, string $lastName, string $email, RoleType ...$roles): void

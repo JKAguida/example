@@ -7,6 +7,7 @@ use App\Auth\Domain\Exception\InvalidTokenException;
 use App\Auth\Domain\Exception\TokenExpiredException;
 use App\Auth\Domain\Entity\RefreshToken;
 use App\Auth\Application\Security\TokenGeneratorInterface;
+use App\Auth\Application\Security\RefreshTokenCookie;
 use App\Auth\Domain\Repository\RefreshTokenRepositoryInterface;
 use App\Shared\Application\Port\TransactionManagerInterface;
 use App\Auth\Application\DTO\LoginResponseDTO;
@@ -23,7 +24,7 @@ final class Refresh {
     ) {}
 
     public function refresh(string $userAgent,string $ip): LoginResponseDTO {
-        $strRefresTokenValue = $this->cookieManager->get('refreshTokenJKApp');
+        $strRefresTokenValue = $this->cookieManager->get(RefreshTokenCookie::NAME);
         if(!$strRefresTokenValue) throw new InvalidTokenException();
         $oldRefreshToken = $this->refreshTokenRepository->findByTokenValue(TokenValue::fromString($strRefresTokenValue));
         if(!$oldRefreshToken) throw new InvalidTokenException();
@@ -69,7 +70,7 @@ final class Refresh {
 
         try {
             $this->cookieManager->set(
-                'refreshTokenJKApp',
+                RefreshTokenCookie::NAME,
                 $nwRefreshToken->tokenValue()->value(),
                 [
                     "expires" => time() + (7*24*60*60),
@@ -98,7 +99,7 @@ final class Refresh {
         $this->refreshTokenRepository->deleteAll($oldRefreshToken->userId());
         // La cookie se borra al final, como en LogoutAll: si cerrar las sesiones falla, se queda y el
         // siguiente intento vuelve a detectarlo.
-        $this->cookieManager->delete('refreshTokenJKApp');
+        $this->cookieManager->delete(RefreshTokenCookie::NAME);
         // El cliente ve el TOKEN_INVALID de siempre. Este mensaje es para el log: no lleva el valor del token.
         throw new InvalidTokenException(
             "Refresh token reutilizado: el token ".$oldRefreshToken->tokenId()->value()

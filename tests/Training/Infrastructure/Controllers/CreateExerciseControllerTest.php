@@ -52,7 +52,7 @@ final class CreateExerciseControllerTest extends ExerciseControllersTestCase
     #[Test]
     public function it_creates_the_exercise_for_the_session_user_and_answers_201_with_it(): void
     {
-        $this->handle($this->controllerFor(self::ANA, ['name' => 'Press', 'notes' => 'Bajar lento', 'videoUrl' => 'https://example.com/p', 'ownerId' => self::BETO]));
+        $this->runController($this->controllerFor(self::ANA, ['name' => 'Press', 'notes' => 'Bajar lento', 'videoUrl' => 'https://example.com/p', 'ownerId' => self::BETO]));
 
         $list = $this->exercises->findAllByOwner(OwnerId::fromString(self::ANA));
         self::assertCount(1, $list);
@@ -73,7 +73,7 @@ final class CreateExerciseControllerTest extends ExerciseControllersTestCase
     #[Test]
     public function notes_and_link_may_be_left_out_or_sent_as_null(): void
     {
-        $this->handle($this->controllerFor(self::ANA, ['name' => 'Press', 'notes' => null]));
+        $this->runController($this->controllerFor(self::ANA, ['name' => 'Press', 'notes' => null]));
 
         self::assertSame(['id' => $this->exercises->findAllByOwner(OwnerId::fromString(self::ANA))[0]->id()->value(), 'name' => 'Press', 'notes' => null, 'videoUrl' => null], $this->sentJson()['data']['exercise'] ?? null);
     }
@@ -83,7 +83,7 @@ final class CreateExerciseControllerTest extends ExerciseControllersTestCase
     #[DataProvider('bodiesWithoutAName')]
     public function without_a_name_the_payload_is_incomplete(?array $body): void
     {
-        $error = $this->failureOf($this->controllerFor(self::ANA, $body));
+        $error = $this->failureOfController($this->controllerFor(self::ANA, $body));
 
         self::assertInstanceOf(IncompletePayloadException::class, $error);
         self::assertSame(['missingFields' => ['name']], $error->context());
@@ -106,7 +106,7 @@ final class CreateExerciseControllerTest extends ExerciseControllersTestCase
     #[DataProvider('bodiesWithAFieldThatIsNotText')]
     public function a_field_that_is_not_text_is_client_input_and_nothing_is_stored(array $body): void
     {
-        $error = $this->failureOf($this->controllerFor(self::ANA, $body));
+        $error = $this->failureOfController($this->controllerFor(self::ANA, $body));
 
         self::assertInstanceOf(InvalidInputException::class, $error);
         self::assertSame(0, $this->exercises->count());
@@ -129,7 +129,7 @@ final class CreateExerciseControllerTest extends ExerciseControllersTestCase
     {
         $this->store(self::ANA, 'Press');
 
-        $error = $this->failureOf($this->controllerFor(self::ANA, ['name' => 'press']));
+        $error = $this->failureOfController($this->controllerFor(self::ANA, ['name' => 'press']));
 
         self::assertInstanceOf(ExerciseNameAlreadyExistsException::class, $error);
         $this->assertNothingWasSent();

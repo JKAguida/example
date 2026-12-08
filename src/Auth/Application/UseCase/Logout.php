@@ -4,6 +4,7 @@ namespace App\Auth\Application\UseCase;
 use App\Auth\Domain\ValueObject\TokenValue;
 use App\Auth\Domain\Repository\RefreshTokenRepositoryInterface;
 use App\Shared\Application\Port\CookieManagerInterface;
+use App\Auth\Application\Security\RefreshTokenCookie;
 
 
 final class Logout {
@@ -13,9 +14,9 @@ final class Logout {
     ){}
 
     public function logout():void {
-        $refreshTokenValue = $this->cookieManager->get('refreshTokenJKApp');
+        $refreshTokenValue = $this->cookieManager->get(RefreshTokenCookie::NAME);
         if(!$refreshTokenValue) return;
-        $this->cookieManager->delete('refreshTokenJKApp');
+        $this->cookieManager->delete(RefreshTokenCookie::NAME);
         $refreshToken = $this->tokenRefreshRepository->findByTokenValue(TokenValue::fromString($refreshTokenValue));
         if(!$refreshToken) return;
         // Una cookie ya usada para renovar es una reutilización, como en Refresh: un navegador normal guarda

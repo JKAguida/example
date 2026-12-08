@@ -51,7 +51,7 @@ final class UpdateExerciseControllerTest extends ExerciseControllersTestCase
     {
         $id = $this->store(self::ANA, 'Press', 'Notas viejas');
 
-        $this->handle($this->controllerFor(self::ANA, ['id' => $id, 'name' => 'Press inclinado', 'videoUrl' => 'https://example.com/p']));
+        $this->runController($this->controllerFor(self::ANA, ['id' => $id, 'name' => 'Press inclinado', 'videoUrl' => 'https://example.com/p']));
 
         $stored = $this->stored(self::ANA, $id);
         self::assertNotNull($stored);
@@ -67,7 +67,7 @@ final class UpdateExerciseControllerTest extends ExerciseControllersTestCase
     {
         $this->store(self::ANA, 'Press');
 
-        $error = $this->failureOf($this->controllerFor(self::ANA, ['name' => 'Otro']));
+        $error = $this->failureOfController($this->controllerFor(self::ANA, ['name' => 'Otro']));
 
         self::assertInstanceOf(IncompletePayloadException::class, $error);
         self::assertSame(['missingFields' => ['id']], $error->context());
@@ -79,7 +79,7 @@ final class UpdateExerciseControllerTest extends ExerciseControllersTestCase
     {
         $id = $this->store(self::ANA, 'Press');
 
-        $error = $this->failureOf($this->controllerFor(self::ANA, ['id' => [$id], 'name' => 'Otro']));
+        $error = $this->failureOfController($this->controllerFor(self::ANA, ['id' => [$id], 'name' => 'Otro']));
 
         self::assertInstanceOf(InvalidInputException::class, $error);
         self::assertSame('Press', $this->stored(self::ANA, $id)?->name()->value());
@@ -91,7 +91,7 @@ final class UpdateExerciseControllerTest extends ExerciseControllersTestCase
     {
         $id = $this->store(self::ANA, 'Press');
 
-        $error = $this->failureOf($this->controllerFor(self::BETO, ['id' => $id, 'name' => 'Robado']));
+        $error = $this->failureOfController($this->controllerFor(self::BETO, ['id' => $id, 'name' => 'Robado']));
 
         self::assertInstanceOf(ExerciseNotFoundException::class, $error);
         self::assertSame('Press', $this->stored(self::ANA, $id)?->name()->value());

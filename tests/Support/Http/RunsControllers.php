@@ -9,10 +9,11 @@ use Throwable;
 
 /**
  * Lo que repiten los tests de controllers: ejecutar uno, capturar lo que escribe (Response::send() hace
- * echo) y el status, que es estado global de PHP. Lo usan los tests de Training; los de Auth tienen sus
- * propias copias (deuda anotada en CLAUDE.md).
+ * echo) y el status, que es estado global de PHP. Lo usan todos los tests de controllers.
  *
- * Quien lo use llama a startCapturing() en setUp() y a stopCapturing() en tearDown().
+ * Quien lo use llama a startCapturing() en setUp() y a stopCapturing() en tearDown(). Los nombres llevan
+ * "Controller" para no chocar con los ayudantes de cada test (`failureOf(Request)`, `handle(Request)`), que
+ * arman su controller y delegan aquí. run() no sirve: es un método final de TestCase.
  */
 trait RunsControllers
 {
@@ -33,7 +34,7 @@ trait RunsControllers
     }
 
     /** Ejecuta el controller y guarda lo que escribió, falle o no. */
-    protected function handle(HandlerInterface $controller): void
+    protected function runController(HandlerInterface $controller): void
     {
         ob_start();
         try {
@@ -43,11 +44,14 @@ trait RunsControllers
         }
     }
 
-    protected function failureOf(HandlerInterface $controller): Throwable
+    /** La excepción con la que falla el controller, que además no debe haber escrito nada antes de fallar. */
+    protected function failureOfController(HandlerInterface $controller): Throwable
     {
         try {
-            $this->handle($controller);
+            $this->runController($controller);
         } catch (Throwable $e) {
+            self::assertSame('', $this->sentBody, 'un controller que falla no responde: la respuesta la arma el handler');
+
             return $e;
         }
 

@@ -31,6 +31,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
+use Tests\Support\Http\RunsControllers;
 use Tests\Doubles\Auth\Domain\Repository\InMemoryUserRepository;
 use Tests\Doubles\Auth\Domain\Repository\InMemoryVerificationTokenRepository;
 use Tests\Doubles\Auth\Domain\Service\FakePasswordHash;
@@ -67,31 +68,26 @@ use Tests\Doubles\Shared\Application\Port\TransactionManagerSpy;
 #[UsesClass(UUIDv7::class)]
 final class AccountConfirmControllerTest extends TestCase
 {
+    use RunsControllers;
+
     private const USER_ID = '019aff3e-5a1b-7c2d-8e3f-4a5b6c7d8e9f';
     /** La de la cuenta. Empieza y acaba en espacio, para que un recorte se note. */
     private const PASSWORD = ' una contraseña cualquiera ';
 
-    /** Un status que ninguna respuesta de estos tests usa: si sigue ahí, nadie respondió. */
-    private const STATUS_NOT_SENT = 599;
-
     private InMemoryUserRepository $users;
     private InMemoryVerificationTokenRepository $tokens;
-
-    /** Lo que el controller escribió como respuesta en la última petición. */
-    private string $sentBody = '';
 
     protected function setUp(): void
     {
         $this->users = new InMemoryUserRepository();
         $this->tokens = new InMemoryVerificationTokenRepository();
-        $this->sentBody = '';
-        // El status es estado global de PHP: se deja en un valor conocido antes de cada test.
-        http_response_code(self::STATUS_NOT_SENT);
+        // El status es estado global de PHP: cada test parte de uno que ninguna respuesta usa (599).
+        $this->startCapturing();
     }
 
     protected function tearDown(): void
     {
-        http_response_code(200);
+        $this->stopCapturing();
     }
 
     #[Test]
@@ -123,7 +119,7 @@ final class AccountConfirmControllerTest extends TestCase
                 'data' => null,
                 'metadata' => null,
             ],
-            json_decode($this->sentBody, true, flags: JSON_THROW_ON_ERROR),
+            $this->sentJson(),
         );
     }
 
@@ -230,34 +226,20 @@ final class AccountConfirmControllerTest extends TestCase
     /** Ejecuta el controller con esa petición y guarda lo que escribió, falle o no. */
     private function handle(Request $request): void
     {
-        $controller = new AccountConfirmController(
+        $this->runController($this->controller($request));
+    }
+
+    private function controller(Request $request): AccountConfirmController
+    {
+        return new AccountConfirmController(
             new AccountConfirm($this->tokens, $this->users, new FakePasswordHash(), new TransactionManagerSpy()),
             $request,
         );
-
-        ob_start();
-        try {
-            $controller->execute();
-        } finally {
-            $this->sentBody = (string) ob_get_clean();
-        }
     }
 
     private function failureOf(Request $request): \Throwable
     {
-        try {
-            $this->handle($request);
-        } catch (\Throwable $e) {
-            return $e;
-        }
-
-        self::fail('Se esperaba que el controller dejara salir un error');
-    }
-
-    private function assertNothingWasSent(): void
-    {
-        self::assertSame('', $this->sentBody);
-        self::assertSame(self::STATUS_NOT_SENT, http_response_code());
+        return $this->failureOfController($this->controller($request));
     }
 
     private function storeUnverifiedUser(): void

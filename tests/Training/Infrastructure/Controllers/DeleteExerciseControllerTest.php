@@ -42,7 +42,7 @@ final class DeleteExerciseControllerTest extends ExerciseControllersTestCase
     {
         $id = $this->store(self::ANA, 'Press');
 
-        $this->handle($this->controllerFor(self::ANA, ['id' => $id]));
+        $this->runController($this->controllerFor(self::ANA, ['id' => $id]));
 
         self::assertNull($this->stored(self::ANA, $id));
         self::assertSame(200, http_response_code());
@@ -52,7 +52,7 @@ final class DeleteExerciseControllerTest extends ExerciseControllersTestCase
     #[Test]
     public function without_the_id_the_payload_is_incomplete(): void
     {
-        $error = $this->failureOf($this->controllerFor(self::ANA, null));
+        $error = $this->failureOfController($this->controllerFor(self::ANA, null));
 
         self::assertInstanceOf(IncompletePayloadException::class, $error);
         self::assertSame(['missingFields' => ['id']], $error->context());
@@ -65,7 +65,7 @@ final class DeleteExerciseControllerTest extends ExerciseControllersTestCase
     {
         $id = $this->store(self::ANA, 'Press');
 
-        $error = $this->failureOf($this->controllerFor(self::BETO, ['id' => $id]));
+        $error = $this->failureOfController($this->controllerFor(self::BETO, ['id' => $id]));
 
         self::assertInstanceOf(ExerciseNotFoundException::class, $error);
         self::assertNotNull($this->stored(self::ANA, $id));

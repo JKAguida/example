@@ -9,6 +9,7 @@ use App\Auth\Domain\ValueObject\Email;
 use App\Auth\Domain\ValueObject\RawPassword;
 use App\Auth\Domain\Service\PasswordHashInterface;
 use App\Auth\Application\Security\TokenGeneratorInterface;
+use App\Auth\Application\Security\RefreshTokenCookie;
 use App\Auth\Domain\Repository\RefreshTokenRepositoryInterface;
 use App\Auth\Domain\Exception\InvalidCredentialsException;
 use App\Auth\Domain\Exception\AccountNotVerifiedException;
@@ -70,7 +71,7 @@ final class Login {
 
         try {
             $this->cookieManager->set(
-                'refreshTokenJKApp',
+                RefreshTokenCookie::NAME,
                 $refreshToken->tokenValue()->value(),
                 [
                     "expires" => time() + (7*24*60*60),

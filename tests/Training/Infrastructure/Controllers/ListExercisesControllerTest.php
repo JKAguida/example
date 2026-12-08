@@ -44,7 +44,7 @@ final class ListExercisesControllerTest extends ExerciseControllersTestCase
         $press = $this->store(self::ANA, 'Press');
         $this->store(self::BETO, 'Curl');
 
-        $this->handle($this->controllerFor(self::ANA));
+        $this->runController($this->controllerFor(self::ANA));
 
         self::assertSame(200, http_response_code());
         self::assertSame(
@@ -68,7 +68,7 @@ final class ListExercisesControllerTest extends ExerciseControllersTestCase
     {
         $this->store(self::BETO, 'Curl');
 
-        $this->handle($this->controllerFor(self::ANA));
+        $this->runController($this->controllerFor(self::ANA));
 
         self::assertSame(['exercises' => []], $this->sentJson()['data']);
     }
