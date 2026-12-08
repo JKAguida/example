@@ -12,6 +12,7 @@ use App\Auth\Domain\ValueObject\UserId;
 use App\Auth\Infrastructure\Persistence\UserRoleRepository;
 use App\Shared\Domain\ValueObject\UUIDv7;
 use App\Shared\Infrastructure\Bootstrap\EnvironmentLoader;
+use App\Shared\Domain\Exception\CorruptedPersistedDataException;
 use PDO;
 use PDOException;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -160,5 +161,17 @@ final class UserRoleRepositoryTest extends UserRoleRepositoryContractTestCase
         self::assertSame([[self::USER_ROLE_ID, RoleType::User]], $this->rolesOf($this->ramon));
         self::assertSame([], $this->rolesOf($this->begona));
         self::assertFalse($this->userRoles->hasRole($this->begona, RoleType::Admin));
+    }
+
+    /** El tipo llega por el JOIN con `roles`: uno desconocido es un dato corrupto, no un ValueError. */
+    #[Test]
+    public function a_role_of_the_user_with_a_type_the_code_does_not_know_is_corrupted_data(): void
+    {
+        $this->userRoles->assignRoleToUser($this->ramon, $this->adminRole->roleId());
+        Rows::write($this->pdo, "UPDATE roles SET roleType = 'jefe_role' WHERE roleId = :roleId", ['roleId' => self::ADMIN_ROLE_ID]);
+
+        $this->expectException(CorruptedPersistedDataException::class);
+
+        $this->userRoles->findByUserId($this->ramon);
     }
 }

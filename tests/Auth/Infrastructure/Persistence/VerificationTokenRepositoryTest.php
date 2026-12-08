@@ -224,4 +224,16 @@ final class VerificationTokenRepositoryTest extends VerificationTokenRepositoryC
             'el id del usuario' => ['userId'],
         ];
     }
+
+    /** Un tipo que el código no conoce es un dato corrupto (500 CORRUPTED_DATA), no un ValueError (ver TokenTypeTest). */
+    #[Test]
+    public function a_stored_token_type_the_code_does_not_know_is_corrupted_data(): void
+    {
+        Rows::verificationToken($this->pdo, self::TOKEN_A, self::RAMON, str_repeat('a', 64));
+        Rows::write($this->pdo, "UPDATE verification_tokens SET tokenType = 'magic_link' WHERE tokenId = :tokenId", ['tokenId' => self::TOKEN_A]);
+
+        $this->expectException(CorruptedPersistedDataException::class);
+
+        $this->tokens->findByTokenValue(self::value('a'));
+    }
 }

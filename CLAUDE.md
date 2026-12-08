@@ -158,8 +158,8 @@ PHPStan nivel 7 sin errores                      ✓
     (visto con servidor simulado; no se conoce un camino real que lo provoque)
 
 **En curso (desde 2026-12-07): tests automatizados del backend.** PHPUnit 12 instalado. Con tests: todos
-los value objects de Auth y `UUIDv7` de Shared (los enums `RoleType` y `TokenType` no tienen lógica que
-probar) y las cuatro entidades. De `VerificationToken`, el orden tipo → caducidad de `ensureTokenValid()`
+los value objects de Auth y `UUIDv7` de Shared (también los enums `RoleType` y `TokenType` desde que tienen
+`fromString()`, el 2026-12-07) y las cuatro entidades. De `VerificationToken`, el orden tipo → caducidad de `ensureTokenValid()`
 (un token caducado y del flujo equivocado debe salir como `TOKEN_INVALID`); de `User`, que `register()`
 deja un solo `UserRegistered`, que `pullDomainEvents()` vacía la lista y que los cambios mueven
 `updatedAt` y no `createdAt`. Casos de uso (suite `application`, con dobles a mano: ver Decisiones →
@@ -222,9 +222,7 @@ deciden de uno en uno.
     (restaurar el navegador con dos pestañas de la app) cierran todo. La salida es un candado entre
     pestañas en el front
 
-- Un error que sale con la clasificación equivocada:
-  - Un `roleType` o `tokenType` desconocido en la base sale como `ValueError` (500 `SERVER_ERROR`) y no
-    como `CORRUPTED_DATA` (leído)
+
 - Datos y configuración:
   - **La sesión de MySQL no está en UTC** (`SYSTEM`, Ciudad de México): la app escribe `12:00` queriendo
     decir UTC y MySQL guarda el instante `18:00 UTC`. Hoy funciona porque la misma sesión lo lee igual y
@@ -252,6 +250,14 @@ deciden de uno en uno.
     por confirmar
   - `composer.json` no declara `ext-curl`; PHPUnit no fija UTC como los bootstraps
 
+- Hecho el 2026-12-07: un `roleType` o `tokenType` que el código no conoce, guardado en la base, salía como
+  `ValueError` (500 `SERVER_ERROR`, y en el log `"jefe_role" is not a valid backing value…`). Ahora sale como
+  500 `CORRUPTED_DATA`, como cualquier dato corrupto: los enums tienen `fromString()` para lo guardado y los
+  tres repositorios que los leen (`RoleRepository`, `UserRoleRepository`, `VerificationTokenRepository`) lo
+  usan (ver Decisiones → Dominio). Tests primero: de los dos enums y uno por repositorio contra MySQL.
+  Ejecutado en la base de tests dentro de una transacción deshecha, antes y después, con los repositorios y
+  el manejador reales. En la base de este equipo, solo lectura: ningún tipo desconocido (0 de 2 roles; no
+  hay tokens)
 - Hecho el 2026-12-07: **los correos ya declaran UTF-8.** `SmtpMailer` no fijaba el juego de caracteres:
   PHPMailer declaraba `iso-8859-1` con los textos en UTF-8, y un cliente que respete lo declarado leía
   "RecuperaciÃ³n de contraseÃ±a". Los cuatro correos llevan tildes, "ñ" o "¿¡". Para poder probarlo, el
@@ -551,6 +557,12 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
   Misma idea que los `fromString()` de los nombres: el value object garantiza su regla al leer, y un mismo
   id solo puede escribirse de una forma, así `equals()` es fiable. Precio: una base con ids de otro formato
   da 500; la consulta para revisarla está en Comandos (decidido el 2026-12-07)
+- `RoleType::fromString()` y `TokenType::fromString()` son para lo guardado, como los `fromString()` de los
+  value objects: un valor que el código no conoce es `CorruptedPersistedDataException` (500 `CORRUPTED_DATA`),
+  sin tolerar mayúsculas ni espacios, y el mensaje no copia el valor. Los repositorios no usan el `from()`
+  nativo, que lanza `ValueError` (500 `SERVER_ERROR`). Se eligió frente a traducirlo en cada repositorio para
+  que la regla viva en un sitio. Precio: nada impide que un repositorio nuevo use `from()`; lo advierte el
+  comentario del método (decidido el 2026-12-07)
 - `RefreshToken` entidad separada de `VerificationToken` (ciclos de vida distintos); guarda userAgent e ip
 - `RefreshToken` guarda `rotatedAt`: un token renueva una sola vez y, usado, se queda guardado y marcado
   hasta que caduca, en vez de borrarse. Marcarlo dos veces conserva la primera fecha (decidido el 2026-12-07)

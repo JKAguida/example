@@ -121,4 +121,15 @@ final class RoleRepositoryTest extends RoleRepositoryContractTestCase
 
         $this->roles->findByRoleType(RoleType::Admin);
     }
+
+    /** Un tipo que el código no conoce es un dato corrupto (500 CORRUPTED_DATA), no un ValueError (ver RoleTypeTest). */
+    #[Test]
+    public function a_stored_role_type_the_code_does_not_know_is_corrupted_data(): void
+    {
+        Rows::role($this->pdo, self::ADMIN_ROLE_ID, 'jefe_role');
+
+        $this->expectException(CorruptedPersistedDataException::class);
+
+        $this->roles->findByRoleId(RoleId::fromString(self::ADMIN_ROLE_ID));
+    }
 }

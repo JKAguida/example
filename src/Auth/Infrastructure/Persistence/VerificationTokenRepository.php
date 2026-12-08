@@ -83,7 +83,7 @@ final class VerificationTokenRepository implements VerificationTokenRepositoryIn
             TokenId::fromString($verificationToken["tokenId"]),
             TokenValue::fromString($verificationToken["tokenValue"]),
             TokenExpiration::fromString($verificationToken["tokenExpiration"]),
-            TokenType::from($verificationToken["tokenType"]),
+            TokenType::fromString($verificationToken["tokenType"]),
             UserId::fromString($verificationToken["userId"])
         );
     }

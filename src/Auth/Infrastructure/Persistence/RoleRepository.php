@@ -60,7 +60,7 @@ final class RoleRepository implements RoleRepositoryInterface {
     private static function reconstitute(array $role):Role{
         return Role::reconstitute(
             RoleId::fromString($role["roleId"]),
-            RoleType::from($role["roleType"])
+            RoleType::fromString($role["roleType"])
         );
     }
 }

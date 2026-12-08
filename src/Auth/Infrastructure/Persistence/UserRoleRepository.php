@@ -39,7 +39,7 @@ final class UserRoleRepository implements UserRoleRepositoryInterface {
         foreach($roles_db as $row){
             $role = Role::reconstitute(
                 RoleId::fromString($row['roleId']),
-                RoleType::from($row['roleType'])
+                RoleType::fromString($row['roleType'])
             );
             $roles_entity[] = $role;
         }
