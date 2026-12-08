@@ -222,15 +222,9 @@ de `SmtpMailer` (el mensaje que arma sí tiene, desde el 2026-12-07), el `EventD
 (`public/index.php`: probarlo pide decidir antes cómo apunta la app a la base de tests y a un correo falso,
 porque `EnvironmentLoader` siempre lee el `.env`).
 
-**Lote del 2026-12-07: hallazgos vistos y sin decidir.** Los que tienen test incompleto lo dicen. Se
-deciden de uno en uno.
+**Lote del 2026-12-07: hallazgos vistos.** Desde el 2026-12-07 no queda ninguno sin decidir: abajo, lo
+pospuesto y lo hecho.
 
-- Fugas y seguridad:
-  - **El registro todavía deja saber si un email tiene cuenta** registrándose y después intentando entrar:
-    `NOT_VERIFIED` si el email estaba libre, `BAD_CREDENTIALS` si ya tenía cuenta (ejecutado por HTTP;
-    deja una cuenta sin confirmar y un correo por prueba). Cerrarlo choca con la fuga aceptada "cuenta no
-    confirmada" (ver Deuda): pendiente de decidir por el usuario. La otra vía, el tiempo de respuesta, se
-    cerró el 2026-12-07
 - Pendiente, pospuesto por el usuario el 2026-12-07: **un comando `migrate` en `bin/cli.php`** que aplique
   `database/migrations/` en orden y apunte las aplicadas (tabla `schema_migrations`). Primera decisión
   abierta: cómo sabe por dónde empezar en una base que ya existe sin esa tabla. Opción recomendada: marcarlo a
@@ -1083,8 +1077,15 @@ Principios que sostienen esa tabla:
 - **Logs de depuración**: `[DEBUG_ORIGIN]` por request, 2 `console.log` en `api.js` (uno imprime el
   access token). Se dejan a propósito durante el desarrollo
 - **Fugas aceptadas a propósito** (UX > OWASP estricto): `TOKEN_EXPIRED` y "cuenta no confirmada"
-  revelan que el token/la cuenta existen. Desde el 2026-12-07 "cuenta no confirmada" solo se le dice a quien
+    revelan que el token/la cuenta existen. Desde el 2026-12-07 "cuenta no confirmada" solo se le dice a quien
   acierta la contraseña
+- **Registrarse y después entrar dice si un email tenía cuenta** (aceptado por el usuario el 2026-12-07):
+  quien registra un email con su contraseña recibe al entrar `NOT_VERIFIED` si el email estaba libre y
+  `BAD_CREDENTIALS` si ya tenía cuenta. Cada prueba crea una cuenta sin confirmar y manda un correo al
+  buzón (el aviso de cuenta existente al dueño real), así que es lenta y se nota. Se descartaron responder
+  `BAD_CREDENTIALS` a una cuenta sin confirmar (mensaje engañoso para quien no confirmó) y una respuesta
+  genérica en el login (cambia lo que ve cualquiera que se equivoca de contraseña). La defensa de verdad es
+  limitar las peticiones, que la app no tiene
 - **Copia del perfil compartida, token por pestaña**: si dos personas usan el mismo navegador a la vez en
   dos pestañas, una puede ver el perfil de la otra mientras sus peticiones salen con su propio token. Se
   aceptó a cambio de no guardar el token en `localStorage`
