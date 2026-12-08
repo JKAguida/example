@@ -8,8 +8,10 @@ use App\Auth\Domain\ValueObject\TokenId;
 use App\Auth\Domain\ValueObject\TokenValue;
 use App\Auth\Domain\ValueObject\RefreshTokenExpiration;
 use App\Auth\Domain\ValueObject\UserId;
+use App\Shared\Domain\Exception\CorruptedPersistedDataException;
 
 use PDO;
+use DateTimeImmutable;
 
 final class RefreshTokenRepository implements RefreshTokenRepositoryInterface {
     public function __construct(private readonly PDO $pdo) {}
@@ -22,9 +24,15 @@ final class RefreshTokenRepository implements RefreshTokenRepositoryInterface {
             "userId"=>$refreshToken->userId()->value(),
             "userAgent"=>$refreshToken->userAgent(),
             "ip"=>$refreshToken->ip(),
+            "rotatedAt"=>$refreshToken->rotatedAt()?->format("Y-m-d H:i:s"),
         ];
-        $sql = "INSERT INTO refresh_tokens (tokenId, tokenValue, refreshTokenExpiration, userId, userAgent, ip)
-                VALUES (:tokenId, :tokenValue, :refreshTokenExpiration, :userId, :userAgent, :ip)";
+        // Inserta o actualiza, como UserRepository::save(). tokenId es la única clave única de la tabla,
+        // así que el duplicado solo puede ser la misma fila, y de ella solo cambia la marca de uso.
+        $sql = "INSERT INTO refresh_tokens (tokenId, tokenValue, refreshTokenExpiration, userId, userAgent, ip, rotatedAt)
+                VALUES (:tokenId, :tokenValue, :refreshTokenExpiration, :userId, :userAgent, :ip, :rotatedAt)
+                ON DUPLICATE KEY UPDATE
+                    rotatedAt = VALUES(rotatedAt)
+                ";
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($data);
     }
@@ -62,7 +70,19 @@ final class RefreshTokenRepository implements RefreshTokenRepositoryInterface {
         $stmt->execute($data);
     }
 
-    /** @param array{tokenId:string,tokenValue:string,refreshTokenExpiration:string,userId:string,userAgent:string,ip:string } $refreshToken */
+    // El "ahora" llega desde PHP y no se usa NOW(): la app escribe las fechas en UTC como texto y la
+    // sesión de MySQL puede estar en otra zona horaria. Así se compara texto de la app contra texto de la app.
+    public function deleteExpired(UserId $userId, DateTimeImmutable $now):void{
+        $data = [
+            "userId"=>$userId->value(),
+            "now"=>$now->format("Y-m-d H:i:s")
+        ];
+        $sql = "DELETE FROM refresh_tokens WHERE userId = :userId AND refreshTokenExpiration < :now";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($data);
+    }
+
+    /** @param array{tokenId:string,tokenValue:string,refreshTokenExpiration:string,userId:string,userAgent:string,ip:string,rotatedAt:?string } $refreshToken */
     private static function reconstitute(array $refreshToken):RefreshToken {
         return RefreshToken::reconstitute(
             TokenId::fromString($refreshToken["tokenId"]),
@@ -70,7 +90,21 @@ final class RefreshTokenRepository implements RefreshTokenRepositoryInterface {
             RefreshTokenExpiration::fromString($refreshToken["refreshTokenExpiration"]),
             UserId::fromString($refreshToken["userId"]),
             $refreshToken["userAgent"],
-            $refreshToken["ip"]
+            $refreshToken["ip"],
+            self::rotatedAt($refreshToken["rotatedAt"])
         );
+    }
+
+    // Viene de la base: una fecha que no se entiende es un dato corrupto, igual que en RefreshTokenExpiration.
+    private static function rotatedAt(?string $strDateTime):?DateTimeImmutable {
+        if($strDateTime === null) return null;
+        try {
+            return new DateTimeImmutable($strDateTime);
+        } catch (\Exception $e) {
+            throw new CorruptedPersistedDataException(
+                message:"La fecha de uso (rotatedAt) de la base de datos es inválida: " . $strDateTime,
+                previous:$e
+            );
+        }
     }
 }
