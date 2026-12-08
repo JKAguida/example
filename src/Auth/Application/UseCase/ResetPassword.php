@@ -36,6 +36,10 @@ final class ResetPassword {
         if(!$user) throw new CorruptedPersistedDataException("El ID del usuario obtenido, no es válido. ".$userId->value());
         $nwPasswordHashed = $this->passwordHasher->hash($rawPassword);
         $user->changePassword($nwPasswordHashed);
+        // El enlace llegó al buzón y la contraseña nueva la elige quien lo tiene: la cuenta queda confirmada.
+        // Es la salida del dueño de un email que otro registró con su propia contraseña (confirmar pide la
+        // contraseña de la cuenta, ver AccountConfirm).
+        $user->confirmAccount();
 
         $this->transactionManager->begin();
         try {

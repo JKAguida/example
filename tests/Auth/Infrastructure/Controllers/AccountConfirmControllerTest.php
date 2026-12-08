@@ -7,10 +7,12 @@ namespace Tests\Auth\Infrastructure\Controllers;
 use App\Auth\Application\UseCase\AccountConfirm;
 use App\Auth\Domain\Entity\User;
 use App\Auth\Domain\Entity\VerificationToken;
+use App\Auth\Domain\Exception\InvalidCredentialsException;
 use App\Auth\Domain\Exception\InvalidTokenException;
 use App\Auth\Domain\ValueObject\Email;
 use App\Auth\Domain\ValueObject\LastName;
 use App\Auth\Domain\ValueObject\Password;
+use App\Auth\Domain\ValueObject\RawPassword;
 use App\Auth\Domain\ValueObject\TokenExpiration;
 use App\Auth\Domain\ValueObject\TokenId;
 use App\Auth\Domain\ValueObject\TokenType;
@@ -31,6 +33,7 @@ use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use Tests\Doubles\Auth\Domain\Repository\InMemoryUserRepository;
 use Tests\Doubles\Auth\Domain\Repository\InMemoryVerificationTokenRepository;
+use Tests\Doubles\Auth\Domain\Service\FakePasswordHash;
 use Tests\Doubles\Shared\Application\Port\TransactionManagerSpy;
 
 /**
@@ -49,6 +52,8 @@ use Tests\Doubles\Shared\Application\Port\TransactionManagerSpy;
 #[UsesClass(PayloadValidator::class)]
 #[UsesClass(IncompletePayloadException::class)]
 #[UsesClass(InvalidTokenException::class)]
+#[UsesClass(InvalidCredentialsException::class)]
+#[UsesClass(RawPassword::class)]
 #[UsesClass(User::class)]
 #[UsesClass(VerificationToken::class)]
 #[UsesClass(UserId::class)]
@@ -63,6 +68,8 @@ use Tests\Doubles\Shared\Application\Port\TransactionManagerSpy;
 final class AccountConfirmControllerTest extends TestCase
 {
     private const USER_ID = '019aff3e-5a1b-7c2d-8e3f-4a5b6c7d8e9f';
+    /** La de la cuenta. Empieza y acaba en espacio, para que un recorte se note. */
+    private const PASSWORD = ' una contraseña cualquiera ';
 
     /** Un status que ninguna respuesta de estos tests usa: si sigue ahí, nadie respondió. */
     private const STATUS_NOT_SENT = 599;
@@ -93,7 +100,7 @@ final class AccountConfirmControllerTest extends TestCase
         $this->storeUnverifiedUser();
         $token = $this->storeConfirmationToken();
 
-        $this->handle($this->post(body: ['confirmation' => $token->tokenValue()->value()]));
+        $this->handle($this->post(body: ['confirmation' => $token->tokenValue()->value(), 'rawPassword' => self::PASSWORD]));
 
         self::assertTrue($this->storedUser()->isVerified());
         self::assertNull($this->tokens->findByTokenValue($token->tokenValue()), 'el token ya no debe servir');
@@ -105,7 +112,7 @@ final class AccountConfirmControllerTest extends TestCase
         $this->storeUnverifiedUser();
         $token = $this->storeConfirmationToken();
 
-        $this->handle($this->post(body: ['confirmation' => $token->tokenValue()->value()]));
+        $this->handle($this->post(body: ['confirmation' => $token->tokenValue()->value(), 'rawPassword' => self::PASSWORD]));
 
         self::assertSame(200, http_response_code());
         self::assertSame(
@@ -136,7 +143,7 @@ final class AccountConfirmControllerTest extends TestCase
         $error = $this->failureOf($this->post(body: $body, query: ['confirmation' => $token->tokenValue()->value()]));
 
         self::assertInstanceOf(IncompletePayloadException::class, $error);
-        self::assertSame(['missingFields' => ['confirmation']], $error->context());
+        self::assertContains('confirmation', $error->context()['missingFields']);
         self::assertFalse($this->storedUser()->isVerified());
         self::assertNotNull($this->tokens->findByTokenValue($token->tokenValue()), 'el token no se gastó');
         $this->assertNothingWasSent();
@@ -148,8 +155,38 @@ final class AccountConfirmControllerTest extends TestCase
         return [
             'petición sin cuerpo' => [null],
             'cuerpo JSON vacío' => [[]],
-            'cuerpo con otros campos' => [['token' => 'no es el campo que se espera']],
+            'cuerpo con otros campos' => [['token' => 'no es el campo que se espera', 'rawPassword' => self::PASSWORD]],
         ];
+    }
+
+    /** Confirmar pide también la contraseña de la cuenta (ver AccountConfirmTest): sin ella, el enlace no se gasta. */
+    #[Test]
+    public function without_the_password_the_payload_is_incomplete_and_the_token_is_not_spent(): void
+    {
+        $this->storeUnverifiedUser();
+        $token = $this->storeConfirmationToken();
+
+        $error = $this->failureOf($this->post(body: ['confirmation' => $token->tokenValue()->value()]));
+
+        self::assertInstanceOf(IncompletePayloadException::class, $error);
+        self::assertSame(['missingFields' => ['rawPassword']], $error->context());
+        self::assertFalse($this->storedUser()->isVerified());
+        self::assertNotNull($this->tokens->findByTokenValue($token->tokenValue()));
+        $this->assertNothingWasSent();
+    }
+
+    /** La contraseña llega al caso de uso tal como se escribió: recortada ya no es la de la cuenta. */
+    #[Test]
+    public function the_password_is_checked_as_it_was_typed(): void
+    {
+        $this->storeUnverifiedUser();
+        $token = $this->storeConfirmationToken();
+
+        $error = $this->failureOf($this->post(body: ['confirmation' => $token->tokenValue()->value(), 'rawPassword' => trim(self::PASSWORD)]));
+
+        self::assertInstanceOf(InvalidCredentialsException::class, $error);
+        self::assertFalse($this->storedUser()->isVerified());
+        $this->assertNothingWasSent();
     }
 
     /** Con un token en cada sitio manda el del cuerpo: el bueno de la query no rescata al malo del cuerpo. */
@@ -160,7 +197,7 @@ final class AccountConfirmControllerTest extends TestCase
         $token = $this->storeConfirmationToken();
 
         $error = $this->failureOf($this->post(
-            body: ['confirmation' => str_repeat('0a', 32)],
+            body: ['confirmation' => str_repeat('0a', 32), 'rawPassword' => self::PASSWORD],
             query: ['confirmation' => $token->tokenValue()->value()],
         ));
 
@@ -174,7 +211,7 @@ final class AccountConfirmControllerTest extends TestCase
     {
         $this->storeUnverifiedUser();
 
-        $error = $this->failureOf($this->post(body: ['confirmation' => str_repeat('0a', 32)]));
+        $error = $this->failureOf($this->post(body: ['confirmation' => str_repeat('0a', 32), 'rawPassword' => self::PASSWORD]));
 
         self::assertInstanceOf(InvalidTokenException::class, $error);
         self::assertFalse($this->storedUser()->isVerified());
@@ -194,7 +231,7 @@ final class AccountConfirmControllerTest extends TestCase
     private function handle(Request $request): void
     {
         $controller = new AccountConfirmController(
-            new AccountConfirm($this->tokens, $this->users, new TransactionManagerSpy()),
+            new AccountConfirm($this->tokens, $this->users, new FakePasswordHash(), new TransactionManagerSpy()),
             $request,
         );
 
@@ -230,7 +267,7 @@ final class AccountConfirmControllerTest extends TestCase
             UserName::fromString('Ana'),
             LastName::fromString('López'),
             Email::fromString('ana@example.com'),
-            Password::create('hash:actual:una contraseña cualquiera'),
+            Password::create(FakePasswordHash::currentHashOf(self::PASSWORD)),
             false,
             new DateTimeImmutable('2026-12-01 10:00:00'),
             new DateTimeImmutable('2026-12-01 10:00:00'),

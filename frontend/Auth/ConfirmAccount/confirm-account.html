@@ -11,11 +11,26 @@
 
 <body>
     <main class="main flex-center">
-        <div class="confirm-container flex-center">
+        <div class="spinner hidden" id="spinner"></div>
+        <div class="confirm-container flex-center hidden" id="confirm-container">
             <h1 class="heading">JK<strong>App</strong></h1>
-            <div class="spinner" id="spinner"></div>
-            <p class="confirm-msg" id="confirm-msg">Confirmando la cuenta...</p>
+            <p class="confirm-msg" id="confirm-msg"></p>
         </div>
+        <!-- Confirmar pide la contraseña de la cuenta: el enlace solo prueba que se tiene el buzón. -->
+        <form class="form hidden" id="form">
+            <h1 class="heading">Confirma tu cuenta en <strong>JKApp</strong></h1>
+            <div class="form__campo">
+                <label for="rawPassword" class="form__campo--label">Contraseña con la que te registraste</label>
+                <input type="password" name="rawPassword" id="rawPassword" class="form__campo--ipwd"
+                    placeholder="Ej. ********" autocomplete="current-password">
+            </div>
+            <div class="form__campo">
+                <button class="btn form__btn--primary" id="confirm-btn">Confirmar cuenta</button>
+            </div>
+            <div class="form__links flex-center">
+                <a href="../RecoverAccount/recover.html" class="form__links--link">¿No recuerdas la contraseña o no te registraste tú? <strong>Recupérala</strong></a>
+            </div>
+        </form>
     </main>
     <script src="confirm-account.js" type="module" ></script>
 </body>

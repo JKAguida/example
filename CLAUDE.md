@@ -186,7 +186,7 @@ caducó. Probado en una copia de la API: un token que no existe da 401 `TOKEN_IN
 parámetro 400 `INCOMPLETE_PAYLOAD`. De `ResetPassword`, que en una transacción guarda la contraseña
 nueva, gasta el token y cierra todas las sesiones del usuario (y ninguna de otro); que el token se mira
 antes que la contraseña; que una contraseña que no cumple la regla no gasta el token; y que no cambia
-nada más de la cuenta: una sin confirmar sigue sin confirmar (así estaba; quedó fijado tal cual).
+nada más de la cuenta salvo confirmarla (hasta el 2026-12-07 una sin confirmar seguía sin confirmar).
 Probado en una copia de la API con un token que no existe: 401 `TOKEN_INVALID`, también con una
 contraseña corta. No se probó un cambio de contraseña real por HTTP (haría falta un token, y pedirlo
 manda un correo). Límite conocido: cerrar las sesiones borra los refresh tokens, pero un access token
@@ -216,10 +216,7 @@ deciden de uno en uno.
     intentar entrar: `NOT_VERIFIED` si el email estaba libre, `BAD_CREDENTIALS` si ya tenía cuenta
     (ejecutado por HTTP; deja una cuenta sin confirmar y un correo por prueba). Y el tiempo: unos 160 ms
     con email nuevo frente a unos 2,5 ms con email existente, porque ese camino no calcula el hash
-  - **Una cuenta sin confirmar se puede quedar con otro.** Alguien registra el email ajeno con su
-    contraseña y no confirma; si el dueño usa el enlace de reenviar confirmación (el aviso de cuenta
-    existente lo incluye), verifica una cuenta cuya contraseña conoce el otro. Razonado, no ejecutado. Ya
-    pasaba con el primer correo de confirmación
+  
   
   - **El precio aceptado del refresh estricto se paga a menudo**: dos pestañas que renuevan a la vez
     (restaurar el navegador con dos pestañas de la app) cierran todo. La salida es un candado entre
@@ -271,6 +268,19 @@ deciden de uno en uno.
     por confirmar
   - `composer.json` no declara `ext-curl`; PHPUnit no fija UTC como los bootstraps
 
+- Hecho el 2026-12-07: **nadie puede quedarse con una cuenta registrando un email ajeno.** Quien registraba
+  el email de otro con su propia contraseña se quedaba con la cuenta en cuanto el dueño del buzón hacía
+  clic en el enlace de confirmación (el primero, o el de reenviar que trae el aviso de cuenta existente).
+  Ahora confirmar pide también la contraseña de la cuenta, y cambiar la contraseña con el enlace de
+  recuperación confirma la cuenta (ver Decisiones → Aplicación y → Frontend). Tests primero. Probado en una
+  copia de la API con su propia base `_wt_confirm` y cuentas inventadas, antes y después: antes, el enlace
+  confirmaba sin pedir nada y el atacante entraba con su contraseña; además, quien recuperaba la contraseña
+  de una cuenta sin confirmar seguía sin poder entrar (`NOT_VERIFIED`). Después, sin contraseña da 400, con
+  una que no es la de la cuenta 401 `BAD_CREDENTIALS` sin gastar el enlace, el atacante se queda en
+  `NOT_VERIFIED`, el dueño recupera la contraseña y entra, y quien sí se registró confirma con la suya. La
+  página nueva se probó en Node con un navegador de mentira (16 casos). **Falta recorrerla en el
+  navegador**: registrarse, abrir el enlace, escribir una contraseña equivocada (aviso y se puede repetir) y
+  después la buena
 - Hecho el 2026-12-07: **dos renovaciones a la vez con el mismo token ya se detectan.** Las dos leían la
   sesión sin usar y renovaban, porque entre leerla y marcarla no había bloqueo; con un `logout-all`
   simultáneo, la sesión nueva sobrevivía. Ahora `Refresh` marca la sesión con `markAsRotated()`, que es
@@ -569,6 +579,15 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
   del commit se borran la vieja y la nueva, la vieja primero, para que el siguiente intento de ese navegador
   no cuente como reutilización. Precio aceptado: dos pestañas que renuevan a la vez con la misma cookie
   cierran la sesión en todos los navegadores (decidido el 2026-12-07)
+- **Confirmar la cuenta pide el enlace y la contraseña de la cuenta.** El enlace prueba que se tiene el
+  buzón; la contraseña la eligió quien se registró, que pudo ser otro con un email ajeno. `AccountConfirm`
+  mira el token primero (sin enlace válido no se prueba ninguna contraseña) y después la contraseña, como el
+  login (`RawPassword::fromString`, sin recortar); si no coincide, 401 `BAD_CREDENTIALS` y el enlace no se
+  gasta. La salida del dueño que no conoce la contraseña es "recuperar contraseña": `ResetPassword` confirma
+  la cuenta, porque ese enlace también llegó al buzón y la contraseña nueva la elige quien lo tiene. Se
+  descartaron elegir la contraseña al confirmar en vez de al registrarse (cambia registro, CLI y alta por
+  admin) y los parches sin tocar la confirmación (el primer correo seguía confirmando la contraseña del
+  otro). Precio: un paso más al confirmar (decidido el 2026-12-07)
 - **El registro público no dice si un email tiene cuenta.** `RegisterUser` atrapa
   `EmailAlreadyExistsException`, hace rollback, busca la cuenta y despacha
   `RegistrationAttemptedWithExistingEmail`, del que cuelga el correo `SendExistingAccountNotice` (con el
@@ -713,6 +732,10 @@ Principios que sostienen esa tabla:
   recarga ante `hashchange` (otro enlace pegado en la misma pestaña). El token vive solo en memoria:
   recargar lo pierde (ver Estado). Front y API se despliegan juntos: un JS viejo en caché mandaría el token
   en la URL (decidido el 2026-12-07)
+- **La página de confirmar cuenta pide la contraseña** antes de llamar a `/auth/confirm` (no confirma sola al
+  cargar). Decide por el `code`: con `BAD_CREDENTIALS`, o sin respuesta del servidor, avisa y deja el
+  formulario para repetir con el mismo enlace; con otro 401 (enlace que no vale) manda a pedir otro correo. El
+  enlace "Recupérala" es la salida de quien no conoce la contraseña (decidido el 2026-12-07)
 - Access token en `sessionStorage` (por pestaña). Una pestaña nueva lo recupera con `/auth/refresh`, que
   solo necesita la cookie httpOnly. Se descartó `localStorage` para el token por la guía de OWASP
 - Copia del perfil en `localStorage` con fecha, solo para mostrar: nunca decide permisos. El guard no se

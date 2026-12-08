@@ -39,9 +39,9 @@ use Tests\Doubles\Shared\Application\Port\TransactionManagerSpy;
 
 /**
  * Cambiar la contraseña con el enlace del correo de recuperación. El token debe existir, ser de
- * recuperación y no haber caducado. Entonces, en una sola transacción: se guarda la contraseña nueva, el
- * token se gasta y se cierran todas las sesiones del usuario (quien tuviera la contraseña vieja se queda
- * fuera). Si algo falla antes de la transacción, no se toca nada.
+ * recuperación y no haber caducado. Entonces, en una sola transacción: se guarda la contraseña nueva, la
+ * cuenta queda confirmada, el token se gasta y se cierran todas las sesiones del usuario (quien tuviera la
+ * contraseña vieja se queda fuera). Si algo falla antes de la transacción, no se toca nada.
  */
 #[CoversClass(ResetPassword::class)]
 #[UsesClass(User::class)]
@@ -121,7 +121,7 @@ final class ResetPasswordTest extends TestCase
         self::assertNotNull($this->sessions->findByTokenValue($ofSomeoneElse->tokenValue()));
     }
 
-    /** Solo cambia la contraseña. En particular, una cuenta sin confirmar sigue sin confirmar. */
+    /** Aparte de la contraseña (y la confirmación, ver abajo), la cuenta no cambia. */
     #[Test]
     public function it_changes_nothing_else_of_the_account(): void
     {
@@ -134,7 +134,39 @@ final class ResetPasswordTest extends TestCase
         self::assertSame('Ana', $user->userName()->value());
         self::assertSame('López', $user->lastName()->value());
         self::assertSame('ana@example.com', $user->email()->value());
-        self::assertFalse($user->isVerified());
+    }
+
+    /**
+     * Una cuenta sin confirmar queda confirmada (desde el 2026-12-07; antes seguía sin confirmar). El enlace
+     * llegó al buzón, igual que el de confirmación, y la contraseña nueva la elige quien lo tiene: es la
+     * salida del dueño de un email que otro registró con su propia contraseña, porque confirmar pide la
+     * contraseña de la cuenta (ver AccountConfirmTest).
+     */
+    #[Test]
+    public function an_unverified_account_is_confirmed_by_setting_a_new_password(): void
+    {
+        $this->storeUser(verified: false);
+        $token = $this->storeToken(TokenType::PasswordRecovery, '+10 minutes');
+
+        $this->reset($token, self::NEW_PASSWORD);
+
+        self::assertTrue($this->storedUser()->isVerified());
+    }
+
+    /** Si la contraseña nueva no cumple la regla, tampoco se confirma: no cambia nada. */
+    #[Test]
+    public function an_unverified_account_stays_unverified_if_the_new_password_is_rejected(): void
+    {
+        $this->storeUser(verified: false);
+        $token = $this->storeToken(TokenType::PasswordRecovery, '+10 minutes');
+
+        try {
+            $this->reset($token, 'corta');
+            self::fail('Se esperaba que la contraseña corta se rechazara');
+        } catch (InvalidInputException) {
+        }
+
+        self::assertFalse($this->storedUser()->isVerified());
     }
 
     #[Test]
