@@ -32,6 +32,7 @@
         </testsuite>
         <testsuite name="integration">
             <directory>tests/Auth/Infrastructure</directory>
+            <directory>tests/Shared/Infrastructure</directory>
         </testsuite>
     </testsuites>
 
