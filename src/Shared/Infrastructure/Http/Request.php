@@ -29,6 +29,11 @@ final class Request{
             $bodyRecived = "";
         }
         $data = json_decode($bodyRecived,true);
+        // Un número, un texto o un booleano sueltos son JSON válido pero no traen campos: se tratan como un
+        // cuerpo que no sirve, igual que el JSON inválido. Sin esto, pasarlos a ?array era un TypeError (500).
+        if(!is_array($data)){
+            $data = null;
+        }
         $headers = self::getAuthorizationHeader();
         return new self(
             method:$request_method,

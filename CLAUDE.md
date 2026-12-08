@@ -97,7 +97,7 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   (`tests/Support/Database/`) se niega a tocar una base que no termine en `_test` (o lleve `_test_`) o que
   sea la de `DB_NAME`. Dos ejecuciones a la vez sobre la misma base: la segunda falla con el motivo y se
   usa otra con `DB_TEST_NAME`. También arrancan servidores `php -S` en puertos libres de `127.0.0.1`
-- `composer test` termina en "OK, but there were issues!" con 13 tests incompletos a propósito: son bugs
+- `composer test` termina en "OK, but there were issues!" con 10 tests incompletos a propósito: son bugs
   encontrados y sin decidir (ver Estado), y cada uno explica su fallo en la salida
 - **Migración `006`** (2026-12-07): añade `rotatedAt` a `refresh_tokens`. Sin ella el login y el refresh dan
   500. Aplicada en la base de este equipo el 2026-12-07
@@ -236,8 +236,7 @@ deciden de uno en uno.
 - Un error del cliente que sale como 500 en vez de 400 (todos ejecutados; cualquier visitante anónimo los
   provoca y cada uno deja una traza en el log):
   
-  - **Un cuerpo JSON que es un número, un texto o `true`**: `Request::create()` lanza `TypeError` en
-    cualquier ruta (test incompleto)
+  
   - **Una cookie mandada como lista** (`refreshTokenJKApp[]=x`): `CookieManager::get()` lanza `TypeError`
     en refresh y en los dos logout (test incompleto)
   - **Un navegador (User-Agent) de más de 500 caracteres**: `refresh_tokens.userAgent` es `VARCHAR(500)` y
@@ -274,6 +273,13 @@ deciden de uno en uno.
     por confirmar
   - `composer.json` no declara `ext-curl`; PHPUnit no fija UTC como los bootstraps
 
+- Hecho el 2026-12-07: **un cuerpo JSON que es un número, un texto o un booleano ya no da 500.**
+  `json_decode()` los devuelve tal cual y `Request::create()` los pasaba a un parámetro `?array`: `TypeError`
+  en cualquier ruta, también `/auth/me` y `refresh`, porque el contenedor crea la petición para todas.
+  Ahora se tratan como el JSON inválido: el cuerpo queda en `null` (ver Decisiones → HTTP). Test primero:
+  el de servidor real dejó de estar marcado como incompleto. Probado en una copia de la API, antes y
+  después: login y register con cuerpo `5`, `"hola"` y `true` pasan de 500 a 400 `INCOMPLETE_PAYLOAD`;
+  refresh y `/auth/me` sin credenciales, de 500 a 401 `TOKEN_INVALID`; ninguna línea de 5xx en el log
 - Hecho el 2026-12-07: **un campo que no es texto ya no da 500.** Una lista o un objeto donde va un texto
   pasaba `PayloadValidator` (solo miraba presencia) y el DTO lanzaba `TypeError`: 500 `SERVER_ERROR` y una
   traza en el log, al alcance de cualquier visitante anónimo en los 8 controllers que leen el cuerpo. Ahora
@@ -591,6 +597,10 @@ Principios que sostienen esa tabla:
 - Mutable solo en `setUserId()` (lo puebla el middleware). Es singleton por petición vía el Container,
   por eso middleware y controller comparten el objeto
 - `create()` desde superglobales / `reconstitute()` para pruebas — mismo patrón que las entidades
+- Un cuerpo que no sirve queda en `null`: vacío, JSON inválido o cortado, `null`, y también un número, un
+  texto o un booleano sueltos (JSON válido, pero sin campos). Las rutas que leen campos responden 400
+  `INCOMPLETE_PAYLOAD`; las demás no se enteran. Una lista JSON sí llega como array, y `PayloadValidator`
+  la trata como un cuerpo al que le faltan todos los campos (decidido el 2026-12-07)
 - Controllers = adaptadores primarios: validar payload → traducir a DTO → invocar Use Case → responder.
   Sin try/catch: las excepciones suben al handler del bootstrap
 - `HandlerInterface` (`execute(): void`) la implementan controllers **y** middlewares; los routers tipan

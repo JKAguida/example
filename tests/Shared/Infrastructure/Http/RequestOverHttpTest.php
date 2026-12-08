@@ -12,7 +12,6 @@ use PHPUnit\Framework\TestCase;
 use Tests\Support\Http\HttpClient;
 use Tests\Support\Http\HttpResponse;
 use Tests\Support\Http\LocalServer;
-use TypeError;
 
 /**
  * Request::create() lee la petición del entorno de PHP: las superglobales y php://input. Eso solo existe
@@ -82,22 +81,15 @@ final class RequestOverHttpTest extends TestCase
     }
 
     /**
-     * Un número, un texto o un booleano sueltos son JSON válido, pero no son un objeto con campos. Lo
-     * correcto es tratarlos como cualquier otro cuerpo que no sirve.
+     * Un número, un texto o un booleano sueltos son JSON válido, pero no son un objeto con campos: se tratan
+     * como cualquier otro cuerpo que no sirve. Hasta el 2026-12-07 json_decode() los devolvía tal cual,
+     * Request::create() los pasaba a un parámetro ?array y salía un TypeError: un 500 en cualquier ruta.
      */
     #[Test]
     #[DataProvider('jsonBodiesThatAreNotAnObject')]
     public function a_json_body_that_is_not_an_object_is_null_too(string $body): void
     {
         $response = self::send('POST', headers: self::JSON, body: $body);
-
-        if ($response->status === 500 && ($response->json()['threw'] ?? null) === TypeError::class) {
-            self::markTestIncomplete(
-                'Bug conocido: json_decode() devuelve el número, texto o booleano tal cual, y Request::create() '
-                . 'lo pasa a un parámetro ?array. Sale un TypeError, que en la app es un 500 SERVER_ERROR '
-                . 'por algo que mandó el cliente, en vez de un 400.'
-            );
-        }
 
         self::assertNull(self::seenBy($response)['body']);
     }
