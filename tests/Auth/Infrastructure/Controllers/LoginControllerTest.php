@@ -112,13 +112,7 @@ final class LoginControllerTest extends TestCase
         self::assertNull($envelope['metadata']);
     }
 
-    /**
-     * El mensaje va en un test aparte porque hoy tiene una errata ("sessión"). Se afirma el texto correcto
-     * y, mientras siga la errata, el test queda como incompleto en vez de darla por buena. Cualquier otro
-     * cambio del mensaje lo hace fallar.
-     * Al corregir la errata hay que quitar el `if`: si se queda, una vuelta atrás saldría como incompleta
-     * y no como fallo.
-     */
+    /** El front se lo enseña tal cual al usuario. Tuvo una errata ("sessión"), corregida el 2026-12-07. */
     #[Test]
     public function the_right_credentials_answer_with_the_login_message(): void
     {
@@ -126,9 +120,6 @@ final class LoginControllerTest extends TestCase
 
         $envelope = $this->responseTo($this->request(['email' => self::EMAIL, 'rawPassword' => self::PASSWORD]));
 
-        if ($envelope['msg'] === 'Inicio de sessión exitoso') {
-            self::markTestIncomplete('Errata en el mensaje de LoginController: dice "sessión" y debe decir "sesión".');
-        }
         self::assertSame('Inicio de sesión exitoso', $envelope['msg']);
     }
 

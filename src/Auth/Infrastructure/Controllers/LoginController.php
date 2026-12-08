@@ -27,7 +27,7 @@ final class LoginController implements HandlerInterface{
 
         $loginResponseDTO = $this->login->login($loginDTO);
         $response = new Response(
-            msg: "Inicio de sessión exitoso",
+            msg: "Inicio de sesión exitoso",
             data: [
                 "accessToken" => $loginResponseDTO->accessToken()
             ]

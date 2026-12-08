@@ -98,8 +98,8 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   (`tests/Support/Database/`) se niega a tocar una base que no termine en `_test` (o lleve `_test_`) o que
   sea la de `DB_NAME`. Dos ejecuciones a la vez sobre la misma base: la segunda falla con el motivo y se
   usa otra con `DB_TEST_NAME`. También arrancan servidores `php -S` en puertos libres de `127.0.0.1`
-- `composer test` termina en "OK, but there were issues!" con 3 tests incompletos a propósito: son bugs
-  encontrados y sin decidir (ver Estado), y cada uno explica su fallo en la salida
+- `composer test` termina en "OK, but there were issues!" con 1 test incompleto a propósito (la zona
+  horaria de MySQL): un bug encontrado y sin decidir (ver Estado), que explica su fallo en la salida
 - **Migración `006`** (2026-12-07): añade `rotatedAt` a `refresh_tokens`. Sin ella el login y el refresh dan
   500. Aplicada en la base de este equipo el 2026-12-07
 - Si el equipo usa una base que **ya tiene datos de antes del 2026-12-07**, revisar los ids: desde ese día
@@ -242,13 +242,18 @@ deciden de uno en uno.
     Quitarlos es una limpieza aparte (leído)
   - `CheckAuthMiddleware` ignora lo que va tras el token y rechaza dos espacios tras `Bearer` (fijado tal
     cual). `seed-roles` dos veces falla con una `PDOException` (leído)
-  - Textos: "Inicio de sessión exitoso" y "recibiras" (tests incompletos), "mas tarde" y "ya esta
-    registrado" en la tabla de errores, y el texto plano de los correos no lleva el enlace
+    - El texto plano de los correos (`AltBody`) no lleva el enlace: un cliente que solo muestra texto no
+    puede confirmar ni recuperar la cuenta
 - De los tests:
   - Dos ejecuciones a la vez sobre la base de tests: la segunda falla al momento en vez de esperar; está
     por confirmar
   - `composer.json` no declara `ext-curl`; PHPUnit no fija UTC como los bootstraps
 
+- Hecho el 2026-12-07: erratas de los mensajes que ve el usuario: "Inicio de sessión exitoso" (login),
+  "recibiras" (reenviar confirmación), y "intente mas tarde" y "El usuario ya esta registrado" (tabla de
+  errores). Tests primero: los dos incompletos dejaron de estarlo y los cuatro fallaron con el texto viejo. El
+  front decide por el `code` y ningún archivo suyo compara estos textos. Quedan sin tilde algunos mensajes
+  que solo van al log ("no esta definida") (2026-12-07)
 - Hecho el 2026-12-07: **sin `ORIGIN_ONE` la app ya no sigue como si nada.** Se leía con `getenv()` a secas
   en `CORSMiddleware` y en los 4 listeners de correo: CORS mandaba `Access-Control-Allow-Origin` vacío (no
   autorizaba a nadie) y los enlaces de los correos salían sin el dominio. Ahora los 5 sitios usan

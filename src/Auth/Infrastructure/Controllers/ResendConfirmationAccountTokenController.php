@@ -21,7 +21,7 @@ final class ResendConfirmationAccountTokenController implements HandlerInterface
 
         $this->useCase->execute($data['email']);
         $response = new Response(
-            msg:"Si los datos son correctos, recibiras un email para que confirmes tu cuenta"
+            msg:"Si los datos son correctos, recibirás un email para que confirmes tu cuenta"
         );
         $response->send();
     }

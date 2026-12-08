@@ -58,7 +58,7 @@ final class HandlerExceptionsTest extends TestCase
     /** Mensaje que llevan las excepciones de estos tests: va al log y el cliente no debe leerlo nunca. */
     private const ONLY_FOR_THE_LOG = 'detalle escrito solo para el log';
 
-    private const INTERNAL_ERROR = 'Ha ocurrido un error interno, intente mas tarde.';
+    private const INTERNAL_ERROR = 'Ha ocurrido un error interno, intente más tarde.';
     private const SERVER_ERROR = 'Ha ocurrido un error en el servidor.';
 
     /** El status HTTP es estado global del proceso: cada test parte de 200 y lo deja en 200. */
@@ -132,7 +132,7 @@ final class HandlerExceptionsTest extends TestCase
             ],
             'email ya registrado' => [
                 new EmailAlreadyExistsException($log), 409, 'UNIQUE_EXCEPTION',
-                'El usuario ya esta registrado.',
+                'El usuario ya está registrado.',
             ],
             'payload incompleto' => [
                 new IncompletePayloadException($log, ['email']), 400, 'INCOMPLETE_PAYLOAD',

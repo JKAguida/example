@@ -122,23 +122,12 @@ final class ResendConfirmationAccountTokenControllerTest extends TestCase
         self::assertSame($token->tokenValue()->value(), $event->tokenValue()->value());
     }
 
-    /**
-     * El mensaje va en un test aparte porque hoy le falta una tilde ("recibiras"), y el front se lo enseña
-     * tal cual al usuario. Se afirma el texto correcto y, mientras siga la errata, el test queda como
-     * incompleto en vez de darla por buena. Cualquier otro cambio del mensaje lo hace fallar.
-     * Al corregir la errata hay que quitar el `if`: si se queda, una vuelta atrás saldría como incompleta
-     * y no como fallo.
-     */
+    /** El front se lo enseña tal cual al usuario. Le faltaba una tilde ("recibiras"), corregida el 2026-12-07. */
     #[Test]
     public function it_answers_with_a_message_that_does_not_say_whether_the_account_exists(): void
     {
         $envelope = $this->responseTo($this->request(['email' => self::ANAS_EMAIL]));
 
-        if ($envelope['msg'] === 'Si los datos son correctos, recibiras un email para que confirmes tu cuenta') {
-            self::markTestIncomplete(
-                'Errata en el mensaje de ResendConfirmationAccountTokenController: dice "recibiras" y debe decir "recibirás".',
-            );
-        }
         self::assertSame('Si los datos son correctos, recibirás un email para que confirmes tu cuenta', $envelope['msg']);
     }
 

@@ -28,12 +28,12 @@ final class HandlerExceptions {
         CorruptedPersistedDataException::class => [
             'status_code' => 500,
             'code' => 'CORRUPTED_DATA',
-            'msg' => 'Ha ocurrido un error interno, intente mas tarde.'
+            'msg' => 'Ha ocurrido un error interno, intente más tarde.'
         ],
         BadConfigurationException::class => [
             'status_code' => 500,
             'code' => 'BAD_CONFIGURATION',
-            'msg' => 'Ha ocurrido un error interno, intente mas tarde.'
+            'msg' => 'Ha ocurrido un error interno, intente más tarde.'
         ],
         InvalidInputException::class => [
             'status_code' => 400,
@@ -48,7 +48,7 @@ final class HandlerExceptions {
         EmailAlreadyExistsException::class => [
             'status_code'=> 409,
             'code' => 'UNIQUE_EXCEPTION',
-            'msg' => 'El usuario ya esta registrado.'
+            'msg' => 'El usuario ya está registrado.'
         ],
         InvalidCredentialsException::class => [
             'status_code'=> 401,
