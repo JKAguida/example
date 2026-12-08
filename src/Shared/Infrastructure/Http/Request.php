@@ -41,7 +41,7 @@ final class Request{
             body:$data,
             query:$_GET,
             ip:$_SERVER['REMOTE_ADDR'],
-            userAgent: isset($_SERVER['HTTP_USER_AGENT']) ? $_SERVER['HTTP_USER_AGENT'] : 'unknown',
+            userAgent: isset($_SERVER['HTTP_USER_AGENT']) ? self::cleanUserAgent($_SERVER['HTTP_USER_AGENT']) : 'unknown',
             authorization:$headers
         );
     }
@@ -89,6 +89,20 @@ final class Request{
     public function userAgent():string {return $this->userAgent; }
     public function authorization():?string {return $this->authorization; }
     public function userId():?string {return $this->userId; }
+
+    /** El largo de la columna refresh_tokens.userAgent, en caracteres. */
+    private const USER_AGENT_MAX_LENGTH = 500;
+
+    /**
+     * El navegador llega tal cual de la cabecera y se guarda con la sesión en `refresh_tokens.userAgent`
+     * (VARCHAR(500), utf8mb4). MySQL en modo estricto rechaza lo que no cabe o no es UTF-8 válido, y el login
+     * o el refresh daban 500. Solo sirve para mostrarlo, así que se deja listo aquí: los bytes inválidos se
+     * cambian por "?" y se corta a 500 caracteres (no bytes). En PHP 8.3 mb_substr() ya cambia los bytes
+     * inválidos, pero su documentación no lo promete y el proyecto admite PHP 8.1: mb_scrub() lo hace explícito.
+     */
+    private static function cleanUserAgent(string $userAgent):string {
+        return mb_substr(mb_scrub($userAgent, 'UTF-8'), 0, self::USER_AGENT_MAX_LENGTH, 'UTF-8');
+    }
 
     private static function getAuthorizationHeader():?string {
         $headers = null;

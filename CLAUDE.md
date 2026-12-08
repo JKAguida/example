@@ -231,9 +231,7 @@ deciden de uno en uno.
   
   
   
-  - **Un navegador (User-Agent) de más de 500 caracteres**: `refresh_tokens.userAgent` es `VARCHAR(500)` y
-    MySQL en modo estricto lo rechaza, así que el login y el refresh darían 500 (leído; el rechazo está
-    fijado en el test del adaptador)
+  
   - **`Router::resolve()` con una ruta sin barra** lanza el aviso "Undefined array key 1" antes del 404
     (test incompleto)
   - Un `roleType` o `tokenType` desconocido en la base sale como `ValueError` (500 `SERVER_ERROR`) y no
@@ -268,6 +266,14 @@ deciden de uno en uno.
     por confirmar
   - `composer.json` no declara `ext-curl`; PHPUnit no fija UTC como los bootstraps
 
+- Hecho el 2026-12-07: **un User-Agent largo o que no es UTF-8 ya no da 500.** `refresh_tokens.userAgent` es
+  `VARCHAR(500)` en utf8mb4 y MySQL en modo estricto rechaza lo que no cabe (error 1406) o no es UTF-8 válido
+  (1366, también una "ñ" en Latin-1), así que el login y el refresh daban 500. Solo con la contraseña correcta
+  o una cookie válida: no lo provocaba un anónimo, pero sí cualquiera con su propia cuenta. Ahora `Request`
+  lo limpia a la entrada (ver Decisiones → HTTP). Tests primero, en proceso y con servidor real. Probado en una
+  copia de la API con su propia base y cuentas inventadas, antes y después: login con 501 caracteres o con un
+  byte `\xFF`, de 500 a 200, y el refresh con el mismo navegador también 200; se guardan 500 caracteres y
+  `Mozilla ? Firefox`; ningún 5xx en el log
 - Hecho el 2026-12-07: **cerrar sesión con una cookie robada y ya renovada saca al ladrón.** `Logout` solo
   borraba esa fila: la sesión que el ladrón obtuvo al renovar seguía viva y ya nadie presentaba el token
   viejo. Ahora se trata como reutilización y cierra todas las sesiones del usuario (ver Decisiones →
@@ -663,6 +669,15 @@ Principios que sostienen esa tabla:
   nunca manda una lista donde va un texto, así que no necesita otra salida. Se descartó atrapar `TypeError`
   en `HandlerExceptions` (un bug nuestro saldría como culpa del cliente). Precio: un número o un booleano
   (`"rawPassword": 12345678`), que PHP convertía en texto, ahora es un 400 (decidido el 2026-12-07)
+- **`Request::create()` deja el User-Agent como UTF-8 válido de 500 caracteres como mucho**: `mb_scrub` cambia
+  los bytes inválidos por "?" y `mb_substr` corta por caracteres, no por bytes. Es lo que cabe en
+  `refresh_tokens.userAgent`, y así la entidad y cualquier uso futuro (un `json_encode` de las sesiones
+  activas) reciben texto válido. Se eligió frente a recortar en el repositorio (la entidad llevaría un valor
+  que no se puede guardar) y frente a un 400 (un dato que solo se muestra no debe impedir entrar). Precio:
+  `Request` conoce el largo de una columna (constante `USER_AGENT_MAX_LENGTH`), y si la columna cambia hay
+  que cambiarla. En PHP 8.3 `mb_substr` ya limpia los bytes por su cuenta (el mutante "sin `mb_scrub`"
+  sobrevive); se deja explícito porque la documentación no lo promete. `reconstitute()` no lo limpia: los
+  tests le pasan lo que quieren (decidido el 2026-12-07)
 - **Los tokens de verificación van en el cuerpo JSON de un POST** (campo `confirmation`), nunca en la query:
   el servidor web escribe la URL en su registro de accesos. `/auth/confirm` y `/auth/verify-reset-token` son
   POST aunque la segunda no cambie nada, porque un GET no lleva cuerpo; por GET dan 404. Los controllers no

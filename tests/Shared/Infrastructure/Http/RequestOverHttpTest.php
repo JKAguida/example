@@ -186,6 +186,29 @@ final class RequestOverHttpTest extends TestCase
         self::assertSame('Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0', $seen['userAgent']);
     }
 
+    /**
+     * Lo que llega de verdad por la cabecera: largo o con bytes que no son UTF-8. Request lo deja como texto
+     * válido de 500 caracteres como mucho (ver RequestTest). Con bytes inválidos el script de prueba ni
+     * siquiera podía responder: json_encode() falla con ellos.
+     */
+    #[Test]
+    #[DataProvider('browserHeadersThatNeedCleaning')]
+    public function a_browser_header_that_is_too_long_or_not_utf8_arrives_clean(string $header, string $expected): void
+    {
+        $seen = self::seenIn('GET', headers: ['User-Agent: ' . $header]);
+
+        self::assertSame($expected, $seen['userAgent']);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function browserHeadersThatNeedCleaning(): array
+    {
+        return [
+            '501 caracteres'          => [str_repeat('a', 501), str_repeat('a', 500)],
+            'un byte que no es UTF-8' => ["Mozilla \xFF Firefox", 'Mozilla ? Firefox'],
+        ];
+    }
+
     #[Test]
     public function without_a_user_agent_header_the_browser_is_unknown(): void
     {

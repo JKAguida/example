@@ -190,6 +190,38 @@ final class RequestTest extends TestCase
         self::assertSame('Mozilla/5.0 (X11; Linux x86_64)', Request::create()->userAgent());
     }
 
+    /**
+     * El navegador se guarda con la sesión en una columna de 500 caracteres en UTF-8, y MySQL en modo estricto
+     * rechaza lo que no cabe o no es UTF-8 válido: el login y el refresh daban 500. Request lo deja listo a la
+     * entrada: los bytes inválidos se cambian por "?" y se corta a 500 caracteres (decidido el 2026-12-07).
+     */
+    #[Test]
+    #[DataProvider('browsersThatNeedCleaning')]
+    public function the_browser_is_left_as_valid_utf8_of_at_most_500_characters(string $header, string $expected): void
+    {
+        $_SERVER['HTTP_USER_AGENT'] = $header;
+
+        $browser = Request::create()->userAgent();
+
+        self::assertSame($expected, $browser);
+        self::assertTrue(mb_check_encoding($browser, 'UTF-8'));
+        self::assertLessThanOrEqual(500, mb_strlen($browser, 'UTF-8'));
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function browsersThatNeedCleaning(): array
+    {
+        return [
+            '501 caracteres'                     => [str_repeat('a', 501), str_repeat('a', 500)],
+            'muy largo'                          => [str_repeat('Mozilla ', 2000), mb_substr(str_repeat('Mozilla ', 2000), 0, 500)],
+            '500 caracteres de dos bytes caben'  => [str_repeat('ñ', 500), str_repeat('ñ', 500)],
+            '501 de dos bytes: se corta por letras, no por bytes' => [str_repeat('ñ', 501), str_repeat('ñ', 500)],
+            'un byte que no es UTF-8'            => ["Mozilla \xFF Firefox", 'Mozilla ? Firefox'],
+            'una ñ en Latin-1'                   => ["Espa\xF1a", 'Espa?a'],
+            'un carácter de 4 bytes cortado'     => ["Mozilla \xF0\x9F\x98", 'Mozilla ?'],
+        ];
+    }
+
     /** La cabecera User-Agent es opcional (curl puede no mandarla): el login no debe romperse por eso. */
     #[Test]
     public function a_request_without_the_browser_header_calls_it_unknown(): void

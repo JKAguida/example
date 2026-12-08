@@ -232,11 +232,10 @@ final class RefreshTokenRepositoryTest extends RefreshTokenRepositoryContractTes
     }
 
     /**
-     * Así está (fijado tal cual el 2026-12-07; a quién le toca limitarlo está sin decidir). El User-Agent
-     * llega de la cabecera de la petición sin ningún límite y la columna admite 500 caracteres. Con uno más
-     * MySQL, en modo estricto (el de por defecto), no lo recorta: rechaza la fila. En Login y Refresh eso
-     * es un 500 para quien mande una cabecera así de larga, con las credenciales correctas. El fake acepta
-     * cualquier largo.
+     * La columna admite 500 caracteres y con uno más MySQL, en modo estricto (el de por defecto), no lo
+     * recorta: rechaza la fila. Por eso Request deja el User-Agent en 500 caracteres de UTF-8 válido a la
+     * entrada (decidido el 2026-12-07, ver RequestTest); antes, en Login y Refresh, una cabecera así de larga
+     * con las credenciales correctas daba un 500. El adaptador no recorta y el fake acepta cualquier largo.
      */
     #[Test]
     public function a_user_agent_longer_than_the_column_is_rejected_not_cut(): void
