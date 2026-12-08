@@ -4,6 +4,9 @@ import { toast } from "../../shared/toast.js";
 
 
 window.document.addEventListener('DOMContentLoaded', init);
+// Si se abre otro enlace del correo en esta misma pestaña solo cambia lo que va tras "#", y el navegador no
+// recarga la página por eso. Se recarga aquí, para que ese token también se lea y se quite de la barra.
+window.addEventListener('hashchange', () => window.location.reload());
 
 let spinner = null;
 let confirmContainer = null;
@@ -30,19 +33,26 @@ async function init() {
             msgs: ["Este campo no puede ir vacío"]
         }
     }
-    const { confirmation } = extractParamsFromURL();
+    const confirmation = takeTokenFromHash();
     const isValid = await validateTokenAndShowResult(confirmation);
     if (isValid) {
         setupFormSubmit(confirmation);
     }
 }
 
-function extractParamsFromURL() {
-    const params = new URLSearchParams(window.location.search);
-    const allParams = Object.fromEntries(params);
-    //console.log("[DEBUG_PARAMS]: ", params);
-    //console.log("[DEBUG__ALL_PARAMS]: ", allParams);
-    return allParams;
+/**
+ * El enlace del correo trae el token tras "#" (...reset-password.html#confirmation=<token>). El navegador
+ * no manda esa parte al servidor, así que el token no queda en ningún registro de accesos. Se lee y se
+ * quita de la barra de direcciones enseguida, para que no se quede a la vista ni viaje con la URL si
+ * alguien la copia. Devuelve null si el enlace no lo trae.
+ *
+ * Desde ese momento el token solo vive en la memoria de esta página: si se recarga, hay que volver a
+ * abrir el enlace del correo.
+ */
+function takeTokenFromHash() {
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    window.history.replaceState(null, '', window.location.pathname);
+    return params.get('confirmation');
 }
 
 async function validateTokenAndShowResult(confirmation) {
@@ -53,7 +63,8 @@ async function validateTokenAndShowResult(confirmation) {
         return false;
     }
 
-    const response = await fetchAPI(`/auth/verify-reset-token?confirmation=${confirmation}`, null, 'GET');
+    // El token va en el cuerpo, no en la URL: el servidor escribe la URL entera en su registro de accesos.
+    const response = await fetchAPI('/auth/verify-reset-token', { confirmation }, 'POST');
     spinner.classList.add("hidden");
     confirmMsg.innerText = response.data?.msg || response.error;
 
@@ -76,12 +87,13 @@ function setupFormSubmit(token) {
         validateFormFields();
         if ([...form.getElementsByClassName("error")].length > 0) return;
         const dataToSend = {
+            confirmation: token,
             rawPassword: resetForm.rawPassword.element.value
         }
         spinner.classList.remove("hidden");
         form.classList.add("hidden");
         //console.log("[DEBUG_DATA_TO_SEND]: ", dataToSend);
-        const response = await fetchAPI(`/auth/reset-password?confirmation=${token}`, dataToSend, "POST");
+        const response = await fetchAPI('/auth/reset-password', dataToSend, "POST");
         if (!response.ok) {
             toast(null, "error", response.data?.msg || response.error);
         }

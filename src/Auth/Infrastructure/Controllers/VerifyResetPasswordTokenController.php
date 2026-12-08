@@ -15,10 +15,11 @@ final class VerifyResetPasswordTokenController implements HandlerInterface{
     ) {}
 
     public function execute():void {
-        PayloadValidator::validate($this->req->query(),['confirmation']);
-        $token = $this->req->query()['confirmation'];
+        // El token se lee del cuerpo, nunca de la URL: el servidor web la escribe entera en su registro de accesos.
+        $data = $this->req->body();
+        PayloadValidator::validate($data,['confirmation']);
 
-        $this->tokenConfirm->verifyToken($token);
+        $this->tokenConfirm->verifyToken($data['confirmation']);
         $response = new Response(
             "Token válido, puede continuar con el cambio de contraseña."
         );
