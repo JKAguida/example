@@ -37,6 +37,17 @@ final class RefreshTokenRepository implements RefreshTokenRepositoryInterface {
         $stmt->execute($data);
     }
 
+    public function markAsRotated(TokenId $tokenId, DateTimeImmutable $at):bool{
+        // Comprobar y marcar en una sola sentencia. InnoDB bloquea la fila: si otra transacción la está
+        // marcando, esta espera a que termine y entonces ya no la encuentra sin marcar (0 filas).
+        $sql = "UPDATE refresh_tokens SET rotatedAt = :at WHERE tokenId = :tokenId AND rotatedAt IS NULL";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute([
+            "tokenId"=>$tokenId->value(),
+            "at"=>$at->format("Y-m-d H:i:s"),
+        ]);
+        return $stmt->rowCount() === 1;
+    }
     public function findByTokenValue(TokenValue $tokenValue):?RefreshToken{
         $data = [
             "tokenValue"=>$tokenValue->value()

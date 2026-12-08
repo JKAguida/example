@@ -34,6 +34,17 @@ class InMemoryRefreshTokenRepository implements RefreshTokenRepositoryInterface
             : self::copy($stored, $refreshToken->rotatedAt());
     }
 
+    public function markAsRotated(TokenId $tokenId, DateTimeImmutable $at): bool
+    {
+        $stored = $this->tokens[$tokenId->value()] ?? null;
+        if ($stored === null || $stored->wasRotated()) {
+            return false;
+        }
+        $this->tokens[$tokenId->value()] = self::copy($stored, $at);
+
+        return true;
+    }
+
     public function findByTokenValue(TokenValue $tokenValue): ?RefreshToken
     {
         foreach ($this->tokens as $stored) {

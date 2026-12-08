@@ -14,8 +14,10 @@ use App\Auth\Infrastructure\Persistence\RefreshTokenRepository;
 use App\Shared\Domain\Exception\CorruptedPersistedDataException;
 use App\Shared\Domain\ValueObject\UUIDv7;
 use App\Shared\Infrastructure\Bootstrap\EnvironmentLoader;
+use DateTimeImmutable;
 use PDO;
 use PDOException;
+use PDOStatement;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -105,6 +107,89 @@ final class RefreshTokenRepositoryTest extends RefreshTokenRepositoryContractTes
         $stored = $this->sessions->findByTokenValue(self::value('a'));
         self::assertSameSession($session, $stored);
         self::assertTrue($stored->wasRotated(), 'la marca de uso sí se guarda');
+    }
+
+    /**
+     * Lo que el contrato no puede ver: dos peticiones a la vez. La otra petición es un proceso aparte que
+     * intenta marcar la misma sesión mientras este test la tiene marcada y sin confirmar. Tiene que esperar
+     * el bloqueo de la fila y, cuando este confirma, responder que no la marcó: de dos renovaciones
+     * simultáneas con el mismo token solo una cuenta. Una versión que leyera primero y actualizara después
+     * vería la sesión sin marcar (lo no confirmado no se ve) y respondería que sí.
+     */
+    #[Test]
+    public function a_second_process_that_marks_the_same_session_at_the_same_time_waits_and_is_told_no(): void
+    {
+        $this->sessions->save(self::session(self::SESSION_A, 'a', $this->ramon));
+        $id = TokenId::fromString(self::SESSION_A);
+
+        $this->pdo->beginTransaction();
+        $child = null;
+        try {
+            self::assertTrue($this->sessions->markAsRotated($id, new DateTimeImmutable('2030-05-06 07:08:09')));
+            $child = self::startChild(self::SESSION_A, '2030-05-06 07:08:10');
+            self::waitUntilAnUpdateIsWaiting();
+        } finally {
+            $this->pdo->commit();
+        }
+        $result = self::outputOf($child);
+
+        self::assertSame(['marked' => false], $result, 'llegó tarde: la sesión ya estaba marcada');
+        self::assertSame('2030-05-06 07:08:09', $this->storedSession('a')->rotatedAt()?->format('Y-m-d H:i:s'));
+    }
+
+    /** @return array{0: resource, 1: resource} el proceso y su salida */
+    private static function startChild(string $tokenId, string $at): array
+    {
+        $env = getenv();
+        $env['DB_TEST_NAME'] = TestDatabase::nameInUse();
+        $process = proc_open(
+            [PHP_BINARY, dirname(__DIR__, 3) . '/Support/Database/fixtures/mark-as-rotated.php', $tokenId, $at],
+            [1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+            null,
+            $env,
+        );
+        self::assertIsResource($process, 'no se pudo lanzar el proceso hijo');
+
+        return [$process, $pipes[1]];
+    }
+
+    /** Espera (hasta 5 s) a que el hijo esté parado en su UPDATE: así se sabe que le llegó el bloqueo. */
+    private static function waitUntilAnUpdateIsWaiting(): void
+    {
+        $observer = TestDatabase::secondConnection();
+        $deadline = microtime(true) + 5;
+        do {
+            $statement = $observer->query(
+                "SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE INFO LIKE 'UPDATE refresh_tokens SET rotatedAt%'"
+            );
+            self::assertInstanceOf(PDOStatement::class, $statement, 'no se pudo consultar la lista de procesos de MySQL');
+            $waiting = (int) $statement->fetchColumn();
+            if ($waiting > 0) {
+                return;
+            }
+            usleep(20_000);
+        } while (microtime(true) < $deadline);
+
+        self::fail('El proceso hijo no llegó a esperar el bloqueo en 5 segundos');
+    }
+
+    /**
+     * @param ?array{0: resource, 1: resource} $child
+     * @return array<string, mixed>
+     */
+    private static function outputOf(?array $child): array
+    {
+        self::assertNotNull($child);
+        [$process, $stdout] = $child;
+        $output = (string) stream_get_contents($stdout);
+        fclose($stdout);
+        proc_close($process);
+
+        $decoded = json_decode($output, true);
+        self::assertIsArray($decoded, 'el proceso hijo no respondió JSON: ' . $output);
+
+        return $decoded;
     }
 
     /** El fake lo acepta: no tiene clave foránea. */

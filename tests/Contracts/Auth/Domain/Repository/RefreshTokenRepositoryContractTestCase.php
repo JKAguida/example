@@ -160,6 +160,58 @@ abstract class RefreshTokenRepositoryContractTestCase extends TestCase
         self::assertNotNull($this->sessions->findByTokenValue(self::value('c')), 'la de Begoña sigue');
     }
 
+    /** Marcar una sesión sin usar la deja marcada con esa fecha y responde que sí la marcó. */
+    #[Test]
+    public function marking_a_session_that_was_not_used_marks_it_and_says_so(): void
+    {
+        $this->sessions->save(self::session(self::SESSION_A, 'a', $this->ramon));
+
+        $marked = $this->sessions->markAsRotated(TokenId::fromString(self::SESSION_A), new DateTimeImmutable('2030-05-06 07:08:09'));
+
+        self::assertTrue($marked);
+        self::assertSame('2030-05-06 07:08:09', $this->storedSession('a')->rotatedAt()?->format('Y-m-d H:i:s'));
+    }
+
+    /** Solo esa sesión: las otras del mismo usuario (otros navegadores) siguen sin usar. */
+    #[Test]
+    public function marking_a_session_leaves_the_other_sessions_of_the_user_unmarked(): void
+    {
+        $this->sessions->save(self::session(self::SESSION_A, 'a', $this->ramon));
+        $this->sessions->save(self::session(self::SESSION_B, 'b', $this->ramon));
+
+        $this->sessions->markAsRotated(TokenId::fromString(self::SESSION_A), new DateTimeImmutable('2030-05-06 07:08:09'));
+
+        self::assertFalse($this->storedSession('b')->wasRotated());
+    }
+
+    /**
+     * La segunda vez no: es lo que hace que de dos renovaciones con el mismo token solo una cuente. La
+     * fecha que queda es la de la primera.
+     */
+    #[Test]
+    public function marking_a_session_already_used_says_no_and_keeps_the_first_date(): void
+    {
+        $this->sessions->save(self::session(self::SESSION_A, 'a', $this->ramon));
+        $this->sessions->markAsRotated(TokenId::fromString(self::SESSION_A), new DateTimeImmutable('2030-05-06 07:08:09'));
+
+        $markedAgain = $this->sessions->markAsRotated(TokenId::fromString(self::SESSION_A), new DateTimeImmutable('2030-05-06 08:00:00'));
+
+        self::assertFalse($markedAgain);
+        self::assertSame('2030-05-06 07:08:09', $this->storedSession('a')->rotatedAt()?->format('Y-m-d H:i:s'));
+    }
+
+    /** Una sesión que ya no está (se cerró mientras tanto) tampoco se marca, y no aparece ninguna. */
+    #[Test]
+    public function marking_a_session_that_does_not_exist_says_no_and_creates_nothing(): void
+    {
+        $this->sessions->save(self::session(self::SESSION_A, 'a', $this->ramon));
+
+        $marked = $this->sessions->markAsRotated(TokenId::fromString(self::UNKNOWN_SESSION), new DateTimeImmutable());
+
+        self::assertFalse($marked);
+        self::assertFalse($this->storedSession('a')->wasRotated(), 'la otra sesión sigue sin marcar');
+    }
+
     #[Test]
     public function deleting_all_for_a_user_without_sessions_changes_nothing(): void
     {

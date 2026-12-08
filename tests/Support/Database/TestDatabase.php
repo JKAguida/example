@@ -87,6 +87,24 @@ final class TestDatabase
         return $second;
     }
 
+    /** El nombre de la base de tests que usa esta ejecución, para pasárselo a un proceso hijo. */
+    public static function nameInUse(): string
+    {
+        self::connection();
+
+        return self::name()->value();
+    }
+
+    /**
+     * Para un proceso hijo que lanza un test (dos peticiones a la vez): una conexión a la base de tests que
+     * ya preparó el proceso de PHPUnit. El nombre le llega en DB_TEST_NAME y pasa el mismo seguro que
+     * siempre, pero no pide el turno (lo tiene el padre) ni reconstruye la base.
+     */
+    public static function connectionForAChildProcess(): PDO
+    {
+        return self::open(self::name());
+    }
+
     private static function connection(): PDO
     {
         if (self::$connection === null) {

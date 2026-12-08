@@ -339,10 +339,18 @@ final class RefreshTest extends TestCase
         $sessions = new class extends InMemoryRefreshTokenRepository {
             public string $failAt = '';
 
+            public function markAsRotated(TokenId $tokenId, DateTimeImmutable $at): bool
+            {
+                if ($this->failAt === 'marcar la vieja') {
+                    throw new RuntimeException('la base no responde');
+                }
+
+                return parent::markAsRotated($tokenId, $at);
+            }
+
             public function save(RefreshToken $refreshToken): void
             {
-                $step = $refreshToken->wasRotated() ? 'marcar la vieja' : 'guardar la nueva';
-                if ($this->failAt === $step) {
+                if ($this->failAt === 'guardar la nueva') {
                     throw new RuntimeException('la base no responde');
                 }
                 parent::save($refreshToken);
@@ -514,6 +522,89 @@ final class RefreshTest extends TestCase
         $this->refreshExpecting(InvalidTokenException::class);
 
         self::assertNotNull($this->sessions->findByTokenValue($otherDevice->tokenValue()));
+    }
+
+    /**
+     * Dos peticiones a la vez con el mismo token: las dos lo leen sin usar, pero solo una consigue marcarlo
+     * (markAsRotated() es atómico). La que llega tarde es una reutilización como cualquier otra: se cierran
+     * todas las sesiones del usuario, también la que acaba de abrir la otra petición, y no se crea ninguna.
+     * Aquí la "otra petición" es una subclase del fake que marca la sesión justo antes que esta.
+     */
+    #[Test]
+    public function if_another_request_renews_with_the_same_token_at_the_same_time_every_session_is_closed(): void
+    {
+        $this->sessions = new class extends InMemoryRefreshTokenRepository {
+            public function markAsRotated(TokenId $tokenId, DateTimeImmutable $at): bool
+            {
+                parent::markAsRotated($tokenId, $at);
+
+                return parent::markAsRotated($tokenId, $at);
+            }
+        };
+        $session = $this->storeSession('+3 days');
+        $otherDevice = $this->storeSession('+5 days');
+        $this->browserSendsSession($session);
+
+        $error = $this->failureOfRefresh();
+
+        self::assertInstanceOf(InvalidTokenException::class, $error);
+        self::assertStringNotContainsString($session->tokenValue()->value(), $error->getMessage());
+        self::assertSame(0, $this->sessions->count(), 'ni la vieja, ni una nueva, ni la del otro navegador');
+        self::assertNull($this->sessions->findByTokenValue($otherDevice->tokenValue()));
+        self::assertSame([], $this->cookies->sets(), 'no se manda ninguna cookie nueva');
+        self::assertNull($this->cookies->get(self::COOKIE), 'la cookie se borra');
+    }
+
+    /**
+     * Si otra petición se adelanta, esta no escribe nada: ni sesión nueva ni limpieza. Se ve cuando cerrar
+     * las sesiones falla después: no queda ninguna sesión nueva guardada, solo las que ya había.
+     */
+    #[Test]
+    public function the_request_that_arrives_late_writes_no_new_session_even_if_closing_the_others_fails(): void
+    {
+        $this->sessions = new class extends InMemoryRefreshTokenRepository {
+            public function markAsRotated(TokenId $tokenId, DateTimeImmutable $at): bool
+            {
+                parent::markAsRotated($tokenId, $at);
+
+                return parent::markAsRotated($tokenId, $at);
+            }
+
+            public function deleteAll(UserId $userId): void
+            {
+                throw new RuntimeException('la base no responde');
+            }
+        };
+        $this->browserSendsSession($this->storeSession('+3 days'));
+
+        $error = $this->failureOfRefresh();
+
+        self::assertSame('la base no responde', $error->getMessage());
+        self::assertSame(1, $this->sessions->count(), 'solo la sesión que ya había');
+        self::assertSame([], $this->cookies->sets());
+    }
+
+    /**
+     * Un logout-all que cierra las sesiones mientras esta petición renueva: la sesión ya no está cuando se
+     * intenta marcar. No se abre una sesión nueva que sobreviva al logout-all.
+     */
+    #[Test]
+    public function if_the_session_is_closed_while_it_is_being_renewed_no_new_session_survives(): void
+    {
+        $this->sessions = new class extends InMemoryRefreshTokenRepository {
+            public function markAsRotated(TokenId $tokenId, DateTimeImmutable $at): bool
+            {
+                $this->delete($tokenId);
+
+                return parent::markAsRotated($tokenId, $at);
+            }
+        };
+        $this->browserSendsSession($this->storeSession('+3 days'));
+
+        $this->refreshExpecting(InvalidTokenException::class);
+
+        self::assertSame(0, $this->sessions->count());
+        self::assertSame([], $this->cookies->sets());
     }
 
     private function refresh(): LoginResponseDTO

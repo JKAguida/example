@@ -220,10 +220,7 @@ deciden de uno en uno.
     contraseña y no confirma; si el dueño usa el enlace de reenviar confirmación (el aviso de cuenta
     existente lo incluye), verifica una cuenta cuya contraseña conoce el otro. Razonado, no ejecutado. Ya
     pasaba con el primer correo de confirmación
-  - **Refresh: dos renovaciones a la vez no se detectan** con un servidor de varios procesos (40 de 40
-    rondas renovaron las dos); tampoco un `logout-all` simultáneo a un refresh. Con `php -S` las
-    peticiones van en fila. Propuesta: marcar con `UPDATE … WHERE rotatedAt IS NULL` (0 filas =
-    reutilización); cambia el puerto
+  
   - **El precio aceptado del refresh estricto se paga a menudo**: dos pestañas que renuevan a la vez
     (restaurar el navegador con dos pestañas de la app) cierran todo. La salida es un candado entre
     pestañas en el front
@@ -261,6 +258,9 @@ deciden de uno en uno.
     índice en `tokenValue` (también en `verification_tokens`), que además se compara sin distinguir
     mayúsculas por la collation; `VALUES()` en `ON DUPLICATE KEY UPDATE` está en desuso en MySQL 8.4
     (`RefreshTokenRepository`; `UserRepository` ya no lo usa)
+    - Desde el 2026-12-07 `Refresh` marca con `markAsRotated()`: `RefreshToken::markAsRotated()` (la
+    entidad) y el `UPDATE` de la marca en `RefreshTokenRepository::save()` ya solo los usan los tests.
+    Quitarlos es una limpieza aparte (leído)
   - `CheckAuthMiddleware` ignora lo que va tras el token y rechaza dos espacios tras `Bearer` (fijado tal
     cual). `seed-roles` dos veces falla con una `PDOException` (leído)
   - Textos: "Inicio de sessión exitoso" y "recibiras" (tests incompletos), "mas tarde" y "ya esta
@@ -271,6 +271,16 @@ deciden de uno en uno.
     por confirmar
   - `composer.json` no declara `ext-curl`; PHPUnit no fija UTC como los bootstraps
 
+- Hecho el 2026-12-07: **dos renovaciones a la vez con el mismo token ya se detectan.** Las dos leían la
+  sesión sin usar y renovaban, porque entre leerla y marcarla no había bloqueo; con un `logout-all`
+  simultáneo, la sesión nueva sobrevivía. Ahora `Refresh` marca la sesión con `markAsRotated()`, que es
+  atómico, y la petición que llega tarde se trata como reutilización (ver Decisiones → Aplicación y →
+  Infraestructura). Tests primero; uno lanza un segundo proceso que tiene que esperar el bloqueo de la fila
+  y recibir "no". Probado con una copia de la app en una carpeta temporal, su propia base `_wt_refresh` y
+  `PHP_CLI_SERVER_WORKERS=4`, 40 rondas de dos renovaciones a la vez: antes, en 31 renovaron las dos y
+  quedaron dos sesiones vivas; después, en las 40 renueva una, la otra recibe 401 y no queda ninguna
+  sesión. Ningún 500. La base y la copia se borraron al terminar. No se probó un `logout-all` simultáneo
+  por HTTP (lo cubren los tests)
 - Hecho el 2026-12-07: **nadie puede inventar entradas en el log** (CWE-117). `HandlerExceptions` copiaba
   la ruta tal cual, y un `%0A` en la URL dejaba en el log líneas con la fecha y el formato que quisiera el
   visitante. Ahora cada entrada ocupa una sola línea, con los caracteres de control escapados en toda la
@@ -550,8 +560,12 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
 - El repositorio reconstituye entidades; el Use Case nunca llama a `reconstitute()`
 - **Un refresh token ya usado cierra todas las sesiones del usuario** (estricto, sin margen; OWASP). Se mira
   antes que la caducidad y se borra la cookie; la respuesta sigue siendo 401 `TOKEN_INVALID` y el detalle va
-  al log por el mensaje de la excepción, sin el valor del token. Cada renovación guarda la sesión nueva,
-  marca la vieja y borra las caducadas del usuario en la misma transacción. Si la cookie nueva falla después
+  al log por el mensaje de la excepción, sin el valor del token. Cada renovación marca la vieja, guarda la
+  sesión nueva y borra las caducadas del usuario en la misma transacción. Marcar va primero y es atómico
+  (`markAsRotated()` devuelve si lo consiguió): de dos peticiones a la vez con el mismo token solo una
+  renueva, y la otra (o una cuya sesión cerró un `logout-all` mientras tanto) se trata como reutilización.
+  La que no consigue marcar confirma la transacción sin haber escrito nada, en vez de un `rollback` dentro
+  del `try` que, si fallara, llevaría a un segundo `rollback` en el `catch`. Si la cookie nueva falla después
   del commit se borran la vieja y la nueva, la vieja primero, para que el siguiente intento de ese navegador
   no cuente como reutilización. Precio aceptado: dos pestañas que renuevan a la vez con la misma cookie
   cierran la sesión en todos los navegadores (decidido el 2026-12-07)
@@ -797,6 +811,11 @@ Principios que sostienen esa tabla:
   `http_response_code()`, que es estado global y se devuelve a 200. El test del controller solo fija lo suyo:
   campos exigidos, de dónde sale cada dato, la respuesta y que no atrapa excepciones. Las contraseñas de
   prueba empiezan y acaban en espacio, para que un recorte se note
+- **Dos peticiones a la vez contra MySQL** se prueban con un proceso hijo
+  (`tests/Support/Database/fixtures/`), que se conecta a la base de tests con
+  `TestDatabase::connectionForAChildProcess()`: el nombre le llega en `DB_TEST_NAME` y pasa el mismo seguro,
+  sin pedir el turno ni reconstruir la base. El test espera a verlo parado en la lista de procesos de MySQL
+  antes de confirmar su propia transacción (2026-12-07)
 - `error_log` se desvía dentro del método de test, no en `setUp()`: PHPUnit 12.5 lo desvía antes de cada
   test y pisa el de `setUp()`. Un test cuyo código escribe en el log sin desviarlo sale "risky"
 - La tabla de errores se prueba con una fila por excepción y una guarda que lee `HandlerExceptions::$code_map`:
@@ -856,6 +875,11 @@ Principios que sostienen esa tabla:
   lanza `EmailAlreadyExistsException`, la misma que `VerifyEmailExist`; el puerto lo declara. No encadena
   la `PDOException`: su mensaje copia el email y `HandlerExceptions` registra la previa también en los 4xx
   (decidido el 2026-12-07)
+- `RefreshTokenRepository::markAsRotated()` es un solo `UPDATE … SET rotatedAt = :at WHERE tokenId = :id
+  AND rotatedAt IS NULL` y devuelve si cambió una fila. InnoDB bloquea la fila: la segunda transacción espera
+  a la primera y después ya no la encuentra sin marcar. Se eligió frente a `SELECT … FOR UPDATE` porque el
+  puerto habla de dominio ("márcala si nadie lo hizo") y no de bloqueos, y el fake lo cumple con un `if`
+  (decidido el 2026-12-07)
 - `RefreshTokenRepository::save()` inserta o, si la sesión ya está, actualiza solo `rotatedAt`.
   `deleteExpired()` recibe el "ahora" desde PHP (la sesión de MySQL no está en UTC) y borra por clave
   primaria: el `DELETE` por `userId` producía deadlocks entre dos renovaciones simultáneas (decidido el
@@ -892,8 +916,8 @@ Principios que sostienen esa tabla:
   módulo, vale dentro de una pestaña. Dos pestañas que refrescan a la vez con la misma cookie chocan con la
   rotación. Desde la detección de reutilización (2026-12-07) la segunda **cierra todas las sesiones del
   usuario en todos los navegadores** y borra la cookie, así que el guard del login ya no la recupera (precio
-  aceptado). Con peticiones de verdad simultáneas en un servidor de varios procesos el resultado no es fijo
-  (ver los hallazgos del lote)
+  aceptado). Con peticiones de verdad simultáneas en un servidor de varios procesos pasa
+  lo mismo: desde el 2026-12-07 solo una renueva (antes renovaban las dos)
 - **`TestDatabase` copia el DSN de `SharedContainerConfig`**: un cambio en la conexión de la app (por
   ejemplo `SET time_zone`) no llega a los tests. La salida es una fábrica de `\PDO` en `src/` que usen los dos
 - **Ayudantes repetidos en los tests de controllers** (`responseTo()`, `failureOf()`, `setUp`/`tearDown`), por
