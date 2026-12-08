@@ -165,7 +165,8 @@ deja un solo `UserRegistered`, que `pullDomainEvents()` vacía la lista y que lo
 Tests): hechos `AccountConfirm`, `Login` y `Refresh`. De `Login` queda fijado que "email inexistente" y
 "contraseña incorrecta" salen con la misma excepción y el mismo mensaje, la cookie (`httpOnly`, `secure`,
 `SameSite=Lax`, 7 días), el rehash silencioso y que una cookie fallida borra la sesión. De `Refresh`, la rotación: la sesión vieja queda marcada como usada (hasta el 2026-12-07 se borraba), la nueva lleva el navegador y la ip de la petición, y un refresh token
-ya usado no vuelve a servir. De `Logout`, que es idempotente y cierra solo la sesión de ese navegador; de
+ya usado no vuelve a servir. De `Logout`, que es idempotente y cierra solo la sesión de ese navegador (salvo con una cookie ya usada:
+entonces todas las del usuario); de
 `LogoutAll`, que cierra todas las del usuario de la cookie y ninguna de otro (el IDOR que se cerró), que
 también es idempotente y que borra la cookie al final. De `CreateUserService`, qué deja una cuenta nueva:
 sin confirmar, contraseña hasheada, token de confirmación, solo el rol base y el evento `UserRegistered`
@@ -221,8 +222,7 @@ deciden de uno en uno.
   - **El precio aceptado del refresh estricto se paga a menudo**: dos pestañas que renuevan a la vez
     (restaurar el navegador con dos pestañas de la app) cierran todo. La salida es un candado entre
     pestañas en el front
-  - **`Logout` con una cookie que el ladrón ya rotó borra la prueba** y la sesión del ladrón sigue. La
-    alternativa es tratarlo como reutilización
+  
   
     
 
@@ -268,6 +268,13 @@ deciden de uno en uno.
     por confirmar
   - `composer.json` no declara `ext-curl`; PHPUnit no fija UTC como los bootstraps
 
+- Hecho el 2026-12-07: **cerrar sesión con una cookie robada y ya renovada saca al ladrón.** `Logout` solo
+  borraba esa fila: la sesión que el ladrón obtuvo al renovar seguía viva y ya nadie presentaba el token
+  viejo. Ahora se trata como reutilización y cierra todas las sesiones del usuario (ver Decisiones →
+  Autorización). Test primero. Probado en una copia de la API con su propia base `_wt_logout` y cuentas
+  inventadas, antes y después: el ladrón renueva con la cookie del portátil y la dueña pulsa "Cerrar sesión"
+  ahí; antes le quedaban 2 sesiones vivas y el ladrón seguía renovando (200); después 0 y el ladrón recibe
+  401. Las sesiones de otra cuenta siguen y un logout normal no cambia. Ningún 500
 - Hecho el 2026-12-07: **nadie puede quedarse con una cuenta registrando un email ajeno.** Quien registraba
   el email de otro con su propia contraseña se quedaba con la cuenta en cuanto el dueño del buzón hacía
   clic en el enlace de confirmación (el primero, o el de reenviar que trae el aviso de cuenta existente).
@@ -676,8 +683,15 @@ Principios que sostienen esa tabla:
   sesiones han sido cerradas" sin cerrar ninguna, porque sin la sesión no se sabe de quién son. Desde la detección
   de reutilización (2026-12-07), una cookie ya rotada todavía dice de quién es: `LogoutAll` con ella cierra
   todas las sesiones, también la del ladrón, mientras el token no haya caducado. `Logout` con una cookie ya
-  rotada solo borra esa fila (ver los hallazgos del lote en Estado). Se descartó mantener
+  rotada también cierra todas (ver abajo). Se descartó mantener
   el 401 `TOKEN_INVALID` (decidido el 2026-12-07)
+- **`Logout` con una cookie ya usada para renovar es una reutilización**, como en `Refresh`: cierra todas las
+  sesiones del usuario, no solo esa fila. Un navegador normal guarda la cookie nueva al renovar, así que si
+  llega la vieja otro renovó con una copia. Borrar solo esa fila dejaba viva la sesión del ladrón y, sin la
+  cookie vieja, nadie volvía a presentar el token para detectarlo. La respuesta sigue siendo el 200 de
+  siempre y no queda nada en el log (`Logout` no lanza). Precio: un navegador legítimo con una cookie ya usada
+  (respuesta de refresh perdida, dos pestañas) cierra al salir los demás dispositivos; su siguiente refresh ya
+  lo haría (decidido el 2026-12-07)
 - `LogoutAll` borra la cookie **al final**, después de cerrar las sesiones: si la base falla, la cookie se
   queda y un segundo intento todavía funciona. Borrada antes, ese segundo intento respondería éxito sin
   cerrar nada. `Logout` la borra primero; ahí un fallo deja una sesión guardada que ya nadie puede usar

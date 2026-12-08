@@ -32,6 +32,7 @@ use Tests\Doubles\Shared\Application\Port\CookieManagerSpy;
 final class LogoutTest extends TestCase
 {
     private const USER_ID = '019aff3e-5a1b-7c2d-8e3f-4a5b6c7d8e9f';
+    private const OTHER_USER_ID = '019aff3e-6b2c-7d3e-9f40-5b6c7d8e9fa0';
     private const COOKIE = 'refreshTokenJKApp';
 
     private InMemoryRefreshTokenRepository $sessions;
@@ -90,13 +91,14 @@ final class LogoutTest extends TestCase
     }
 
     /**
-     * La cookie es de una sesión que ya se usó para renovar: sigue guardada, marcada como usada. Logout hace
-     * con ella lo de siempre, la borra y borra la cookie. No lo trata como una reutilización: las demás
-     * sesiones del usuario, también la que salió de esa renovación, siguen abiertas (eso lo hacen Refresh
-     * y LogoutAll).
+     * La cookie es de una sesión que ya se usó para renovar: es una reutilización, como en Refresh (decidido
+     * el 2026-12-07). Un navegador normal nunca la manda (guarda la cookie nueva al renovar); si llega, otro
+     * renovó con una copia, quizá un ladrón. Se cierran todas las sesiones del usuario, también la que salió
+     * de esa renovación. Antes solo se borraba esa fila: la sesión del ladrón seguía viva y, sin la cookie
+     * vieja, nadie volvía a presentar el token para detectarlo. La respuesta no cambia: salir no falla.
      */
     #[Test]
-    public function a_cookie_that_was_already_used_to_renew_only_removes_that_stale_session(): void
+    public function a_cookie_that_was_already_used_to_renew_closes_every_session_of_the_user(): void
     {
         $used = $this->storeUsedSession();
         $renewed = $this->storeSession();
@@ -105,9 +107,23 @@ final class LogoutTest extends TestCase
         $this->logout();
 
         self::assertNull($this->sessions->findByTokenValue($used->tokenValue()));
+        self::assertNull($this->sessions->findByTokenValue($renewed->tokenValue()), 'la que salió de la renovación también');
+        self::assertSame(0, $this->sessions->count());
         self::assertNull($this->cookies->get(self::COOKIE));
-        self::assertNotNull($this->sessions->findByTokenValue($renewed->tokenValue()));
-        self::assertSame(1, $this->sessions->count());
+    }
+
+    /** Solo las del usuario de esa cookie: las de otra persona siguen abiertas. */
+    #[Test]
+    public function a_used_cookie_does_not_close_the_sessions_of_other_users(): void
+    {
+        $used = $this->storeUsedSession();
+        $ofSomeoneElse = RefreshToken::generate(UserId::fromString(self::OTHER_USER_ID), 'Firefox', '203.0.113.8');
+        $this->sessions->save($ofSomeoneElse);
+        $this->cookies->browserSends(self::COOKIE, $used->tokenValue()->value());
+
+        $this->logout();
+
+        self::assertNotNull($this->sessions->findByTokenValue($ofSomeoneElse->tokenValue()));
     }
 
     #[Test]

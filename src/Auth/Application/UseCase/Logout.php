@@ -18,6 +18,13 @@ final class Logout {
         $this->cookieManager->delete('refreshTokenJKApp');
         $refreshToken = $this->tokenRefreshRepository->findByTokenValue(TokenValue::fromString($refreshTokenValue));
         if(!$refreshToken) return;
+        // Una cookie ya usada para renovar es una reutilización, como en Refresh: un navegador normal guarda
+        // la cookie nueva al renovar, así que otro renovó con una copia. Se cierran todas las sesiones del
+        // usuario; si solo se borrara esta, la del ladrón seguiría y nadie volvería a presentar este token.
+        if($refreshToken->wasRotated()){
+            $this->tokenRefreshRepository->deleteAll($refreshToken->userId());
+            return;
+        }
         $this->tokenRefreshRepository->delete($refreshToken->tokenId());
     }
 }
