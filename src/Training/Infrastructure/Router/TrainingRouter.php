@@ -12,6 +12,8 @@ use App\Training\Infrastructure\Controllers\CreateRoutineController;
 use App\Training\Infrastructure\Controllers\DeleteRoutineController;
 use App\Training\Infrastructure\Controllers\ListRoutinesController;
 use App\Training\Infrastructure\Controllers\UpdateRoutineController;
+use App\Training\Infrastructure\Controllers\CreateWorkoutController;
+use App\Training\Infrastructure\Controllers\ListWorkoutsController;
 
 /**
  * Todo en Training es de un usuario: todas las rutas llevan CheckAuthMiddleware. Las rutas son fijas; el id
@@ -33,6 +35,10 @@ final class TrainingRouter {
             ],
             "/training/routines" => [
                 "controller" => ListRoutinesController::class,
+                "middlewares" => [CheckAuthMiddleware::class]
+            ],
+            "/training/workouts" => [
+                "controller" => ListWorkoutsController::class,
                 "middlewares" => [CheckAuthMiddleware::class]
             ],
         ],
@@ -59,6 +65,10 @@ final class TrainingRouter {
             ],
             "/training/routines/delete" => [
                 "controller" => DeleteRoutineController::class,
+                "middlewares" => [CheckAuthMiddleware::class]
+            ],
+            "/training/workouts/create" => [
+                "controller" => CreateWorkoutController::class,
                 "middlewares" => [CheckAuthMiddleware::class]
             ],
         ]

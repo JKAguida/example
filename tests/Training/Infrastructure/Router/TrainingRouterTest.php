@@ -14,6 +14,8 @@ use App\Training\Infrastructure\Controllers\UpdateExerciseController;
 use App\Training\Infrastructure\Controllers\CreateRoutineController;
 use App\Training\Infrastructure\Controllers\DeleteRoutineController;
 use App\Training\Infrastructure\Controllers\ListRoutinesController;
+use App\Training\Infrastructure\Controllers\CreateWorkoutController;
+use App\Training\Infrastructure\Controllers\ListWorkoutsController;
 use App\Training\Infrastructure\Controllers\UpdateRoutineController;
 use App\Training\Infrastructure\Router\TrainingRouter;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -59,6 +61,8 @@ final class TrainingRouterTest extends TestCase
             'POST /training/routines/create'  => ['POST', '/training/routines/create', CreateRoutineController::class, $withSession],
             'POST /training/routines/update'  => ['POST', '/training/routines/update', UpdateRoutineController::class, $withSession],
             'POST /training/routines/delete'  => ['POST', '/training/routines/delete', DeleteRoutineController::class, $withSession],
+            'GET /training/workouts'          => ['GET', '/training/workouts', ListWorkoutsController::class, $withSession],
+            'POST /training/workouts/create'  => ['POST', '/training/workouts/create', CreateWorkoutController::class, $withSession],
         ];
     }
 
@@ -81,6 +85,8 @@ final class TrainingRouterTest extends TestCase
             'sin el prefijo'            => ['GET', '/exercises'],
             'listar rutinas por POST'   => ['POST', '/training/routines'],
             'id de rutina en la ruta'   => ['GET', '/training/routines/019aff3e-7c3d-7e4f-8a51-000000000001'],
+            'listar sesiones por POST'  => ['POST', '/training/workouts'],
+            'crear una sesión por GET'  => ['GET', '/training/workouts/create'],
         ];
     }
 
@@ -136,7 +142,7 @@ final class TrainingRouterTest extends TestCase
                 $routes["$method $path"] = ['path' => $path, 'controller' => $entry['controller'], 'middlewares' => $entry['middlewares'] ?? []];
             }
         }
-        self::assertCount(8, $routes, 'La tabla de TrainingRouter cambió: añade la ruta nueva a routes()');
+        self::assertCount(10, $routes, 'La tabla de TrainingRouter cambió: añade la ruta nueva a routes()');
 
         return $routes;
     }
