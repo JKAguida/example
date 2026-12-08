@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JKApp - Entrenar</title>
+    <link rel="stylesheet" href="../../shared/app.css">
+    <link rel="stylesheet" href="../Exercises/exercises.css">
+    <link rel="stylesheet" href="workout.css">
+</head>
+
+<body class="layout">
+    <jk-header></jk-header>
+
+    <main class="layout__main workout">
+        <p class="exercises__empty hidden" id="not-found-msg">
+            Esa rutina no existe o ya no es tuya.
+            <a class="workout__back" href="../Routines/routines.html">Volver a Mis rutinas</a>
+        </p>
+
+        <!-- El cronómetro va primero: en el móvil queda arriba (y fijo al bajar); desde 768px, a la derecha. -->
+        <div class="workout__layout hidden" id="workout">
+            <section class="workout__clock" aria-labelledby="rest-label">
+                <p class="workout__label" id="rest-label">Descanso</p>
+                <p class="workout__rest" id="rest-time">0:00</p>
+                <button type="button" class="btn workout__btn" id="rest-reset-btn">Reiniciar</button>
+
+                <p class="workout__label">Duración de la rutina</p>
+                <p class="workout__session" id="session-time">Sin empezar</p>
+                <div class="workout__session-actions">
+                    <button type="button" class="btn form__btn--primary workout__btn" id="session-btn">Iniciar rutina</button>
+                    <button type="button" class="btn exercises__cancel workout__btn hidden" id="discard-btn">Descartar sesión</button>
+                </div>
+            </section>
+
+            <section class="workout__routine">
+                <h1 class="heading" id="routine-name"></h1>
+                <ol class="workout__entries" id="entry-list"></ol>
+
+                <h2 class="workout__history-title">Últimas sesiones de esta rutina</h2>
+                <p class="workout__history-empty hidden" id="history-empty">Todavía no la has terminado ninguna vez.</p>
+                <ul class="workout__history" id="history-list"></ul>
+                <a class="workout__back" href="../Routines/routines.html">Volver a Mis rutinas</a>
+            </section>
+        </div>
+    </main>
+
+    <jk-footer></jk-footer>
+    <script src="workout.js" type="module"></script>
+</body>
+
+</html>

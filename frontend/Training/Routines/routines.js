@@ -91,6 +91,11 @@ function routineCard(routine) {
     steps.append(...(Array.isArray(routine.entries) ? routine.entries : []).map(entryLine));
 
     actions.classList.add('exercise__actions');
+    // Un enlace, no un botón: lleva a otra página. El id va tras "#" (no llega al servidor del front).
+    const trainLink = window.document.createElement('a');
+    trainLink.classList.add('btn', 'exercise__btn', 'routine__train');
+    trainLink.href = `../Workout/workout.html#${encodeURIComponent(routine.id)}`;
+    trainLink.textContent = 'Entrenar';
     editBtn.type = 'button';
     editBtn.classList.add('btn', 'exercise__btn');
     editBtn.textContent = 'Editar';
@@ -99,7 +104,7 @@ function routineCard(routine) {
     deleteBtn.classList.add('btn', 'exercise__btn', 'exercise__btn--danger');
     deleteBtn.textContent = 'Borrar';
     deleteBtn.addEventListener('click', () => deleteRoutine(routine, deleteBtn));
-    actions.append(editBtn, deleteBtn);
+    actions.append(trainLink, editBtn, deleteBtn);
 
     item.append(title, steps, actions);
     return item;

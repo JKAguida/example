@@ -74,13 +74,15 @@ async function open(responses, { confirmAnswer = true } = {}) {
 }
 
 async function settle() { for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r)); }
-async function fire(target, type, ev = { preventDefault() {} }) { await quiet(async () => { for (const fn of target.listeners[type] ?? []) await fn(ev); }); await settle(); }
+async function fire(target, type, ev = { preventDefault() {} }) { await quiet(async () => { for (const fn of target.listeners[type] ?? []) await fn(ev); }); await quiet(settle); }
 
 const ok = (key, items) => ({ status: 200, json: { status: 'success', code: null, msg: 'ok', data: { [key]: items } } });
 const exercisesOk = items => ok('exercises', items);
 const routinesOk = items => ok('routines', items);
 const cards = p => p.el['routine-list'].children;
 const rows = p => p.el['entries'].children;
+/** Un botón o enlace de la tarjeta por su texto (Entrenar, Editar, Borrar). */
+const action = (card, text) => card.children[2].children.find(c => c.textContent === text);
 /** Los controles de una fila: select, series, mín., máx., peso, y los botones ↑ ↓ Quitar. */
 const controls = row => {
     const [exercise, sets, repsMin, repsMax, weight] = row.children.slice(0, 5).map(label => label.children[1]);
@@ -114,6 +116,8 @@ console.log('== Cargar ==');
     check('  cada entrada en una línea: ejercicio, series × reps y peso', lines[0].textContent === `${PRESS.name} — 4 × 8-12 · 22,5 kg` && lines[1].textContent === 'Dominadas — 3 × 5 · peso corporal', lines.map(l => l.textContent).join(' | '));
     check('  el enlace https se pinta con noopener noreferrer; el javascript: no', lines[0].children[0]?.href === PRESS.videoUrl && lines[0].children[0].rel === 'noopener noreferrer' && lines[1].children.length === 0);
     check('el aviso de lista vacía sigue oculto', p.el['empty-msg'].classList.contains('hidden'));
+    const train = action(card, 'Entrenar');
+    check('  "Entrenar" es un enlace a la página de entrenar con el id tras #', train?.tagName === 'a' && train.href === '../Workout/workout.html#id-torso', JSON.stringify(train?.href));
     check('nada escribe innerHTML', innerHtmlWrites === 0, String(innerHtmlWrites));
 }
 {
@@ -212,7 +216,7 @@ console.log('== Editar ==');
 {
     const updated = { status: 200, json: { code: null, data: { routine: TORSO } } };
     const p = await open([exercisesOk([PRESS, DOM]), routinesOk([TORSO]), updated, routinesOk([TORSO])]);
-    await fire(cards(p)[0].children[2].children[0], 'click');
+    await fire(action(cards(p)[0], 'Editar'), 'click');
     check('Editar rellena el nombre y una fila por entrada, en orden', p.el['name'].value === 'Torso' && rows(p).length === 2 && controls(rows(p)[0]).exercise.value === 'id-press' && controls(rows(p)[0]).weight.value === '22.5' && controls(rows(p)[1]).weight.value === '');
     check('  cambia el título y muestra "Cancelar edición"', p.el['form-title'].textContent === 'Editar rutina' && !p.el['cancel-btn'].classList.contains('hidden'));
     await fire(controls(rows(p)[1]).up, 'click');
@@ -222,13 +226,13 @@ console.log('== Editar ==');
 }
 {
     const p = await open([exercisesOk([PRESS, DOM]), routinesOk([TORSO]), { status: 404, json: { code: 'NOT_FOUND', msg: 'La rutina no existe.' } }, routinesOk([])]);
-    await fire(cards(p)[0].children[2].children[0], 'click');
+    await fire(action(cards(p)[0], 'Editar'), 'click');
     await fire(p.el['routine-form'], 'submit');
     check('404 al editar (la borró otra pestaña): aviso, vuelve al alta y recarga', p.toasts().some(t => t.classes.includes('toast--warning')) && p.el['form-title'].textContent === 'Nueva rutina' && cards(p).length === 0);
 }
 {
     const p = await open([exercisesOk([PRESS, DOM]), routinesOk([TORSO])]);
-    await fire(cards(p)[0].children[2].children[0], 'click');
+    await fire(action(cards(p)[0], 'Editar'), 'click');
     await fire(p.el['cancel-btn'], 'click');
     check('Cancelar edición: formulario de alta con una entrada vacía', p.el['form-title'].textContent === 'Nueva rutina' && p.el['name'].value === '' && rows(p).length === 1);
 }
@@ -236,17 +240,17 @@ console.log('== Editar ==');
 console.log('== Borrar ==');
 {
     const p = await open([exercisesOk([PRESS]), routinesOk([TORSO])], { confirmAnswer: false });
-    await fire(cards(p)[0].children[2].children[1], 'click');
+    await fire(action(cards(p)[0], 'Borrar'), 'click');
     check('si no se confirma, no sale ninguna petición; la pregunta nombra la rutina', p.fetches.length === 2 && p.confirms[0]?.includes('"Torso"'));
 }
 {
     const p = await open([exercisesOk([PRESS]), routinesOk([TORSO]), { status: 200, json: { code: null, msg: 'Rutina eliminada.' } }, routinesOk([])]);
-    await fire(cards(p)[0].children[2].children[1], 'click');
+    await fire(action(cards(p)[0], 'Borrar'), 'click');
     check('confirmado: POST /training/routines/delete con el id y nada más, y recarga', p.fetches[2]?.url === 'http://localhost:8000/training/routines/delete' && JSON.stringify(p.fetches[2].body) === JSON.stringify({ id: 'id-torso' }) && cards(p).length === 0);
 }
 {
     const p = await open([exercisesOk([PRESS]), routinesOk([TORSO]), { status: 500, json: { code: 'SERVER_ERROR', msg: 'Ha ocurrido un error en el servidor.' } }]);
-    await fire(cards(p)[0].children[2].children[1], 'click');
+    await fire(action(cards(p)[0], 'Borrar'), 'click');
     check('si el borrado falla: aviso y no recarga', p.toasts().some(t => t.classes.includes('toast--error')) && p.fetches.length === 3);
 }
 

@@ -1,0 +1,322 @@
+// Recorre la página de entrenar una rutina con un navegador de mentira y un reloj falso (Date.now y setInterval
+// controlados). Se ejecuta con `composer test-frontend` (todos) o `node tests/frontend/workout.test.mjs`.
+// Prueba qué peticiones salen, qué se pinta, los relojes y la sesión guardada en localStorage; no prueba el CSS
+// (la vista dividida y el cronómetro fijo se ven en un navegador real).
+import { check, finish, importFresh, quiet } from './support/harness.mjs';
+
+let innerHtmlWrites = 0;
+let all = [];
+class FakeElement {
+    constructor(tag) {
+        this.tagName = tag; this.id = ''; this.value = ''; this.textContent = ''; this.innerText = '';
+        this.children = []; this.listeners = {}; this.removed = false; this.attrs = {};
+        this.disabled = false; this.href = ''; this.target = ''; this.rel = ''; this.type = ''; this.checked = false;
+        const classes = new Set();
+        this.classList = {
+            add: (...c) => c.forEach(x => classes.add(x)), remove: (...c) => c.forEach(x => classes.delete(x)),
+            contains: c => classes.has(c), toggle: (c, force) => (force ?? !classes.has(c)) ? classes.add(c) : classes.delete(c),
+        };
+        all.push(this);
+    }
+    set innerHTML(v) { innerHtmlWrites++; }
+    remove() { this.removed = true; }
+    addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); }
+    getElementsByClassName(cls) { return this.children.filter(c => c.classList.contains(cls) && !c.removed); }
+    appendChild(el) { this.children.push(el); }
+    removeChild(el) { this.children = this.children.filter(c => c !== el); }
+    append(...els) { this.children.push(...els); }
+    replaceChildren(...els) { this.children = els; }
+    setAttribute(k, v) { this.attrs[k] = String(v); }
+    removeAttribute(k) { delete this.attrs[k]; }
+}
+
+const PAGE_IDS = ['not-found-msg', 'workout', 'rest-time', 'rest-reset-btn', 'session-time', 'session-btn', 'discard-btn',
+    'routine-name', 'entry-list', 'history-list', 'history-empty'];
+const KEY = 'workoutJKApp:id-torso';
+const T0 = Date.UTC(2026, 11, 7, 17, 0, 0);
+
+/** El reloj falso: Date.now() devuelve esto, y tick() ejecuta lo que la página programó con setInterval. */
+let clock = T0;
+Date.now = () => clock;
+
+/**
+ * Abre la página con una sesión de la app ya guardada, el hash dado y esas respuestas del servidor, en orden.
+ * `stored`: lo que ya había en localStorage para la rutina (una sesión de antes de recargar).
+ */
+async function open(responses, { hash = '#id-torso', stored, confirmAnswer = true, wakeLock = true } = {}) {
+    all = []; innerHtmlWrites = 0; clock = T0;
+    const byId = {};
+    for (const id of PAGE_IDS) { const el = new FakeElement('x'); el.id = id; byId[id] = el; }
+    for (const id of ['not-found-msg', 'workout', 'discard-btn', 'history-empty']) byId[id].classList.add('hidden');
+    const body = new FakeElement('body');
+    const fetches = [], confirms = [], intervals = [], lock = { requests: 0, releases: 0, onRelease: [] };
+    const store = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
+    const doc = {
+        listeners: {}, visibilityState: 'visible',
+        getElementById: id => all.find(e => e.id === id && !e.removed) ?? null,
+        getElementsByTagName: tag => tag === 'body' ? [body] : [],
+        createElement: tag => new FakeElement(tag),
+        addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); },
+    };
+    const win = {
+        listeners: {},
+        location: { hash, reloads: 0, reload() { this.reloads++; }, replace(url) { this.replaced = url; } },
+        document: doc,
+        customElements: { define() {} },
+        confirm: msg => { confirms.push(msg); return confirmAnswer; },
+        addEventListener(type, fn) { (this.listeners[type] ??= []).push(fn); },
+        sessionStorage: store(), localStorage: store(),
+    };
+    win.sessionStorage.setItem('accessTokenJkApp', 'token-de-prueba');
+    win.localStorage.setItem('profileJKApp', JSON.stringify({ saved_at: clock, profile: { userName: 'Ana' } }));
+    if (stored !== undefined) win.localStorage.setItem(KEY, typeof stored === 'string' ? stored : JSON.stringify(stored));
+    globalThis.window = win; globalThis.document = doc;
+    globalThis.sessionStorage = win.sessionStorage; globalThis.localStorage = win.localStorage;
+    globalThis.HTMLElement ??= class {};
+    globalThis.setTimeout = () => 0; globalThis.clearTimeout = () => {};
+    globalThis.setInterval = fn => { intervals.push(fn); return intervals.length; };
+    const fakeLock = {
+        request: async () => {
+            lock.requests++;
+            return { release: async () => { lock.releases++; }, addEventListener: (type, fn) => { if (type === 'release') lock.onRelease.push(fn); } };
+        },
+    };
+    Object.defineProperty(globalThis, 'navigator', { value: wakeLock ? { wakeLock: fakeLock } : {}, configurable: true, writable: true });
+    globalThis.fetch = async (url, config) => {
+        fetches.push({ url, method: config.method, body: config.body ? JSON.parse(config.body) : null, auth: config.headers.Authorization });
+        const r = responses.shift() ?? { status: 500, json: { code: 'SERVER_ERROR', msg: 'sin respuesta preparada' } };
+        if (r.network) throw new Error('Failed to fetch');
+        return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => r.json };
+    };
+    await importFresh('frontend/Training/Workout/workout.js');
+    await quiet(settle);
+    const toasts = () => body.children.filter(c => !c.removed).map(t => ({
+        classes: ['toast--error', 'toast--success', 'toast--warning'].filter(c => t.classList.contains(c)), text: t.children[0]?.innerText,
+    }));
+    /** Avanza el reloj y ejecuta los setInterval una vez (como si el navegador despertara la pestaña). */
+    const tick = (ms = 0) => { clock += ms; intervals.forEach(fn => fn()); };
+    const saved = () => JSON.parse(win.localStorage.getItem(KEY) ?? 'null');
+    return { el: byId, win, doc, fetches, confirms, toasts, tick, saved, lock, intervals };
+}
+
+async function settle() { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)); }
+async function fire(target, type, ev = {}) { await quiet(async () => { for (const fn of target.listeners[type] ?? []) await fn(ev); }); await quiet(settle); }
+
+const ok = (key, items) => ({ status: 200, json: { status: 'success', code: null, msg: 'ok', data: { [key]: items } } });
+const created = seconds => ({ status: 201, json: { code: null, msg: 'Sesión guardada.', data: { workout: { id: 'w-new', routineId: 'id-torso', durationSeconds: seconds } } } });
+const cards = p => p.el['entry-list'].children;
+const part = (card, cls) => card.children.find(c => c.classList.contains(cls));
+/** Las casillas de series de todas las tarjetas, en orden. */
+const boxes = p => cards(p).flatMap(card => part(card, 'workout__sets').children.map(label => label.children[0]));
+const labels = p => cards(p).flatMap(card => part(card, 'workout__sets').children);
+const toggle = async (box, checked) => { box.checked = checked; await fire(box, 'change'); };
+
+const TORSO = {
+    id: 'id-torso', name: 'Torso <b>pesado</b>',
+    entries: [
+        { exercise: { id: 'e1', name: 'Press', videoUrl: 'https://example.com/p.gif' }, sets: 4, repsMin: 8, repsMax: 12, weightKg: 22.5 },
+        { exercise: { id: 'e2', name: 'Dominadas', videoUrl: 'javascript:alert(1)' }, sets: 3, repsMin: 5, repsMax: 5, weightKg: null },
+    ],
+};
+const OTRA = { id: 'id-otra', name: 'Pierna', entries: [] };
+const routines = ok('routines', [OTRA, TORSO]);
+const history = (items = []) => ok('workouts', items);
+const W = (routineId, seconds) => ({ id: 'w', routineId, routineName: 'x', startedAt: '2026-12-03T17:30:00Z', endedAt: '2026-12-03T18:22:10Z', durationSeconds: seconds });
+
+console.log('== Cargar ==');
+{
+    const p = await open([routines, history()]);
+    check('salen GET /training/routines y GET /training/workouts con el access token',
+        p.fetches.map(f => `${f.method} ${f.url} ${f.auth}`).join('|') === 'GET http://localhost:8000/training/routines Bearer token-de-prueba|GET http://localhost:8000/training/workouts Bearer token-de-prueba',
+        JSON.stringify(p.fetches));
+    check('la rutina del hash se pinta, con su nombre como texto', !p.el['workout'].classList.contains('hidden') && p.el['routine-name'].textContent === TORSO.name);
+    check('  una tarjeta por ejercicio, con "series × reps · peso"', cards(p).length === 2
+        && part(cards(p)[0], 'workout__detail').textContent === '4 × 8-12 repeticiones · 22,5 kg'
+        && part(cards(p)[1], 'workout__detail').textContent === '3 × 5 repeticiones · peso corporal');
+    check('  el enlace https con noopener noreferrer; el javascript: no se pinta',
+        part(cards(p)[0], 'exercise__link')?.rel === 'noopener noreferrer' && part(cards(p)[1], 'exercise__link') === undefined);
+    check('  una casilla por serie (4 + 3), sin marcar, nombradas por serie y ejercicio',
+        boxes(p).length === 7 && boxes(p).every(b => b.type === 'checkbox' && !b.checked)
+        && boxes(p)[5].attrs['aria-label'] === 'Serie 2 de Dominadas' && labels(p)[5].children[1].textContent === 'Serie 2', boxes(p)[5]?.attrs['aria-label']);
+    check('el descanso empieza en 0:00 y la rutina "Sin empezar", con "Iniciar rutina"',
+        p.el['rest-time'].textContent === '0:00' && p.el['session-time'].textContent === 'Sin empezar' && p.el['session-btn'].textContent === 'Iniciar rutina');
+    check('  "Descartar sesión" oculto: no hay nada que descartar', p.el['discard-btn'].classList.contains('hidden'));
+    check('  sin sesiones: aviso de que no la has terminado nunca', !p.el['history-empty'].classList.contains('hidden'));
+    check('  la pantalla puede apagarse: sin sesión iniciada no se pide el bloqueo', p.lock.requests === 0);
+    check('nada escribe innerHTML', innerHtmlWrites === 0, String(innerHtmlWrites));
+}
+{
+    const p = await open([routines], { hash: '#id-de-nadie' });
+    check('una rutina que no está en tu lista: aviso con enlace a "Mis rutinas" y sin pedir sesiones',
+        !p.el['not-found-msg'].classList.contains('hidden') && p.el['workout'].classList.contains('hidden') && p.fetches.length === 1);
+}
+{
+    const p = await open([routines], { hash: '' });
+    check('sin id en el hash: el mismo aviso', !p.el['not-found-msg'].classList.contains('hidden') && p.fetches.length === 1);
+}
+{
+    const p = await open([{ status: 500, json: { code: 'SERVER_ERROR', msg: 'x' } }]);
+    check('si las rutinas no cargan: aviso de error y no se pinta nada', p.toasts().some(t => t.classes.includes('toast--error')) && p.el['workout'].classList.contains('hidden'));
+}
+{
+    const p = await open([routines, history()]);
+    await fire(p.win, 'hashchange');
+    check('otro enlace pegado en la misma pestaña (hashchange): recarga', p.win.location.reloads === 1);
+}
+
+console.log('== Últimas sesiones ==');
+{
+    const items = [W('id-torso', 3130), W('id-otra', 60), W(null, 60), ...Array.from({ length: 6 }, () => W('id-torso', 1800))];
+    const p = await open([routines, history(items)]);
+    const lines = p.el['history-list'].children;
+    check('solo las de esta rutina, 5 como mucho', lines.length === 5, String(lines.length));
+    check('  cada una con su duración: 3130 s → 52:10', lines[0].textContent.endsWith(' · 52:10') && lines[1].textContent.endsWith(' · 30:00'), lines[0]?.textContent);
+    check('  el aviso de "ninguna vez" oculto', p.el['history-empty'].classList.contains('hidden'));
+}
+{
+    const p = await open([routines, { status: 500, json: { code: 'SERVER_ERROR', msg: 'x' } }]);
+    check('si las sesiones no cargan: se dice en su sitio y la página sigue', /No se pudieron/.test(p.el['history-empty'].textContent) && !p.el['history-empty'].classList.contains('hidden') && !p.el['workout'].classList.contains('hidden'));
+}
+
+console.log('== Descanso ==');
+{
+    const p = await open([routines, history()]);
+    p.tick(75_000);
+    check('el descanso corre: a los 75 s marca 1:15', p.el['rest-time'].textContent === '1:15', p.el['rest-time'].textContent);
+    await fire(p.el['rest-reset-btn'], 'click');
+    check('"Reiniciar" lo pone a 0:00', p.el['rest-time'].textContent === '0:00');
+    p.tick(10_000);
+    check('  y sigue corriendo desde ahí', p.el['rest-time'].textContent === '0:10');
+    p.tick(3_600_000);
+    check('se calcula con la hora, no contando ticks: una hora sin ticks (pestaña dormida) y un tick → 1:00:10', p.el['rest-time'].textContent === '1:00:10', p.el['rest-time'].textContent);
+}
+{
+    const p = await open([routines, history()]);
+    p.tick(90_000);
+    await toggle(boxes(p)[1], true);
+    check('marcar una serie pone el descanso a 0:00', p.el['rest-time'].textContent === '0:00');
+    check('  la serie queda marcada y tachada, y se guarda', labels(p)[1].classList.contains('workout__set--done') && JSON.stringify(p.saved()?.done) === '["0-1"]');
+    check('  ya hay algo que descartar', !p.el['discard-btn'].classList.contains('hidden'));
+    p.tick(20_000);
+    await toggle(boxes(p)[1], false);
+    check('desmarcarla no toca el descanso y la quita de lo guardado', p.el['rest-time'].textContent === '0:20' && JSON.stringify(p.saved()?.done) === '[]' && !labels(p)[1].classList.contains('workout__set--done'));
+}
+
+console.log('== Iniciar y terminar ==');
+{
+    const p = await open([routines, history(), created(3130), history([W('id-torso', 3130)])]);
+    await fire(p.el['session-btn'], 'click');
+    check('"Iniciar rutina": el botón pasa a "Terminar rutina" y la duración empieza en 0:00', p.el['session-btn'].textContent === 'Terminar rutina' && p.el['session-time'].textContent === '0:00');
+    check('  se guarda el inicio y se pide que la pantalla no se apague', p.saved()?.startedAt === T0 && p.lock.requests === 1);
+    await toggle(boxes(p)[0], true);
+    p.tick(3_130_000);
+    check('a los 52 min 10 s la duración marca 52:10', p.el['session-time'].textContent === '52:10');
+    await fire(p.el['session-btn'], 'click');
+    check('"Terminar" pide confirmación', p.confirms.length === 1);
+    const post = p.fetches[2];
+    check('sale POST /training/workouts/create con la rutina, el inicio y el fin en ISO UTC',
+        post?.method === 'POST' && post.url === 'http://localhost:8000/training/workouts/create'
+        && JSON.stringify(post.body) === JSON.stringify({ routineId: 'id-torso', startedAt: '2026-12-07T17:00:00.000Z', endedAt: '2026-12-07T17:52:10.000Z' }),
+        JSON.stringify(post?.body));
+    check('  201: aviso con la duración y vuelve a "Iniciar rutina"', p.toasts().some(t => t.classes.includes('toast--success') && t.text.includes('52:10')) && p.el['session-btn'].textContent === 'Iniciar rutina');
+    check('  se borra lo guardado, se desmarcan las series y se suelta la pantalla', p.saved() === null && boxes(p).every(b => !b.checked) && p.lock.releases === 1);
+    check('  y se recargan las últimas sesiones', p.fetches[3]?.url === 'http://localhost:8000/training/workouts' && p.el['history-list'].children.length === 1);
+}
+{
+    const p = await open([routines, history()], { confirmAnswer: false });
+    await fire(p.el['session-btn'], 'click');
+    p.tick(60_000);
+    await fire(p.el['session-btn'], 'click');
+    check('si no se confirma "Terminar", no sale nada y la rutina sigue corriendo', p.fetches.length === 2 && p.el['session-btn'].textContent === 'Terminar rutina' && p.saved()?.endedAt === null);
+}
+
+console.log('== Recargar ==');
+{
+    const stored = { startedAt: T0 - 600_000, endedAt: null, restStartedAt: T0 - 30_000, done: ['0-1', '1-2'] };
+    const p = await open([routines, history()], { stored });
+    check('una sesión empezada sigue tras recargar: "Terminar rutina" y la duración desde el inicio guardado',
+        p.el['session-btn'].textContent === 'Terminar rutina' && p.el['session-time'].textContent === '10:00' && p.el['rest-time'].textContent === '0:30',
+        `${p.el['session-time'].textContent} ${p.el['rest-time'].textContent}`);
+    check('  con sus series marcadas', boxes(p).map(b => b.checked ? 1 : 0).join('') === '0100001');
+    check('  y vuelve a pedir que la pantalla no se apague', p.lock.requests === 1);
+    // El navegador suelta el bloqueo al ocultar la pestaña y avisa con el evento "release".
+    p.lock.onRelease.forEach(fn => fn());
+    p.doc.visibilityState = 'hidden';
+    await fire(p.doc, 'visibilitychange');
+    check('con la pestaña oculta no se pide el bloqueo', p.lock.requests === 1);
+    p.doc.visibilityState = 'visible';
+    await fire(p.doc, 'visibilitychange');
+    check('al volver a la pestaña con la sesión en marcha, se pide otra vez', p.lock.requests === 2, String(p.lock.requests));
+    await fire(p.doc, 'visibilitychange');
+    check('  y no se pide dos veces mientras se tiene', p.lock.requests === 2, String(p.lock.requests));
+}
+{
+    const p = await open([routines, history()]);
+    await fire(p.doc, 'visibilitychange');
+    check('sin sesión en marcha, volver a la pestaña no pide el bloqueo', p.lock.requests === 0);
+}
+for (const [name, stored] of [
+    ['JSON ilegible', '{no'],
+    ['sin restStartedAt', { startedAt: null, endedAt: null, done: [] }],
+    ['un fin sin inicio', { startedAt: null, endedAt: T0, restStartedAt: T0, done: [] }],
+    ['done que no es una lista de textos', { startedAt: null, endedAt: null, restStartedAt: T0, done: [1] }],
+    ['el inicio como texto', { startedAt: '2026-12-07', endedAt: null, restStartedAt: T0, done: [] }],
+]) {
+    const p = await open([routines, history()], { stored });
+    check(`lo guardado no vale (${name}): se descarta y se empieza de cero`, p.saved() === null && p.el['session-btn'].textContent === 'Iniciar rutina' && boxes(p).every(b => !b.checked));
+}
+
+console.log('== Guardar falla ==');
+{
+    const p = await open([routines, history(), { network: true }, created(600), history()]);
+    await fire(p.el['session-btn'], 'click');
+    p.tick(600_000);
+    await fire(p.el['session-btn'], 'click');
+    check('sin red: aviso, el botón pasa a "Guardar de nuevo" y la sesión sigue guardada con su fin',
+        p.toasts().some(t => t.classes.includes('toast--error') && /Guardar de nuevo/.test(t.text))
+        && p.el['session-btn'].textContent === 'Guardar de nuevo' && p.saved()?.endedAt === T0 + 600_000);
+    check('  el botón vuelve a estar activo', p.el['session-btn'].disabled === false);
+    p.tick(300_000);
+    check('  la duración se queda parada en el fin (10:00), aunque pase el tiempo', p.el['session-time'].textContent === '10:00');
+    await fire(p.el['session-btn'], 'click');
+    check('reintentar manda el mismo fin, sin volver a confirmar', p.fetches[3]?.body?.endedAt === '2026-12-07T17:10:00.000Z' && p.confirms.length === 1, JSON.stringify(p.fetches[3]?.body));
+    check('  y con el 201 se limpia', p.saved() === null && p.el['session-btn'].textContent === 'Iniciar rutina');
+}
+{
+    const p = await open([routines, history(), { status: 400, json: { code: 'INVALID_INPUT', msg: 'x' } }]);
+    await fire(p.el['session-btn'], 'click');
+    p.tick(60_000);
+    await fire(p.el['session-btn'], 'click');
+    check('400 INVALID_INPUT: explica las 6 horas o la hora del dispositivo y la sesión se queda', p.toasts().some(t => t.classes.includes('toast--error') && /6 horas/.test(t.text)) && p.saved()?.endedAt !== null);
+    await fire(p.el['discard-btn'], 'click');
+    check('  "Descartar sesión" (confirmado) la borra', p.saved() === null && p.el['session-btn'].textContent === 'Iniciar rutina' && p.el['discard-btn'].classList.contains('hidden'));
+}
+{
+    const p = await open([routines, history(), { status: 404, json: { code: 'NOT_FOUND', msg: 'La rutina no existe.' } }]);
+    await fire(p.el['session-btn'], 'click');
+    p.tick(60_000);
+    await fire(p.el['session-btn'], 'click');
+    check('404 (la rutina se borró en otra pestaña): aviso y se puede descartar', p.toasts().some(t => t.classes.includes('toast--warning') && /ya no existe/.test(t.text)) && !p.el['discard-btn'].classList.contains('hidden'));
+}
+
+console.log('== Descartar y pantalla ==');
+{
+    const p = await open([routines, history()], { stored: { startedAt: T0, endedAt: null, restStartedAt: T0, done: ['0-0'] }, confirmAnswer: false });
+    await fire(p.el['discard-btn'], 'click');
+    check('si no se confirma "Descartar", todo sigue igual', p.saved()?.startedAt === T0 && boxes(p)[0].checked);
+}
+{
+    const p = await open([routines, history()]);
+    await fire(p.el['session-btn'], 'click');
+    await toggle(boxes(p)[0], true);
+    await fire(p.el['discard-btn'], 'click');
+    check('descartar una sesión en marcha: se borra, se desmarcan las series y se suelta la pantalla',
+        p.saved() === null && !boxes(p)[0].checked && p.el['session-time'].textContent === 'Sin empezar' && p.lock.requests === 1 && p.lock.releases === 1);
+}
+{
+    const p = await open([routines, history()], { wakeLock: false });
+    await fire(p.el['session-btn'], 'click');
+    check('sin Wake Lock en el navegador, iniciar funciona igual', p.el['session-btn'].textContent === 'Terminar rutina' && p.saved()?.startedAt === T0);
+}
+
+finish();

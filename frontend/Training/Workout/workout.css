@@ -1,0 +1,159 @@
+/* Reutiliza exercises.css (tarjetas, botones de tarjeta, avisos); aquí solo lo propio de entrenar. */
+
+.workout {
+    width: 100%;
+    max-width: 110rem;
+    margin-inline: auto;
+}
+
+/* Mobile-first: una columna, el cronómetro arriba (va primero en el HTML) y fijo al bajar por la rutina. */
+.workout__layout {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 2rem;
+    align-items: start;
+}
+
+.workout__clock {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: .4rem 1.2rem;
+    padding: 1.2rem 1.6rem;
+    background-color: var(--secondary-bg);
+    color: var(--secondary-color);
+    border: 1.5px solid #ffffff88;
+    border-radius: .5rem;
+}
+
+.workout__label {
+    grid-column: 1 / -1;
+    font-size: 1.3rem;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+}
+
+/* Números de ancho fijo: los dígitos no bailan al cambiar */
+.workout__rest,
+.workout__session {
+    font-variant-numeric: tabular-nums;
+}
+
+.workout__rest {
+    font-size: 5.6rem;
+    font-weight: bold;
+    line-height: 1;
+}
+
+.workout__session {
+    font-size: 2.2rem;
+}
+
+.workout__session-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 1rem;
+}
+
+.workout__btn {
+    cursor: pointer;
+    padding: 1rem 1.6rem;
+    font-size: 1.5rem;
+}
+
+.workout__btn:disabled {
+    opacity: .6;
+    cursor: wait;
+}
+
+.workout__routine {
+    display: flex;
+    flex-direction: column;
+    gap: 1.6rem;
+}
+
+.workout__entries {
+    list-style: none;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1.2rem;
+}
+
+.workout__sets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .8rem;
+}
+
+/* Casillas grandes: se marcan con el dedo, a veces con las manos cansadas */
+.workout__set {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+    padding: .8rem 1.2rem;
+    min-height: 4.4rem;
+    border: 1px solid var(--secondary-color);
+    border-radius: .5rem;
+    font-size: 1.5rem;
+    cursor: pointer;
+    user-select: none;
+}
+
+.workout__set input {
+    width: 2.4rem;
+    height: 2.4rem;
+    accent-color: var(--primary-bg);
+    cursor: pointer;
+}
+
+.workout__set--done {
+    background-color: #ffffff21;
+    text-decoration: line-through;
+}
+
+.workout__history-title {
+    font-size: 1.8rem;
+    font-weight: 400;
+}
+
+.workout__history {
+    list-style: none;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: .4rem;
+    font-size: 1.5rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.workout__back {
+    color: inherit;
+    font-size: 1.5rem;
+}
+
+/* Pantalla grande: vista dividida, la rutina a la izquierda y el cronómetro a la derecha, fijo al bajar. */
+@media (min-width: 768px) {
+    .workout__layout {
+        grid-template-columns: 3fr 2fr;
+        grid-template-areas: "routine clock";
+    }
+
+    .workout__routine {
+        grid-area: routine;
+    }
+
+    .workout__clock {
+        grid-area: clock;
+        top: 2rem;
+        padding: 2.4rem;
+        gap: 1rem 1.6rem;
+    }
+
+    .workout__rest {
+        font-size: 8rem;
+    }
+}
