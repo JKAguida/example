@@ -10,8 +10,9 @@ use App\Auth\Application\UseCase\RegisterUser;
 use App\Auth\Domain\Entity\Role;
 use App\Auth\Domain\Entity\User;
 use App\Auth\Domain\Entity\VerificationToken;
+use App\Auth\Domain\Events\RegistrationAttemptedWithExistingEmail;
 use App\Auth\Domain\Events\UserRegistered;
-use App\Auth\Domain\Exception\EmailAlreadyExistsException;
+use App\Auth\Domain\Repository\RoleRepositoryInterface;
 use App\Auth\Domain\Service\VerifyEmailExist;
 use App\Auth\Domain\ValueObject\Email;
 use App\Auth\Domain\ValueObject\LastName;
@@ -21,13 +22,17 @@ use App\Auth\Domain\ValueObject\RoleId;
 use App\Auth\Domain\ValueObject\RoleType;
 use App\Auth\Domain\ValueObject\TokenExpiration;
 use App\Auth\Domain\ValueObject\TokenId;
+use App\Auth\Domain\ValueObject\TokenType;
 use App\Auth\Domain\ValueObject\TokenValue;
 use App\Auth\Domain\ValueObject\UserId;
 use App\Auth\Domain\ValueObject\UserName;
 use App\Shared\Domain\Event\DomainEventInterface;
 use App\Shared\Domain\Exception\InvalidInputException;
 use App\Shared\Domain\ValueObject\UUIDv7;
+use ArrayObject;
+use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
@@ -45,6 +50,11 @@ use Tests\Doubles\Shared\Application\Port\TransactionManagerSpy;
  * este caso de uso pone lo que es suyo: la transacción y el aviso. El aviso es el evento UserRegistered,
  * del que sale el correo de confirmación, y se despacha después del commit porque un correo enviado no se
  * puede deshacer.
+ *
+ * Es un endpoint público, así que no dice si un email ya tiene cuenta: en ese caso tampoco falla. No crea
+ * nada y avisa a la cuenta que ya existía con el evento RegistrationAttemptedWithExistingEmail, del que
+ * sale un correo. Quien intenta registrarse recibe la misma respuesta en los dos casos. El alta por un
+ * admin y el CLI sí conservan el error (RegisterUserWithRoleTest, CreateAdminUserTest).
  */
 #[CoversClass(RegisterUser::class)]
 #[UsesClass(CreateUserService::class)]
@@ -54,6 +64,7 @@ use Tests\Doubles\Shared\Application\Port\TransactionManagerSpy;
 #[UsesClass(VerificationToken::class)]
 #[UsesClass(Role::class)]
 #[UsesClass(UserRegistered::class)]
+#[UsesClass(RegistrationAttemptedWithExistingEmail::class)]
 #[UsesClass(UserId::class)]
 #[UsesClass(UserName::class)]
 #[UsesClass(LastName::class)]
@@ -69,6 +80,11 @@ final class RegisterUserTest extends TestCase
 {
     private const NAME = 'Ana María';
     private const EMAIL = 'ana@example.com';
+
+    /** La cuenta que ya existía cuando alguien intenta registrarse con su email. Su nombre no es NAME. */
+    private const EXISTING_ID = '019aff3e-5a1b-7c2d-8e3f-4a5b6c7d8e9f';
+    private const EXISTING_NAME = 'Beatriz';
+    private const EXISTING_PASSWORD = 'la contraseña de Beatriz';
 
     private InMemoryUserRepository $users;
     private InMemoryRoleRepository $roles;
@@ -141,18 +157,85 @@ final class RegisterUserTest extends TestCase
         self::assertFalse($this->userRoles->hasRole($userId, RoleType::Admin));
     }
 
+    /**
+     * No falla: un error aquí le diría a cualquiera que ese email tiene cuenta. Tampoco crea nada, ni
+     * cambia la cuenta que ya había.
+     */
     #[Test]
-    public function an_email_already_registered_is_rejected_rolled_back_and_not_announced(): void
+    #[DataProvider('statesOfTheExistingAccount')]
+    public function an_email_already_registered_does_not_fail_and_creates_nothing(bool $verified): void
     {
+        $writes = $this->logWrites();
+        $this->storeAccount($verified);
+        $writes->exchangeArray([]);
+
         $this->register();
-        $this->transaction = new TransactionManagerSpy();
-        $this->events = new EventDispatcherSpy();
 
-        $error = $this->failureOfRegister(self::dto());
+        self::assertSame([], $writes->getArrayCopy(), 'no se escribe ni usuario, ni token, ni rol');
+        $stored = $this->storedUser();
+        self::assertSame(self::EXISTING_ID, $stored->userId()->value());
+        self::assertSame(self::EXISTING_NAME, $stored->userName()->value());
+        self::assertSame(FakePasswordHash::currentHashOf(self::EXISTING_PASSWORD), $stored->password()->value());
+        self::assertSame($verified, $stored->isVerified());
+    }
 
-        self::assertInstanceOf(EmailAlreadyExistsException::class, $error);
+    /**
+     * El aviso va a la cuenta que ya existía, con sus datos guardados: el nombre es el suyo y no el que
+     * tecleó quien intentó registrarse, que puede ser otra persona. No sale UserRegistered, que mandaría
+     * un correo de confirmación con un token.
+     */
+    #[Test]
+    #[DataProvider('statesOfTheExistingAccount')]
+    public function the_attempt_is_rolled_back_and_then_announced_once_to_the_existing_account(bool $verified): void
+    {
+        $events = new class($this->transaction) extends EventDispatcherSpy {
+            /** @var list<string> */
+            public array $transactionWhenDispatched = [];
+
+            public function __construct(private readonly TransactionManagerSpy $transaction)
+            {
+            }
+
+            public function dispatch(DomainEventInterface $event): void
+            {
+                $this->transactionWhenDispatched = $this->transaction->calls();
+                parent::dispatch($event);
+            }
+        };
+        $this->events = $events;
+        $this->storeAccount($verified);
+
+        $this->register();
+
         self::assertSame(['begin', 'rollback'], $this->transaction->calls());
-        self::assertSame([], $this->events->dispatched());
+        self::assertCount(1, $events->dispatched());
+        $event = $events->dispatched()[0];
+        self::assertInstanceOf(RegistrationAttemptedWithExistingEmail::class, $event);
+        self::assertSame(self::EXISTING_ID, $event->existingUserId()->value());
+        self::assertSame(self::EMAIL, $event->email()->value());
+        self::assertSame(self::EXISTING_NAME, $event->userName()->value());
+        self::assertSame(['begin', 'rollback'], $events->transactionWhenDispatched);
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function statesOfTheExistingAccount(): iterable
+    {
+        yield 'cuenta confirmada' => [true];
+        yield 'cuenta sin confirmar' => [false];
+    }
+
+    #[Test]
+    public function the_existing_account_is_found_whatever_the_case_of_the_email(): void
+    {
+        $this->storeAccount();
+
+        $this->register(self::dto(email: 'ANA@Example.COM'));
+
+        self::assertCount(1, $this->events->dispatched());
+        $event = $this->events->dispatched()[0];
+        self::assertInstanceOf(RegistrationAttemptedWithExistingEmail::class, $event);
+        self::assertSame(self::EXISTING_ID, $event->existingUserId()->value());
+        self::assertSame(self::EMAIL, $event->email()->value());
     }
 
     #[Test]
@@ -163,6 +246,37 @@ final class RegisterUserTest extends TestCase
         self::assertInstanceOf(InvalidInputException::class, $error);
         self::assertSame(['begin', 'rollback'], $this->transaction->calls());
         self::assertSame([], $this->events->dispatched());
+    }
+
+    /**
+     * Los datos se validan antes de mirar si el email tiene cuenta. Al revés, un nombre o una contraseña
+     * que no valen darían "dato inválido" con un email nuevo y "registrado" con uno que ya tiene cuenta:
+     * otra forma de averiguar qué emails están registrados.
+     */
+    #[Test]
+    #[DataProvider('invalidDataWithAValidEmail')]
+    public function invalid_data_is_rejected_the_same_whether_or_not_the_email_has_an_account(
+        RegisterUserRequestDTO $data,
+    ): void {
+        $withoutAccount = $this->failureOfRegister($data);
+
+        $this->storeAccount();
+        $this->transaction = new TransactionManagerSpy();
+        $withAccount = $this->failureOfRegister($data);
+
+        self::assertInstanceOf(InvalidInputException::class, $withoutAccount);
+        self::assertInstanceOf(InvalidInputException::class, $withAccount);
+        self::assertSame($withoutAccount->getMessage(), $withAccount->getMessage());
+        self::assertSame(['begin', 'rollback'], $this->transaction->calls());
+        self::assertSame([], $this->events->dispatched(), 'ni aviso de registro ni aviso a la cuenta existente');
+    }
+
+    /** @return iterable<string, array{RegisterUserRequestDTO}> */
+    public static function invalidDataWithAValidEmail(): iterable
+    {
+        yield 'nombre con un número' => [self::dto(userName: 'Ana3')];
+        yield 'apellido de solo espacios' => [self::dto(lastName: '   ')];
+        yield 'contraseña de 7 caracteres' => [self::dto(rawPassword: '1234567')];
     }
 
     /** Si la base falla a mitad (aquí, al guardar el token), se pide rollback, el error sale y no se avisa. */
@@ -204,6 +318,52 @@ final class RegisterUserTest extends TestCase
         self::assertNotNull($this->users->findByEmail(Email::create(self::EMAIL)));
     }
 
+    /**
+     * La misma deuda en el otro camino: si el aviso a la cuenta que ya existía no sale, el error también
+     * sale. Si aquí se callara, con el correo caído un email nuevo daría error y uno registrado no, y eso
+     * los distinguiría.
+     */
+    #[Test]
+    public function if_the_notice_to_the_existing_account_fails_the_error_goes_out_too(): void
+    {
+        $this->events = new class extends EventDispatcherSpy {
+            public function dispatch(DomainEventInterface $event): void
+            {
+                throw new RuntimeException('el servidor de correo no responde');
+            }
+        };
+        $this->storeAccount();
+
+        $error = $this->failureOfRegister(self::dto());
+
+        self::assertSame('el servidor de correo no responde', $error->getMessage());
+        self::assertSame(['begin', 'rollback'], $this->transaction->calls());
+    }
+
+    /**
+     * Entre que el alta ve que el email tiene cuenta y que se busca esa cuenta para avisarle, la cuenta
+     * puede haber desaparecido. No queda nadie a quien avisar: termina sin error y sin aviso.
+     */
+    #[Test]
+    public function if_the_existing_account_is_gone_when_it_is_looked_up_it_ends_quietly(): void
+    {
+        $this->users = new class extends InMemoryUserRepository {
+            private int $lookups = 0;
+
+            /** La primera búsqueda es la del alta, que encuentra la cuenta; en la siguiente ya no está. */
+            public function findByEmail(Email $email): ?User
+            {
+                return ++$this->lookups === 1 ? parent::findByEmail($email) : null;
+            }
+        };
+        $this->storeAccount();
+
+        $this->register();
+
+        self::assertSame(['begin', 'rollback'], $this->transaction->calls());
+        self::assertSame([], $this->events->dispatched());
+    }
+
     private function register(?RegisterUserRequestDTO $data = null): void
     {
         $createUser = new CreateUserService(
@@ -215,7 +375,7 @@ final class RegisterUserTest extends TestCase
             new VerifyEmailExist($this->users),
         );
 
-        (new RegisterUser($createUser, $this->events, $this->transaction))->execute($data ?? self::dto());
+        (new RegisterUser($createUser, $this->users, $this->events, $this->transaction))->execute($data ?? self::dto());
     }
 
     private function failureOfRegister(RegisterUserRequestDTO $data): \Throwable
@@ -229,9 +389,14 @@ final class RegisterUserTest extends TestCase
         self::fail('Se esperaba que el registro fallara');
     }
 
-    private static function dto(string $email = self::EMAIL): RegisterUserRequestDTO
-    {
-        return new RegisterUserRequestDTO(self::NAME, 'Núñez', $email, 'una contraseña de ejemplo');
+    /** Los datos que teclea quien se registra. Cada test cambia solo el campo que le interesa. */
+    private static function dto(
+        string $userName = self::NAME,
+        string $lastName = 'Núñez',
+        string $email = self::EMAIL,
+        string $rawPassword = 'una contraseña de ejemplo',
+    ): RegisterUserRequestDTO {
+        return new RegisterUserRequestDTO($userName, $lastName, $email, $rawPassword);
     }
 
     private function storedUser(): User
@@ -240,5 +405,98 @@ final class RegisterUserTest extends TestCase
         self::assertNotNull($user);
 
         return $user;
+    }
+
+    /** Una cuenta que ya estaba guardada con EMAIL y su rol base. Es de otra persona: no se llama NAME. */
+    private function storeAccount(bool $verified = true): void
+    {
+        $userId = UserId::fromString(self::EXISTING_ID);
+        $this->users->save(User::reconstitute(
+            $userId,
+            UserName::fromString(self::EXISTING_NAME),
+            LastName::fromString('Ortega'),
+            Email::fromString(self::EMAIL),
+            Password::create(FakePasswordHash::currentHashOf(self::EXISTING_PASSWORD)),
+            $verified,
+            new DateTimeImmutable('2026-12-01 10:00:00'),
+            new DateTimeImmutable('2026-12-01 10:00:00'),
+        ));
+        $baseRole = $this->roles->findByRoleType(RoleType::User);
+        self::assertNotNull($baseRole);
+        $this->userRoles->assignRoleToUser($userId, $baseRole->roleId());
+    }
+
+    /**
+     * Cambia los repositorios de usuarios, tokens y roles de usuario por otros que funcionan igual y además
+     * anotan cada escritura en la lista que devuelve. Hace falta para afirmar que no se creó nada: los
+     * fakes no dejan contar lo guardado, y findByEmail() devuelve la primera cuenta con ese email, así que
+     * una segunda cuenta no se vería.
+     *
+     * @return ArrayObject<int, string>
+     */
+    private function logWrites(): ArrayObject
+    {
+        /** @var ArrayObject<int, string> $log */
+        $log = new ArrayObject();
+
+        $this->users = new class($log) extends InMemoryUserRepository {
+            /** @param ArrayObject<int, string> $log */
+            public function __construct(private readonly ArrayObject $log)
+            {
+            }
+
+            public function save(User $user): void
+            {
+                $this->log->append('usuario guardado');
+                parent::save($user);
+            }
+        };
+
+        $this->tokens = new class($log) extends InMemoryVerificationTokenRepository {
+            /** @param ArrayObject<int, string> $log */
+            public function __construct(private readonly ArrayObject $log)
+            {
+            }
+
+            public function save(VerificationToken $data): void
+            {
+                $this->log->append('token guardado');
+                parent::save($data);
+            }
+
+            public function delete(TokenId $id): void
+            {
+                $this->log->append('token borrado');
+                parent::delete($id);
+            }
+
+            public function deleteAllByTokenType(UserId $userId, TokenType $tokenType): void
+            {
+                $this->log->append('tokens borrados');
+                parent::deleteAllByTokenType($userId, $tokenType);
+            }
+        };
+
+        $this->userRoles = new class($this->roles, $log) extends InMemoryUserRoleRepository {
+            /** @param ArrayObject<int, string> $log */
+            public function __construct(RoleRepositoryInterface $roles, private readonly ArrayObject $log)
+            {
+                parent::__construct($roles);
+            }
+
+            public function assignRoleToUser(UserId $userId, RoleId $roleId): void
+            {
+                $this->log->append('rol asignado');
+                parent::assignRoleToUser($userId, $roleId);
+            }
+
+            public function removeRole(UserId $userId, RoleId $roleId): void
+            {
+                $this->log->append('rol quitado');
+                parent::removeRole($userId, $roleId);
+            }
+        };
+
+        return $log;
     }
 }

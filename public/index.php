@@ -17,6 +17,8 @@ use App\Auth\Domain\Events\PasswordRecoveryRequested;
 use App\Auth\Infrastructure\EventListener\SendPasswordRecoveryEmail;
 use App\Auth\Domain\Events\ConfirmationTokenResent;
 use App\Auth\Infrastructure\EventListener\ResendEmailConfirmationToken;
+use App\Auth\Domain\Events\RegistrationAttemptedWithExistingEmail;
+use App\Auth\Infrastructure\EventListener\SendExistingAccountNotice;
 use App\Shared\Application\Port\EventDispatcherInterface;
 use App\Shared\Infrastructure\Middleware\RequiresAuthenticationInterface;
 use App\Shared\Infrastructure\Exception\BadConfigurationException;
@@ -33,6 +35,7 @@ try {
     $dispatcher->addListener(UserRegistered::class,$container->get(SendEmailConfirmation::class));
     $dispatcher->addListener(PasswordRecoveryRequested::class,$container->get(SendPasswordRecoveryEmail::class));
     $dispatcher->addListener(ConfirmationTokenResent::class,$container->get(ResendEmailConfirmationToken::class));
+    $dispatcher->addListener(RegistrationAttemptedWithExistingEmail::class,$container->get(SendExistingAccountNotice::class));
 
     $req = $container->get(Request::class);
     $controller_data = Router::resolve($req->method(),$req->path());    
