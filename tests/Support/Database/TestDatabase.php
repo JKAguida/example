@@ -173,7 +173,7 @@ final class TestDatabase
         $dsn = 'mysql:host=' . $host . ($database === null ? '' : ';dbname=' . $database->value()) . ';charset=utf8mb4';
 
         try {
-            return new PDO($dsn, EnvironmentLoader::envOrFail('DB_USER'), EnvironmentLoader::envOrFail('DB_PASSWORD'));
+            $pdo = new PDO($dsn, EnvironmentLoader::envOrFail('DB_USER'), EnvironmentLoader::envOrFail('DB_PASSWORD'));
         } catch (PDOException $e) {
             throw new RuntimeException(
                 sprintf(
@@ -184,6 +184,31 @@ final class TestDatabase
                 0,
                 $e,
             );
+        }
+
+        if ($database !== null) {
+            self::ensureItUses($pdo, $database);
+        }
+
+        return $pdo;
+    }
+
+    /**
+     * Segunda mitad del seguro: el nombre ya pasó su comprobación, y aquí se le pregunta a MySQL si la
+     * conexión está de verdad en esa base antes de entregarla. No se conoce un camino que la lleve a otra
+     * (si DB_HOST trajera su propio "dbname=", PDO usa el último, que es el de tests), pero comprobarlo
+     * cuesta una consulta y deja de depender de cómo se arma el DSN.
+     */
+    private static function ensureItUses(PDO $pdo, TestDatabaseName $database): void
+    {
+        $statement = $pdo->query('SELECT DATABASE()');
+        $inUse = $statement === false ? null : $statement->fetchColumn();
+
+        if (!is_string($inUse) || strcasecmp($inUse, $database->value()) !== 0) {
+            throw new UnsafeTestDatabaseException(sprintf(
+                'La conexión de los tests no quedó en la base de tests "%s": no se ejecuta nada en ella. Revisa DB_HOST en el .env.',
+                $database->value(),
+            ));
         }
     }
 
