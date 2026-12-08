@@ -106,10 +106,12 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
 - **Migración `007`** (2026-12-07): corrige las fechas que la app escribió con la sesión de MySQL en la zona
   del servidor. **Una sola vez y junto con el código que conecta en UTC** (`MySqlConnection`): aplicada dos
   veces, o con el código viejo, mueve las fechas. Sin ella el código nuevo funciona, pero las fechas guardadas
-  antes quedan corridas el desfase del servidor (aquí 6 h: las sesiones viven 6 h de más)
+    antes quedan corridas el desfase del servidor (aquí 6 h: las sesiones viven 6 h de más). Aplicada en la
+  base de este equipo el 2026-12-07
 - **Migración `008`** (2026-12-07): `tokenValue` de `refresh_tokens` y `verification_tokens` pasa a
   comparación exacta (`utf8mb4_0900_bin`) con índice único. Independiente de la `007`. Sin ella todo
-  funciona, pero buscar un token recorre la tabla y lo encuentra escrito en mayúsculas
+    funciona, pero buscar un token recorre la tabla y lo encuentra escrito en mayúsculas. Aplicada en la base
+  de este equipo el 2026-12-07
 - `composer.json` declara PHP ≥ 8.1 y las extensiones que se usan (`mbstring`, `openssl`, `pdo_mysql`; en
   desarrollo `curl`): `composer install` avisa si falta alguna. PHPUnit corre en UTC (`phpunit.xml`), venga
   como venga el `php.ini`
@@ -248,8 +250,9 @@ pospuesto y lo hecho.
     `PurgeExpiredTokens`). Ejecutado en una copia con su propia base: 2 sesiones y 1 token borrados, la
     sesión usada y vigente se queda; repetido, 0 y 0
   - **Migración `008`**: comparación exacta e índice único en `tokenValue` de las dos tablas de tokens. Los
-    dos tests que fijaban la comparación sin mayúsculas pasan a afirmar la exacta. **Falta aplicarla en la
-    base de este equipo**
+    dos tests que fijaban la comparación sin mayúsculas pasan a afirmar la exacta. Aplicada en la base de
+    este equipo el 2026-12-07 por el usuario; comprobado después leyendo: collation e índice único en las
+    dos tablas
   - **`RefreshTokenRepository::save()` solo inserta**: se fue el `ON DUPLICATE KEY UPDATE` con `VALUES()`
     (en desuso en MySQL 8.4) y `RefreshToken::markAsRotated()`, que ya solo usaban los tests. Guardar dos
     veces la misma sesión falla en el adaptador y en el fake (test de contrato nuevo)
@@ -277,7 +280,8 @@ pospuesto y lo hecho.
   charset del DSN (MySQL 8 ya usa utf8mb4) y el `SET` de la `007` (con desfase fijo da lo mismo). Probado en
   una copia con su propia base: con 001-006 y el código viejo, fechas corridas 6 h y la sesión caducando a
   los 7,2 días; tras la `007` y el código nuevo, desfase 0 y 7,0 días, la cookie del login de antes sigue
-  renovando y ningún 500. **Falta aplicar la `007` en la base de este equipo**
+  renovando y ningún 500. Aplicada en la base de este equipo el 2026-12-07 por el usuario; comprobado
+  después leyendo: la sesión guardada caduca a los 7,00 días de su `createdAt`
 - Hecho el 2026-12-07: erratas de los mensajes que ve el usuario: "Inicio de sessión exitoso" (login),
   "recibiras" (reenviar confirmación), y "intente mas tarde" y "El usuario ya esta registrado" (tabla de
   errores). Tests primero: los dos incompletos dejaron de estarlo y los cuatro fallaron con el texto viejo. El
