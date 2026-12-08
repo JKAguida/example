@@ -15,6 +15,7 @@ use RuntimeException;
  * - Es otra base del mismo servidor: <DB_NAME>_test, con las credenciales del .env. Para usar otro nombre
  *   (dos ejecuciones a la vez, por ejemplo) está la variable de entorno DB_TEST_NAME. El nombre pasa
  *   siempre por TestDatabaseName, que se niega si no es claramente una base de tests.
+ * - Una base, una ejecución: la que llega mientras otra la usa falla con el motivo, sin tocar nada.
  * - La primera vez que un test la pide se borra y se crea de nuevo con database/migrations/*.sql, en orden
  *   numérico. Así el esquema de los tests es siempre el de las migraciones. Es una vez por ejecución de
  *   PHPUnit, no por test.
@@ -29,6 +30,9 @@ use RuntimeException;
 final class TestDatabase
 {
     private static ?PDO $connection = null;
+
+    /** La conexión que tiene el turno de la base de tests (ver serverWithTheTurn()). */
+    private static ?PDO $turn = null;
 
     /** Resuelto una sola vez: todas las conexiones de una ejecución van a la misma base. */
     private static ?TestDatabaseName $name = null;
@@ -90,7 +94,7 @@ final class TestDatabase
             // sale de aquí y no se llega a ejecutar nada.
             $name = self::name();
 
-            self::rebuild($name);
+            self::rebuild(self::serverWithTheTurn($name), $name);
 
             $pdo = self::open($name);
             self::$tables = self::tablesOf($pdo);
@@ -123,10 +127,40 @@ final class TestDatabase
         return self::$name = TestDatabaseName::resolve(EnvironmentLoader::envOrFail('DB_NAME'), $requested);
     }
 
-    /** Borra la base de tests, la crea y le aplica las migraciones. */
-    private static function rebuild(TestDatabaseName $name): void
+    /**
+     * Pide el turno para usar la base de tests: un bloqueo con nombre de MySQL (GET_LOCK) que lleva el nombre
+     * de la base. Dos ejecuciones a la vez sobre la misma base se estropearían una a la otra (la segunda
+     * borra la base a media ejecución de la primera, o le vacía las tablas), así que la segunda se detiene
+     * aquí, antes de borrar nada. No espera: falla y dice cómo usar otra base.
+     *
+     * El turno es de la conexión que lo pidió y MySQL lo suelta cuando se cierra. Por eso se guarda hasta
+     * que acabe el proceso, y es la que se devuelve: una conexión al servidor sin base elegida.
+     */
+    private static function serverWithTheTurn(TestDatabaseName $name): PDO
     {
+        if (self::$turn !== null) {
+            return self::$turn;
+        }
+
         $server = self::open(null);
+        $statement = $server->prepare('SELECT GET_LOCK(?, 0)');
+        $statement->execute([$name->value()]);
+        $taken = $statement->fetchColumn();
+
+        // 1: el turno es nuestro. 0: lo tiene otra conexión. NULL: MySQL no pudo comprobarlo.
+        if ($taken !== 1 && $taken !== '1') {
+            throw new RuntimeException(sprintf(
+                'Otra ejecución de los tests está usando la base "%1$s" ahora mismo. Espera a que termine o usa otra base: DB_TEST_NAME=%1$s_2 composer test',
+                $name->value(),
+            ));
+        }
+
+        return self::$turn = $server;
+    }
+
+    /** Borra la base de tests, la crea y le aplica las migraciones. */
+    private static function rebuild(PDO $server, TestDatabaseName $name): void
+    {
         $server->exec('DROP DATABASE IF EXISTS ' . $name->quoted());
         $server->exec('CREATE DATABASE ' . $name->quoted());
         $server->exec('USE ' . $name->quoted());

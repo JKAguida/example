@@ -48,6 +48,22 @@ final class TestDatabaseTest extends TestCase
         }
     }
 
+    /**
+     * Dos ejecuciones a la vez sobre la misma base se estropearían una a la otra. Esta ejecución tiene el
+     * turno (un bloqueo de MySQL con el nombre de la base), así que otra conexión que lo pida no lo recibe.
+     */
+    #[Test]
+    public function while_it_is_in_use_nobody_else_gets_the_turn_for_the_test_database(): void
+    {
+        TestDatabase::withEmptyTables();
+        $another = TestDatabase::secondConnection();
+
+        $turn = Rows::read($another, 'SELECT GET_LOCK(DATABASE(), 0) AS taken, IS_FREE_LOCK(DATABASE()) AS free')[0];
+
+        self::assertSame('0', $turn['taken'], 'otra conexión no recibe el turno');
+        self::assertSame('0', $turn['free'], 'el turno está ocupado');
+    }
+
     /** El esquema sale de database/migrations: están las cinco tablas de Auth. */
     #[Test]
     public function it_has_the_tables_the_migrations_create(): void
