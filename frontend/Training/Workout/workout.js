@@ -36,7 +36,8 @@ const historyEmpty = window.document.getElementById('history-empty');
 let routine = null;
 /**
  * startedAt: ms o null (sin empezar); endedAt: ms o null (si lo hay, está terminada y falta guardarla);
- * restStartedAt: ms desde el que cuenta el descanso; done: series marcadas, "entrada-serie" ("0-2").
+ * restStartedAt: ms desde el que cuenta el descanso, o null (parado hasta que se pulsa su botón o se marca una
+ * serie); done: series marcadas, "entrada-serie" ("0-2").
  */
 let session = null;
 let wakeLock = null;
@@ -91,7 +92,7 @@ async function init() {
 // ---- Estado guardado ----
 
 function emptySession() {
-    return { startedAt: null, endedAt: null, restStartedAt: Date.now(), done: [] };
+    return { startedAt: null, endedAt: null, restStartedAt: null, done: [] };
 }
 
 /** Lee la sesión guardada; si no tiene la forma esperada (otra versión, editada a mano) se descarta. */
@@ -103,7 +104,7 @@ function readSession(routineId) {
         const valid = s !== null && typeof s === 'object'
             && (s.startedAt === null || time(s.startedAt))
             && (s.endedAt === null || (time(s.endedAt) && s.startedAt !== null))
-            && time(s.restStartedAt)
+            && (s.restStartedAt === null || time(s.restStartedAt))
             && Array.isArray(s.done) && s.done.every(d => typeof d === 'string');
         if (valid) return { startedAt: s.startedAt, endedAt: s.endedAt, restStartedAt: s.restStartedAt, done: s.done };
     } catch {
@@ -143,7 +144,9 @@ function formatDuration(ms) {
 
 function renderClocks() {
     const now = Date.now();
-    restTime.textContent = formatDuration(now - session.restStartedAt);
+    // Parado (null) se queda en 0:00; el botón dice qué va a hacer.
+    restTime.textContent = formatDuration(session.restStartedAt === null ? 0 : now - session.restStartedAt);
+    restResetBtn.textContent = session.restStartedAt === null ? 'Iniciar' : 'Reiniciar';
     if (session.startedAt === null) sessionTime.textContent = 'Sin empezar';
     else sessionTime.textContent = formatDuration((session.endedAt ?? now) - session.startedAt);
 }

@@ -49,7 +49,8 @@ criterio (decidir, revisar, verificar), así que cada cambio debe poder explicar
   `main`, y solo con ese permiso explícito. Tampoco cambia la regla general
 - Excepción del 2026-12-07, pedida por el usuario ("tú haz el commit y el push") para la entrega 4 de Training,
   escrita en `main` sin worktree: commits de Claude por bloque (backend, front, CLAUDE.md) y `git push origin
-  main`. Tampoco cambia la regla general
+  main`. El 2026-12-08 lo pidió otra vez para el arreglo del descanso (un commit y push). Tampoco cambia la
+  regla general
 - Conversar en español
 
 Etapa anterior, modo tutor (Claude no escribía código): sigue en la rama `feat-to-learn`.
@@ -594,7 +595,7 @@ rutina (cronómetro, series marcadas y duración guardada).
   fecha sin `Z`, 30 de febrero y una fecha como número 400; sin un campo `INCOMPLETE_PAYLOAD`; otro usuario no
   ve las sesiones ajenas; borrar la rutina deja la sesión con `routineId` nulo y su nombre. Ningún 5xx ni
   nombres de rutina en el log. La página se probó en Node con un navegador de mentira y un reloj falso
-  (`tests/frontend/workout.test.mjs`, 58 comprobaciones). **Falta**: aplicar la `011` y recorrer la página
+  (`tests/frontend/workout.test.mjs`, 67 comprobaciones desde el 2026-12-08). **Falta**: aplicar la `011` y recorrer la página
   en el móvil y en el ordenador (vista dividida, cronómetro fijo arriba al bajar, pantalla que no se apaga)
 
 ---
@@ -1175,6 +1176,12 @@ Principios que sostienen esa tabla:
     reiniciarlo para medir un descanso perdería la duración total
   - **Marcar una serie reinicia el descanso** (terminas la serie, la marcas y cuenta el descanso); desmarcarla
     no lo toca. Se descartó reiniciar solo a mano
+  - **El descanso empieza parado en 0:00** (cambiado por el usuario el 2026-12-08, al verlo correr nada más
+    abrir la página). Lo pone en marcha su botón, que dice "Iniciar" y en marcha pasa a "Reiniciar", o marcar
+    una serie. "Iniciar rutina" no lo toca: el primer descanso llega tras la primera serie. Terminar o
+    descartar la sesión lo vuelve a dejar parado. En `localStorage`, `restStartedAt` es `null` mientras está
+    parado. Se descartaron arrancarlo con "Iniciar rutina" y arrancarlo solo con su botón (marcar una serie
+    dejaría de reiniciarlo)
   - **El tiempo lo mide el navegador** y se manda en un solo POST al terminar (`{routineId, startedAt,
     endedAt}`, ISO 8601 UTC): un gimnasio sin cobertura solo afecta al guardar, y se puede reintentar. Se
     descartó que el servidor marque inicio y fin con dos peticiones (hace falta red al empezar y una sesión

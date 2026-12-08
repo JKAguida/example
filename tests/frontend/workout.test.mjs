@@ -96,7 +96,7 @@ async function open(responses, { hash = '#id-torso', stored, confirmAnswer = tru
     /** Avanza el reloj y ejecuta los setInterval una vez (como si el navegador despertara la pestaña). */
     const tick = (ms = 0) => { clock += ms; intervals.forEach(fn => fn()); };
     const saved = () => JSON.parse(win.localStorage.getItem(KEY) ?? 'null');
-    return { el: byId, win, doc, fetches, confirms, toasts, tick, saved, lock, intervals };
+    return { el: byId, win, doc, fetches, confirms, toasts, tick, saved, lock, intervals, now: () => clock };
 }
 
 async function settle() { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)); }
@@ -182,6 +182,13 @@ console.log('== Descanso ==');
 {
     const p = await open([routines, history()]);
     p.tick(75_000);
+    check('al abrir la página el descanso está parado: a los 75 s sigue en 0:00 y su botón dice "Iniciar"',
+        p.el['rest-time'].textContent === '0:00' && p.el['rest-reset-btn'].textContent === 'Iniciar', p.el['rest-time'].textContent);
+    check('  y no se guarda nada', p.saved() === null);
+    await fire(p.el['rest-reset-btn'], 'click');
+    check('"Iniciar" lo pone en marcha desde 0:00 y el botón pasa a "Reiniciar"',
+        p.el['rest-time'].textContent === '0:00' && p.el['rest-reset-btn'].textContent === 'Reiniciar' && p.saved()?.restStartedAt === p.now());
+    p.tick(75_000);
     check('el descanso corre: a los 75 s marca 1:15', p.el['rest-time'].textContent === '1:15', p.el['rest-time'].textContent);
     await fire(p.el['rest-reset-btn'], 'click');
     check('"Reiniciar" lo pone a 0:00', p.el['rest-time'].textContent === '0:00');
@@ -194,9 +201,13 @@ console.log('== Descanso ==');
     const p = await open([routines, history()]);
     p.tick(90_000);
     await toggle(boxes(p)[1], true);
-    check('marcar una serie pone el descanso a 0:00', p.el['rest-time'].textContent === '0:00');
+    check('marcar una serie pone en marcha el descanso desde 0:00', p.el['rest-time'].textContent === '0:00' && p.el['rest-reset-btn'].textContent === 'Reiniciar');
     check('  la serie queda marcada y tachada, y se guarda', labels(p)[1].classList.contains('workout__set--done') && JSON.stringify(p.saved()?.done) === '["0-1"]');
     check('  ya hay algo que descartar', !p.el['discard-btn'].classList.contains('hidden'));
+    p.tick(30_000);
+    await toggle(boxes(p)[0], true);
+    check('marcar otra lo vuelve a poner a 0:00', p.el['rest-time'].textContent === '0:00');
+    await toggle(boxes(p)[0], false);
     p.tick(20_000);
     await toggle(boxes(p)[1], false);
     check('desmarcarla no toca el descanso y la quita de lo guardado', p.el['rest-time'].textContent === '0:20' && JSON.stringify(p.saved()?.done) === '[]' && !labels(p)[1].classList.contains('workout__set--done'));
@@ -208,8 +219,10 @@ console.log('== Iniciar y terminar ==');
     await fire(p.el['session-btn'], 'click');
     check('"Iniciar rutina": el botón pasa a "Terminar rutina" y la duración empieza en 0:00', p.el['session-btn'].textContent === 'Terminar rutina' && p.el['session-time'].textContent === '0:00');
     check('  se guarda el inicio y se pide que la pantalla no se apague', p.saved()?.startedAt === T0 && p.lock.requests === 1);
+    p.tick(40_000);
+    check('  "Iniciar rutina" no pone en marcha el descanso', p.el['rest-time'].textContent === '0:00' && p.el['rest-reset-btn'].textContent === 'Iniciar');
     await toggle(boxes(p)[0], true);
-    p.tick(3_130_000);
+    p.tick(3_090_000);
     check('a los 52 min 10 s la duración marca 52:10', p.el['session-time'].textContent === '52:10');
     await fire(p.el['session-btn'], 'click');
     check('"Terminar" pide confirmación', p.confirms.length === 1);
@@ -220,6 +233,8 @@ console.log('== Iniciar y terminar ==');
         JSON.stringify(post?.body));
     check('  201: aviso con la duración y vuelve a "Iniciar rutina"', p.toasts().some(t => t.classes.includes('toast--success') && t.text.includes('52:10')) && p.el['session-btn'].textContent === 'Iniciar rutina');
     check('  se borra lo guardado, se desmarcan las series y se suelta la pantalla', p.saved() === null && boxes(p).every(b => !b.checked) && p.lock.releases === 1);
+    p.tick(30_000);
+    check('  y el descanso vuelve a quedar parado en 0:00', p.el['rest-time'].textContent === '0:00' && p.el['rest-reset-btn'].textContent === 'Iniciar');
     check('  y se recargan las últimas sesiones', p.fetches[3]?.url === 'http://localhost:8000/training/workouts' && p.el['history-list'].children.length === 1);
 }
 {
@@ -237,7 +252,7 @@ console.log('== Recargar ==');
     check('una sesión empezada sigue tras recargar: "Terminar rutina" y la duración desde el inicio guardado',
         p.el['session-btn'].textContent === 'Terminar rutina' && p.el['session-time'].textContent === '10:00' && p.el['rest-time'].textContent === '0:30',
         `${p.el['session-time'].textContent} ${p.el['rest-time'].textContent}`);
-    check('  con sus series marcadas', boxes(p).map(b => b.checked ? 1 : 0).join('') === '0100001');
+    check('  con sus series marcadas y el descanso en marcha ("Reiniciar")', boxes(p).map(b => b.checked ? 1 : 0).join('') === '0100001' && p.el['rest-reset-btn'].textContent === 'Reiniciar');
     check('  y vuelve a pedir que la pantalla no se apague', p.lock.requests === 1);
     // El navegador suelta el bloqueo al ocultar la pestaña y avisa con el evento "release".
     p.lock.onRelease.forEach(fn => fn());
@@ -255,9 +270,15 @@ console.log('== Recargar ==');
     await fire(p.doc, 'visibilitychange');
     check('sin sesión en marcha, volver a la pestaña no pide el bloqueo', p.lock.requests === 0);
 }
+{
+    const p = await open([routines, history()], { stored: { startedAt: T0 - 600_000, endedAt: null, restStartedAt: null, done: [] } });
+    p.tick(30_000);
+    check('una sesión con el descanso sin iniciar lo sigue teniendo parado tras recargar', p.el['rest-time'].textContent === '0:00' && p.el['rest-reset-btn'].textContent === 'Iniciar' && p.saved()?.startedAt === T0 - 600_000);
+}
 for (const [name, stored] of [
     ['JSON ilegible', '{no'],
     ['sin restStartedAt', { startedAt: null, endedAt: null, done: [] }],
+    ['el descanso como texto', { startedAt: null, endedAt: null, restStartedAt: 'ya', done: [] }],
     ['un fin sin inicio', { startedAt: null, endedAt: T0, restStartedAt: T0, done: [] }],
     ['done que no es una lista de textos', { startedAt: null, endedAt: null, restStartedAt: T0, done: [1] }],
     ['el inicio como texto', { startedAt: '2026-12-07', endedAt: null, restStartedAt: T0, done: [] }],
@@ -312,6 +333,8 @@ console.log('== Descartar y pantalla ==');
     await fire(p.el['discard-btn'], 'click');
     check('descartar una sesión en marcha: se borra, se desmarcan las series y se suelta la pantalla',
         p.saved() === null && !boxes(p)[0].checked && p.el['session-time'].textContent === 'Sin empezar' && p.lock.requests === 1 && p.lock.releases === 1);
+    p.tick(30_000);
+    check('  y el descanso vuelve a quedar parado en 0:00', p.el['rest-time'].textContent === '0:00' && p.el['rest-reset-btn'].textContent === 'Iniciar');
 }
 {
     const p = await open([routines, history()], { wakeLock: false });
