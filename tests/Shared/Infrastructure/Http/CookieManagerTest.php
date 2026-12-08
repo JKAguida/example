@@ -12,7 +12,6 @@ use PHPUnit\Framework\TestCase;
 use Tests\Support\Http\HttpClient;
 use Tests\Support\Http\HttpResponse;
 use Tests\Support\Http\LocalServer;
-use TypeError;
 
 /**
  * El adaptador real de las cookies. Los casos de uso se prueban con un espía que solo anota las opciones;
@@ -182,20 +181,13 @@ final class CookieManagerTest extends TestCase
 
     /**
      * Con `nombre[]=x` en la cabecera `Cookie`, PHP entrega un array en vez de un texto. Eso no es el
-     * refresh token: lo correcto es tratarlo como si la cookie no viniera.
+     * refresh token: se trata como si la cookie no viniera. Hasta el 2026-12-07 get() lo devolvía tal cual
+     * a un tipo ?string y salía un TypeError: un 500 en refresh y en los dos logout.
      */
     #[Test]
     public function a_cookie_that_arrives_as_an_array_is_not_the_cookie(): void
     {
         $response = self::order(['do' => 'get', 'key' => self::NAME], ['Cookie: ' . self::NAME . '[]=x']);
-
-        if ($response->status === 500 && ($response->json()['threw'] ?? null) === TypeError::class) {
-            self::markTestIncomplete(
-                'Bug conocido: $_COOKIE trae un array y CookieManager::get() declara ?string. Sale un TypeError, '
-                . 'que en la app es un 500 SERVER_ERROR en las rutas que leen la cookie (refresh, logout), por '
-                . 'algo que mandó el cliente.'
-            );
-        }
 
         self::assertNull(self::valueReadIn($response));
     }

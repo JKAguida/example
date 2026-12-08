@@ -97,7 +97,7 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   (`tests/Support/Database/`) se niega a tocar una base que no termine en `_test` (o lleve `_test_`) o que
   sea la de `DB_NAME`. Dos ejecuciones a la vez sobre la misma base: la segunda falla con el motivo y se
   usa otra con `DB_TEST_NAME`. También arrancan servidores `php -S` en puertos libres de `127.0.0.1`
-- `composer test` termina en "OK, but there were issues!" con 10 tests incompletos a propósito: son bugs
+- `composer test` termina en "OK, but there were issues!" con 9 tests incompletos a propósito: son bugs
   encontrados y sin decidir (ver Estado), y cada uno explica su fallo en la salida
 - **Migración `006`** (2026-12-07): añade `rotatedAt` a `refresh_tokens`. Sin ella el login y el refresh dan
   500. Aplicada en la base de este equipo el 2026-12-07
@@ -237,8 +237,7 @@ deciden de uno en uno.
   provoca y cada uno deja una traza en el log):
   
   
-  - **Una cookie mandada como lista** (`refreshTokenJKApp[]=x`): `CookieManager::get()` lanza `TypeError`
-    en refresh y en los dos logout (test incompleto)
+  
   - **Un navegador (User-Agent) de más de 500 caracteres**: `refresh_tokens.userAgent` es `VARCHAR(500)` y
     MySQL en modo estricto lo rechaza, así que el login y el refresh darían 500 (leído; el rechazo está
     fijado en el test del adaptador)
@@ -273,6 +272,12 @@ deciden de uno en uno.
     por confirmar
   - `composer.json` no declara `ext-curl`; PHPUnit no fija UTC como los bootstraps
 
+- Hecho el 2026-12-07: **una cookie mandada como lista ya no da 500.** Con `refreshTokenJKApp[]=x` (o
+  `[a]=x`) PHP entrega un array, y `CookieManager::get()` lo devolvía a un `?string`: `TypeError` en refresh
+  y en los dos logout. Ahora `get()` solo devuelve texto; lo demás cuenta como cookie ausente. Test primero
+  (el de servidor real dejó de estar marcado como incompleto). Probado en una copia de la API, antes y
+  después: con las dos formas de lista, refresh pasa de 500 a 401 `TOKEN_INVALID` y los dos logout de 500
+  a 200, lo mismo que con una cookie desconocida; ninguna línea de 5xx en el log
 - Hecho el 2026-12-07: **un cuerpo JSON que es un número, un texto o un booleano ya no da 500.**
   `json_decode()` los devuelve tal cual y `Request::create()` los pasaba a un parámetro `?array`: `TypeError`
   en cualquier ruta, también `/auth/me` y `refresh`, porque el contenedor crea la petición para todas.
