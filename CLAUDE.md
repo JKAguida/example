@@ -47,6 +47,9 @@ criterio (decidir, revisar, verificar), así que cada cambio debe poder explicar
   commit de Claude por bloque (guard, deuda, rutinas backend, rutinas front, CLAUDE.md), fusión directa en
   `main` y `git push origin main` solo si el remoto no se había movido. Es la primera vez que Claude sube a
   `main`, y solo con ese permiso explícito. Tampoco cambia la regla general
+- Excepción del 2026-12-07, pedida por el usuario ("tú haz el commit y el push") para la entrega 4 de Training,
+  escrita en `main` sin worktree: commits de Claude por bloque (backend, front, CLAUDE.md) y `git push origin
+  main`. Tampoco cambia la regla general
 - Conversar en español
 
 Etapa anterior, modo tutor (Claude no escribía código): sigue en la rama `feat-to-learn`.
@@ -62,11 +65,11 @@ dominio (value objects y entidades), los quince casos de uso de Auth, `CreateUse
 repositorios de MySQL y `TransactionManager`, la capa HTTP (`Request`, `Response`, `PayloadValidator`,
 `HandlerExceptions`, `CookieManager`, `CORSMiddleware`, routers, `CheckAuthMiddleware` y los doce
 controllers), los cuatro listeners de correo, el mensaje que
-arma `SmtpMailer` y `PasswordHash`. De Training (desde el 2026-12-07): su dominio, sus ocho casos de uso
-(ejercicios y rutinas) con `RoutineEntriesOfOwner`, `ExerciseRepository`, `RoutineRepository`,
-`TrainingRouter` y sus ocho controllers. Del front, en Node (`composer test-frontend`): el guard de `api.js`,
-el candado del refresh, el token de los enlaces y las páginas de confirmar cuenta, ejercicios y rutinas. Lo
-demás se prueba levantando la app.
+arma `SmtpMailer` y `PasswordHash`. De Training (desde el 2026-12-07): su dominio, sus diez casos de uso
+(ejercicios, rutinas y sesiones) con `RoutineEntriesOfOwner`, `ExerciseRepository`, `RoutineRepository`,
+`WorkoutRepository`, `TrainingRouter` y sus diez controllers. Del front, en Node (`composer test-frontend`): el
+guard de `api.js`, el candado del refresh, el token de los enlaces y las páginas de confirmar cuenta,
+ejercicios, rutinas y entrenar. Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -137,6 +140,9 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   dan 500 (`DeleteExercise` pregunta a las rutinas). **Sin aplicar todavía en la base de este equipo**. Con
   ella, MySQL no deja borrar a mano una cuenta que tenga rutinas (error 1451): antes hay que borrar sus
   rutinas (ver Decisiones → Training)
+- **Migración `011`** (2026-12-07): crea `training_workouts` (sesiones de entrenamiento). Va después de la `010`
+  (apunta a `training_routines`). Sin ella entrenar una rutina da 500 al guardar y al pedir las últimas
+  sesiones. **Sin aplicar todavía en la base de este equipo**
 - `composer.json` declara PHP ≥ 8.1 y las extensiones que se usan (`mbstring`, `openssl`, `pdo_mysql`; en
   desarrollo `curl`): `composer install` avisa si falta alguna. PHPUnit corre en UTC (`phpunit.xml`), venga
   como venga el `php.ini`
@@ -530,9 +536,10 @@ pospuesto y lo hecho.
 **Orden propuesto el 2026-12-04 (sin aprobar todavía por el usuario):** pendientes del guard (cerrados el
 2026-12-05) → terminar la vista de perfil (escrita el 2026-12-05) → tests automatizados (casos de uso, repositorios y capa HTTP, el 2026-12-07) → Training.
 
-**Bounded context Training — LAS TRES ENTREGAS ESCRITAS (2026-12-07), falta la revisión del usuario.**
+**Bounded context Training — CUATRO ENTREGAS ESCRITAS (2026-12-07), falta la revisión del usuario.**
 Rutinas de ejercicio con ejercicios propios de cada usuario. Las decisiones están en Decisiones → Training.
-Tres entregas: 1) "Mis ejercicios", backend y front; 2) rutinas, backend; 3) páginas de rutinas.
+Entregas: 1) "Mis ejercicios", backend y front; 2) rutinas, backend; 3) páginas de rutinas; 4) entrenar una
+rutina (cronómetro, series marcadas y duración guardada).
 
 - **Entrega 1 escrita (2026-12-07), falta la revisión del usuario.** CRUD de "Mis ejercicios": dominio,
   cuatro casos de uso, `ExerciseRepository`, migración `009`, cuatro rutas protegidas, la página
@@ -573,6 +580,22 @@ Tres entregas: 1) "Mis ejercicios", backend y front; 2) rutinas, backend; 3) pá
   (`tests/frontend/routines.test.mjs`, 41 comprobaciones) y 22 mutaciones, todas detectadas tras cerrar un
   hueco. **Falta**: aplicar la `009` y la `010` en la base de este equipo y recorrer las dos páginas en el
   navegador con una cuenta de verdad
+- **Entrega 4 escrita (2026-12-07, en `main` sin commit), falta la revisión del usuario.** Entrenar una
+  rutina: agregado `Workout` (sesión) con `WorkoutPeriod`, casos de uso `RecordWorkout` y `ListWorkouts`,
+  `WorkoutRepository`, migración `011`, `GET /training/workouts` y `POST /training/workouts/create`, la página
+  `frontend/Training/Workout/` (cronómetro de descanso, duración de la rutina, una casilla por serie, últimas
+  sesiones) y el botón "Entrenar" en cada tarjeta de "Mis rutinas". Tests primero en cada pieza, con
+  mutaciones: en el backend 37, todas detectadas tras quitar dos redundancias de `WorkoutPeriod` (una
+  expresión regular que ya cubría la vuelta de la fecha; el `!` de `createFromFormat` se deja, equivalente en
+  PHP 8.3); en el front 33, todas detectadas tras cerrar un hueco (descartar no comprobaba que se suelta la
+  pantalla). Probado en una copia de la API (puerto 8001, base `_wt_training`, dos usuarios inventados, sin
+  correos): guardar y listar (la más reciente primero); sin token 401; la rutina de otro, una que no existe o
+  un id mal escrito 404; fin antes del inicio, más de 6 h, fin en el futuro, inicio de hace 31 días, año 1900,
+  fecha sin `Z`, 30 de febrero y una fecha como número 400; sin un campo `INCOMPLETE_PAYLOAD`; otro usuario no
+  ve las sesiones ajenas; borrar la rutina deja la sesión con `routineId` nulo y su nombre. Ningún 5xx ni
+  nombres de rutina en el log. La página se probó en Node con un navegador de mentira y un reloj falso
+  (`tests/frontend/workout.test.mjs`, 58 comprobaciones). **Falta**: aplicar la `011` y recorrer la página
+  en el móvil y en el ordenador (vista dividida, cronómetro fijo arriba al bajar, pantalla que no se apaga)
 
 ---
 
@@ -599,18 +622,19 @@ src/
     Infrastructure/   Controllers (uno por ruta), Persistence, Security (JWT, Argon2id),
                       EventListener, Router, Middleware, Di
   Training/
-    Domain/           Exercise y Routine (con RoutineEntries) + sus VOs (OwnerId propio, sin
-                      importar Auth), repositorios (interfaces), excepciones
-    Application/      UseCase (Create/List/Update/Delete de Exercise y de Routine),
-                      Service (RoutineEntriesOfOwner), DTO
+    Domain/           Exercise, Routine (con RoutineEntries) y Workout (con WorkoutPeriod)
+                      + sus VOs (OwnerId propio, sin importar Auth), repositorios
+                      (interfaces), excepciones
+    Application/      UseCase (Create/List/Update/Delete de Exercise y de Routine;
+                      RecordWorkout y ListWorkouts), Service (RoutineEntriesOfOwner), DTO
     Infrastructure/   Controllers (uno por ruta, + ExerciseJson, RoutineJson,
-                      RoutineEntriesJson), Persistence, Router, Di
+                      RoutineEntriesJson, WorkoutJson), Persistence, Router, Di
 
 public/index.php      bootstrap HTTP
 bin/cli.php           bootstrap CLI (seed-roles, create-admin, purge-expired-tokens)
 config/auth.php       rutas de las llaves RSA
 database/migrations/  SQL numerado (MySQL)
-frontend/             Auth/{Register,Login,Me,...} + Training/{Exercises,Routines}
+frontend/             Auth/{Register,Login,Me,...} + Training/{Exercises,Routines,Workout}
                       + shared/{api,toast,form-validations,logout,link-token}
 tests/frontend/       tests del front en Node (run.mjs + un .test.mjs por pieza)
 ```
@@ -772,6 +796,7 @@ distintas determinó cuántas excepciones crear.
 | rutina que no existe, ajena o con el id mal escrito (Training) | 404 | NOT_FOUND |
 | nombre de rutina que el usuario ya usa (Training) | 409 | UNIQUE_EXCEPTION |
 | ejercicio de una entrada que no existe o es ajeno (Training) | 400 | INVALID_INPUT (colapsados) |
+| sesión con fechas mal escritas o que no tienen sentido (Training) | 400 | INVALID_INPUT |
 | borrar un ejercicio que está en rutinas (Training) | 409 | EXERCISE_IN_USE (+ nombres en `data.routines`) |
 | no autorizado | 403 | NOT_AUTHORIZED |
 | dato corrupto / config / inesperado | 500 | CORRUPTED_DATA / BAD_CONFIGURATION / SERVER_ERROR (msg genérico + log) |
@@ -977,6 +1002,11 @@ Principios que sostienen esa tabla:
   que la usa, con `#[UsesClass]`; los casos de la regla van en el test del que la tiene
 - Lo que depende de la hora se prueba sin reloj falso: se acota entre un "antes" y un "después" medidos en
   el test (caducidad de un token nuevo) o se usan fechas lejos del límite (un minuto antes o después)
+- Excepción (2026-12-07): `WorkoutPeriod::create()` recibe el "ahora" como parámetro, y su test pasa uno fijo
+  para probar los límites exactos (5 minutos, 30 días). El caso de uso le pasa el reloj real, y su test
+  comprueba con fechas lejos del límite que no le pasa otro. Dos fechas que se comparan salen de una misma
+  lectura del reloj (`iso($relative, $from)`): si no, entre una lectura y otra puede cambiar el segundo y el
+  test falla a veces. En el front no hay otra forma: `workout.test.mjs` sustituye `Date.now` y `setInterval`
 - **Casos de uso con dobles escritos a mano, sin mocks** (decidido el 2026-12-07). Se comprueba el
   resultado ("el usuario quedó verificado"), no las llamadas ("se llamó a `save()`"), para que los tests
   no se rompan al reorganizar el código. Es la escuela "clásica" (Fowler, *Mocks Aren't Stubs*) y lo que
@@ -1139,6 +1169,53 @@ Principios que sostienen esa tabla:
   probable: otra pestaña borró un ejercicio) avisa bajo las entradas, recarga los ejercicios y conserva lo
   escrito; `NOT_FOUND` al editar vuelve al alta y recarga. Sin ejercicios, el formulario se oculta y se
   enlaza a "Mis ejercicios" (2026-12-07)
+- **Entrenar una rutina** (entrega 4, decidido por el usuario con el plan el 2026-12-07):
+  - **Dos relojes**: el **descanso**, grande, con "Reiniciar", que no se guarda; y la **duración de la
+    rutina**, de "Iniciar rutina" a "Terminar rutina", que es lo que se guarda. Se descartó un solo reloj:
+    reiniciarlo para medir un descanso perdería la duración total
+  - **Marcar una serie reinicia el descanso** (terminas la serie, la marcas y cuenta el descanso); desmarcarla
+    no lo toca. Se descartó reiniciar solo a mano
+  - **El tiempo lo mide el navegador** y se manda en un solo POST al terminar (`{routineId, startedAt,
+    endedAt}`, ISO 8601 UTC): un gimnasio sin cobertura solo afecta al guardar, y se puede reintentar. Se
+    descartó que el servidor marque inicio y fin con dos peticiones (hace falta red al empezar y una sesión
+    abandonada se queda abierta en la base)
+  - **Qué se guarda**: el agregado `Workout`, con dueño, rutina, una **copia del nombre de la rutina**, inicio y
+    fin (la duración se calcula). Las casillas no se guardan. Nace de la rutina (`Workout::record()`), que le da
+    el dueño: no puede ser de otro. No cambia después de guardarse (el repositorio solo inserta)
+  - **Borrar una rutina no borra sus sesiones**: `routineId` pasa a NULL (`ON DELETE SET NULL`) y la copia del
+    nombre mantiene el historial. Borrar la cuenta sí las borra (`CASCADE`). Se descartaron `CASCADE` desde
+    la rutina (se pierde el historial) y `RESTRICT` (no se podría borrar una rutina ya entrenada)
+  - **`GET /training/workouts`** devuelve las 50 últimas del usuario (`ListWorkouts::LIMIT`), la más reciente
+    primero por inicio y, a igual inicio, el id mayor. La página enseña las 5 últimas de esa rutina. Una
+    página de historial completo queda para después
+  - **La página** es `frontend/Training/Workout/workout.html#<routineId>`, con el id tras `#` como los enlaces
+    de los correos (no llega al servidor del front); se abre con el enlace "Entrenar" de cada tarjeta de "Mis
+    rutinas". Carga `GET /training/routines` y busca la rutina (no hay endpoint para una suelta); si no está,
+    avisa y enlaza a "Mis rutinas"
+- Reglas de `WorkoutPeriod` (propuestas por Claude en el plan y aprobadas con él): el fin después del inicio
+  y 6 h como mucho; el fin no en el futuro, con 5 minutos de margen por relojes desajustados. Al leer de la
+  base solo se aplican las dos primeras (una sesión vieja sigue valiendo)
+- Decidido por Claude al escribirlo (revisable): **el inicio tiene que ser de los últimos 30 días**. Hacía
+  falta un límite por abajo: sin él, una fecha como el año 1900 llegaba a MySQL, que la rechaza (`TIMESTAMP`
+  va de 1970 a 2038) con un 500. 30 días deja guardar una sesión que se quedó sin red varios días. Formato
+  exigido: el de `Date.prototype.toISOString()`, con segundos y `Z` (sin desfase); la fracción de segundo se
+  descarta, porque se guarda al segundo. Las fechas imposibles (30 de febrero, 24:00) se rechazan
+  comprobando que al volver a escribir la fecha sale lo mismo
+- Decidido por Claude (revisable), en el front de entrenar:
+  - la sesión en curso (inicio, fin pendiente de guardar, descanso y series marcadas) va en `localStorage`,
+    una clave por rutina (`workoutJKApp:<id>`), y se valida por estructura al leerla: si no vale, se
+    descarta. No se borra al cerrar sesión: solo lleva fechas y posiciones de series, y otra cuenta no puede
+    abrir esa rutina;
+  - al pulsar "Terminar" el fin se fija y se guarda: si falla la red, el botón pasa a "Guardar de nuevo" y
+    reintenta con el mismo fin. "Descartar sesión" aparece cuando hay algo que descartar (sesión iniciada o
+    series marcadas);
+  - los relojes se calculan con `Date.now()` menos la hora de inicio (el navegador frena los temporizadores
+    en segundo plano) y se repintan cada 250 ms;
+  - mientras la sesión corre se pide la Screen Wake Lock API para que el móvil no apague la pantalla; se pide
+    otra vez al volver a la pestaña y se suelta al terminar o descartar. Sin ella, no pasa nada;
+  - diseño mobile-first con el corte de 768px: en el móvil el cronómetro va arriba y se queda fijo
+    (`position: sticky`) al bajar por la rutina; desde 768px, vista dividida (rutina a la izquierda,
+    cronómetro a la derecha, también fijo)
 - **Lo ajeno sale como 404**, igual que lo que no existe: no se revela que un id es de otro (IDOR). El
   repositorio solo busca "el X de este dueño" (`findByIdAndOwner`), y `save()`/`delete()` no cambian ni
   tocan lo de otro dueño (defensa en profundidad, también en el fake). Se descartó 403
@@ -1298,8 +1375,8 @@ Principios que sostienen esa tabla:
 
 
 - **Navegador de mentira repetido en los tests del front**: cada `tests/frontend/*.test.mjs` monta el suyo
-  (`FakeElement`, `open()`); `exercises.test.mjs` y `routines.test.mjs` casi iguales. Candidato a un módulo
-  en `tests/frontend/support/`
+  (`FakeElement`, `open()`); `exercises.test.mjs`, `routines.test.mjs` y `workout.test.mjs` casi iguales.
+  Candidato a un módulo en `tests/frontend/support/`
 - **El cliente HTTP conoce una ruta**: el caso especial de `/auth/me` en `fetchAPI` existe porque
   "no traes access token" y "tu enlace de verificación no vale" comparten `code`. La salida limpia es un
   `code` propio para "no autenticado" en el middleware
