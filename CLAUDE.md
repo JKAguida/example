@@ -104,9 +104,9 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   (`tests/Support/Database/`) se niega a tocar una base que no termine en `_test` (o lleve `_test_`) o que
   sea la de `DB_NAME`. Dos ejecuciones a la vez sobre la misma base: la segunda falla con el motivo y se
   usa otra con `DB_TEST_NAME`. También arrancan servidores `php -S` en puertos libres de `127.0.0.1`
-- `composer test` termina en "OK, but there were issues!" con 3 tests incompletos, los de `JWTVerifyTest`:
-  el bug del JWT sin decidir (ver Estado → Training). Un bug que se encuentre y quede sin decidir se deja como
-  test incompleto (ver Decisiones → Tests) y la salida lo explica. Sin ellos, todo en verde
+- `composer test` termina en "OK" sin avisos (de nuevo desde el arreglo del JWT, el 2026-12-07): ningún test
+  incompleto. Un bug que se encuentre y quede sin decidir se deja como test incompleto (ver Decisiones →
+  Tests) y la salida lo explica
 - **Migración `006`** (2026-12-07): añade `rotatedAt` a `refresh_tokens`. Sin ella el login y el refresh dan
   500. Aplicada en la base de este equipo el 2026-12-07
 - **Migración `007`** (2026-12-07): corrige las fechas que la app escribió con la sesión de MySQL en la zona
@@ -227,7 +227,7 @@ No se probó `/auth/me` con un access token real.
 **Con eso los trece casos de uso de Auth tienen tests** (2026-12-07; quince desde `SeedRoles` y
 `PurgeExpiredTokens`, también con tests). El mismo día, el lote de 8 ramas
 añadió tests de los repositorios de MySQL (con tests de contrato fake ↔ adaptador), de la capa HTTP y de
-los listeners de correo. Sin tests automáticos quedan: el JWT (`JWTGenerate`, `JWTVerify`), el envío
+los listeners de correo. Sin tests automáticos quedan: `JWTGenerate` (`JWTVerify` sí, desde el 2026-12-07), el envío
 de `SmtpMailer` (el mensaje que arma sí tiene, desde el 2026-12-07), el `EventDispatcher`, el contenedor de DI, `EnvironmentLoader`, `bin/cli.php` y el arranque real
 (`public/index.php`: probarlo pide decidir antes cómo apunta la app a la base de tests y a un correo falso,
 porque `EnvironmentLoader` siempre lee el `.env`).
@@ -530,13 +530,16 @@ entregas: 1) "Mis ejercicios", backend y front; 2) rutinas, backend; 3) páginas
   500 de Training. La página se probó en Node con un navegador de mentira (34 casos y 8 roturas detectadas).
   **Falta**: aplicar la `009` en la base de este equipo y recorrer la página en el navegador con una cuenta
   de verdad
-- **Hallazgo sin decidir** (visto en esa prueba, viene de Auth): un access token con una cabecera que no es
-  JSON (`Bearer abc.def.ghi`) da **500 `BAD_CONFIGURATION`** en cualquier ruta protegida, `/auth/me`
-  incluida, en vez de 401 `TOKEN_INVALID`. Firebase lanza `DomainException` tanto para "clave o algoritmo
-  mal configurado" como para "JSON mal formado", y `JWTVerify` traduce toda `DomainException` a
-  configuración. Lo provoca cualquier visitante anónimo y deja una traza en el log. Fijado como test
-  incompleto en `tests/Auth/Infrastructure/Security/JWTVerifyTest.php` (el primero de `JWTVerify`), con una
-  llave RSA generada en el test
+- Hecho el 2026-12-07 (visto en esa prueba, venía de Auth): **un access token cuyo JSON no vale ya no da
+  500.** Con `Bearer abc.def.ghi`, una cabecera o un cuerpo que no son JSON, JSON demasiado anidado o UTF-8
+  inválido, cualquier ruta protegida (`/auth/me` incluida) daba 500 `BAD_CONFIGURATION` y una traza en el
+  log: Firebase lanza `DomainException` también para "llave inválida o corta", y `JWTVerify` traducía toda
+  `DomainException` a configuración. Ahora la llave se comprueba al construir y esa excepción sale como 401
+  `TOKEN_INVALID` (ver Decisiones → Infraestructura). Tests primero (los 3 incompletos y 5 casos nuevos
+  fallaron); 7 mutaciones detectadas. Probado en una copia de la API con llaves nuevas y su propia base,
+  antes y después: los tres tokens rotos pasan de 500 a 401 y de 6 líneas 5xx a 0 en el log, un token
+  válido sigue dando 200 en `/auth/me` y en `/training/exercises`, y con una llave de 1024 bits la respuesta
+  es 500 `BAD_CONFIGURATION` con los bits en el log
 - Siguiente: entrega 2 (rutinas en el backend). Decisiones abiertas para plantear al empezarla: validar un
   cuerpo con una lista de entradas y números (`PayloadValidator` solo conoce texto), límites de la rutina
   (¿puede estar vacía?, máximo de entradas), qué devuelve el detalle (nombre y enlace de cada ejercicio) y
@@ -1115,6 +1118,15 @@ Principios que sostienen esa tabla:
   Comentarios solo con `#` al inicio de la línea
 - Claves RSA fuera del repo (`*.pem` en `.gitignore`), en `src/Auth/Infrastructure/Security/keys/`; la
   pública se **deriva** con `openssl pkey -in private.pem -pubout`, nunca se copia el archivo
+- **`JWTVerify` comprueba la llave pública al construirse**: que OpenSSL la lea, que sea RSA y que tenga al
+  menos 2048 bits (`RSA_KEY_MIN_BITS`, el mínimo de Firebase, que es privado: si Firebase lo cambia, hay que
+  cambiarlo aquí). Si no, 500 `BAD_CONFIGURATION`. Así una `DomainException` de Firebase al verificar ya
+  solo puede venir del token (JSON mal formado, que manda cualquiera) y sale como 401 `TOKEN_INVALID`, con la
+  de Firebase encadenada para el log (su mensaje no copia el token). `InvalidTokenException` acepta una previa.
+  Se descartaron leer el JSON del token antes de Firebase (repite la librería, y un caso nuevo volvería a dar
+  500) y distinguir por el texto del mensaje. Precio: si una versión futura de Firebase lanzara otra
+  `DomainException` de configuración al verificar, saldría como 401; el detalle queda en el log
+  (decidido por el usuario el 2026-12-07)
 - CLI en `bin/`, nunca en `public/` (raíz web). Contraseñas por entrada interactiva con eco apagado,
   no por argumento (historial de shell y `ps aux`)
 - El CLI no recorta la contraseña: le quita solo el salto de línea del Enter (`stdinLineIsCanceled()`),
