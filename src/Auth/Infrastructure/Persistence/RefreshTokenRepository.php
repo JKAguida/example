@@ -72,14 +72,26 @@ final class RefreshTokenRepository implements RefreshTokenRepositoryInterface {
 
     // El "ahora" llega desde PHP y no se usa NOW(): la app escribe las fechas en UTC como texto y la
     // sesión de MySQL puede estar en otra zona horaria. Así se compara texto de la app contra texto de la app.
+    //
+    // Va en dos pasos: primero se buscan los caducados (una lectura, que no bloquea nada) y después se
+    // borran por su clave primaria. Un DELETE directo por userId bloquea todas las filas del usuario,
+    // también la que otra petición acaba de insertar, y dos renovaciones del mismo usuario a la vez se
+    // quedan esperándose una a la otra: MySQL corta una con un deadlock.
     public function deleteExpired(UserId $userId, DateTimeImmutable $now):void{
         $data = [
             "userId"=>$userId->value(),
             "now"=>$now->format("Y-m-d H:i:s")
         ];
-        $sql = "DELETE FROM refresh_tokens WHERE userId = :userId AND refreshTokenExpiration < :now";
+        $sql = "SELECT tokenId FROM refresh_tokens WHERE userId = :userId AND refreshTokenExpiration < :now";
         $stmt = $this->pdo->prepare($sql);
         $stmt->execute($data);
+        $expiredIds = $stmt->fetchAll(PDO::FETCH_COLUMN);
+        if(!$expiredIds) return;
+
+        $placeholders = implode(",", array_fill(0, count($expiredIds), "?"));
+        $sql = "DELETE FROM refresh_tokens WHERE tokenId IN (".$placeholders.")";
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($expiredIds);
     }
 
     /** @param array{tokenId:string,tokenValue:string,refreshTokenExpiration:string,userId:string,userAgent:string,ip:string,rotatedAt:?string } $refreshToken */
