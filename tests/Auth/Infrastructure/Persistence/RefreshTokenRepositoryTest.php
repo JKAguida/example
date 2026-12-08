@@ -46,7 +46,6 @@ final class RefreshTokenRepositoryTest extends RefreshTokenRepositoryContractTes
     use CatchesWhatIsThrown;
 
     /** Códigos de MySQL: clave repetida, clave foránea sin fila a la que apuntar y valor que no cabe en la columna. */
-    private const DUPLICATE_ENTRY = 1062;
     private const NO_REFERENCED_ROW = 1452;
     private const DATA_TOO_LONG = 1406;
 
@@ -87,24 +86,25 @@ final class RefreshTokenRepositoryTest extends RefreshTokenRepositoryContractTes
     }
 
     /**
-     * Diferencia con el fake: aquí save() solo crea. Guardar otra vez una sesión que ya está la rechaza la
-     * clave primaria, y la primera queda como estaba; el fake sustituye la primera por la segunda. Hoy
-     * ningún caso de uso guarda dos veces la misma sesión (la rotación crea una nueva y borra la vieja).
+     * Desde la detección de reutilización, save() inserta o, si la sesión ya está, actualiza solo la marca
+     * de uso: así Refresh guarda la sesión vieja marcada. Del resto de la fila no cambia nada, aunque la
+     * copia que se guarda traiga otros datos. Diferencia con el fake: el fake sustituye la fila entera.
      */
     #[Test]
-    public function saving_the_same_session_twice_is_stopped_by_the_primary_key(): void
+    public function saving_a_session_again_only_updates_its_rotation_mark(): void
     {
         $session = self::session(self::SESSION_A, 'a', $this->ramon, userAgent: 'Portátil');
         $this->sessions->save($session);
 
-        $rejection = $this->catchFrom(
-            fn() => $this->sessions->save(self::session(self::SESSION_A, 'b', $this->ramon, userAgent: 'Móvil')),
-        );
+        $other = self::session(self::SESSION_A, 'b', $this->ramon, userAgent: 'Móvil');
+        $other->markAsRotated();
+        $this->sessions->save($other);
 
-        self::assertInstanceOf(PDOException::class, $rejection);
-        self::assertSame(self::DUPLICATE_ENTRY, $rejection->errorInfo[1] ?? null);
-        self::assertSameSession($session, $this->sessions->findByTokenValue(self::value('a')));
         self::assertSame(1, Rows::count($this->pdo, 'refresh_tokens'));
+        self::assertNull($this->sessions->findByTokenValue(self::value('b')), 'el valor del token no cambia');
+        $stored = $this->sessions->findByTokenValue(self::value('a'));
+        self::assertSameSession($session, $stored);
+        self::assertTrue($stored->wasRotated(), 'la marca de uso sí se guarda');
     }
 
     /** El fake lo acepta: no tiene clave foránea. */

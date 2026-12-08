@@ -35,6 +35,9 @@ criterio (decidir, revisar, verificar), así que cada cambio debe poder explicar
 - **Se trabaja en `main`, sin worktrees.** Claude no hace commits: deja los cambios sin commit y el usuario
   los revisa y hace el commit. Se descartaron los worktrees por grupo de tests: los grupos van en serie y
   todos tocan CLAUDE.md (decidido el 2026-12-07)
+- Excepción del 2026-12-07, pedida por el usuario con `/batch`: un lote de 8 ramas en worktrees, con
+  commits de Claude en ramas locales sin subir. Ninguna rama tocó CLAUDE.md: las notas se juntaron después
+  en `main`. Las fusionó Claude en `main` a petición del usuario. No cambia la regla general de arriba
 - Conversar en español
 
 Etapa anterior, modo tutor (Claude no escribía código): sigue en la rama `feat-to-learn`.
@@ -45,9 +48,11 @@ error recurrentes. Sirve como contexto, ya no como regla
 
 ## Comandos
 
-No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07, por
-ahora el dominio, es decir value objects y entidades, los trece casos de uso de Auth, el servicio
-`CreateUserService` y el adaptador `PasswordHash`). Lo demás se prueba levantando la app.
+No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07): el
+dominio (value objects y entidades), los trece casos de uso de Auth, `CreateUserService`, los cinco
+repositorios de MySQL y `TransactionManager`, la capa HTTP (`Request`, `Response`, `PayloadValidator`,
+`HandlerExceptions`, `CookieManager`, `CORSMiddleware`, routers, `CheckAuthMiddleware` y los doce
+controllers), los cuatro listeners de correo y `PasswordHash`. Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -56,7 +61,8 @@ composer dump-autoload              # regenerar el autoload
 vendor/bin/phpstan analyse          # nivel 7 sobre src/, public/ y bin/; hoy da "No errors"
 vendor/bin/phpstan analyse src/Auth/Application/UseCase/Login.php    # un solo archivo
 
-composer test                       # todas las suites de PHPUnit
+composer test                       # todas las suites de PHPUnit (integration necesita MySQL: ver abajo)
+DB_TEST_NAME=<DB_NAME>_test_2 composer test   # otra base de tests, si otra ejecución usa la de siempre
 vendor/bin/phpunit --testsuite domain                       # una suite (domain, application o integration)
 vendor/bin/phpunit --testdox                                # con los nombres de los casos legibles
 vendor/bin/phpunit tests/Auth/Domain/ValueObject/EmailTest.php    # un solo archivo
@@ -85,6 +91,16 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
 - `create-admin` pasa por el mismo flujo que el registro: la cuenta nace sin verificar y manda el correo de
   confirmación. Sin SMTP funcionando el admin no puede iniciar sesión
 - `JWT_SECRET_WORD` sigue en `.env.template` pero ningún código la lee (el JWT es RS256 con las llaves `.pem`)
+- **Tests de integración**: necesitan MySQL levantado, el `.env`, permiso para borrar y crear
+  `<DB_NAME>_test` y la extensión `curl` de PHP (no está declarada en `composer.json`). Trabajan en
+  `<DB_NAME>_test`, que se borra y se recrea con las migraciones en cada ejecución. El apoyo
+  (`tests/Support/Database/`) se niega a tocar una base que no termine en `_test` (o lleve `_test_`) o que
+  sea la de `DB_NAME`. Dos ejecuciones a la vez sobre la misma base: la segunda falla con el motivo y se
+  usa otra con `DB_TEST_NAME`. También arrancan servidores `php -S` en puertos libres de `127.0.0.1`
+- `composer test` termina en "OK, but there were issues!" con 16 tests incompletos a propósito: son bugs
+  encontrados y sin decidir (ver Estado), y cada uno explica su fallo en la salida
+- **Migración `006`** (2026-12-07): añade `rotatedAt` a `refresh_tokens`. Sin ella el login y el refresh dan
+  500. Aplicada en la base de este equipo el 2026-12-07
 - Si el equipo usa una base que **ya tiene datos de antes del 2026-12-07**, revisar los ids: desde ese día
   `UUIDv7::fromString()` solo acepta v7 canónicos, y uno distinto da 500 al cargarse. Cada fila debe salir
   en 0 (consulta probada en MySQL 8.4; con la expresión en una variable `@v7` falla por mezcla de collations):
@@ -110,7 +126,7 @@ UNION ALL SELECT 'refresh_tokens.userId', COUNT(*) FROM refresh_tokens WHERE NOT
 Registro + confirmación por email + reenvío     ✓
 Login (rehash silencioso, cuenta verificada)     ✓
 Logout / LogoutAll (idempotente, por cookie)     ✓
-Refresh con rotación de token                    ✓
+Refresh con rotación y detección de reutilización ✓
 Recuperación y cambio de contraseña              ✓
 Roles: entidades, repos, seed y CLI de admin     ✓
 Verificación de JWT + middleware de auth         ✓
@@ -148,8 +164,7 @@ deja un solo `UserRegistered`, que `pullDomainEvents()` vacía la lista y que lo
 `updatedAt` y no `createdAt`. Casos de uso (suite `application`, con dobles a mano: ver Decisiones →
 Tests): hechos `AccountConfirm`, `Login` y `Refresh`. De `Login` queda fijado que "email inexistente" y
 "contraseña incorrecta" salen con la misma excepción y el mismo mensaje, la cookie (`httpOnly`, `secure`,
-`SameSite=Lax`, 7 días), el rehash silencioso y que una cookie fallida borra la sesión. De `Refresh`, la
-rotación: la sesión vieja se borra, la nueva lleva el navegador y la ip de la petición, y un refresh token
+`SameSite=Lax`, 7 días), el rehash silencioso y que una cookie fallida borra la sesión. De `Refresh`, la rotación: la sesión vieja queda marcada como usada (hasta el 2026-12-07 se borraba), la nueva lleva el navegador y la ip de la petición, y un refresh token
 ya usado no vuelve a servir. De `Logout`, que es idempotente y cierra solo la sesión de ese navegador; de
 `LogoutAll`, que cierra todas las del usuario de la cookie y ninguna de otro (el IDOR que se cerró), que
 también es idempotente y que borra la cookie al final. De `CreateUserService`, qué deja una cuenta nueva:
@@ -186,11 +201,84 @@ un id sin cuenta sale como `TOKEN_INVALID`. Ejecutado con los repositorios reale
 datos coinciden con los guardados y salen los dos roles; `/auth/me` sin token da 401 `TOKEN_INVALID`.
 No se probó `/auth/me` con un access token real.
 
-**Con eso los trece casos de uso de Auth tienen tests** (2026-12-07). Sin tests automáticos quedan: los
-repositorios de MySQL (y los tests de contrato que comprueben que cada fake se comporta como su
-adaptador), el JWT (`JWTGenerate`, `JWTVerify`), el envío de correo y sus listeners, `CookieManager`, la
-capa HTTP (`Request`, `Response`, `HandlerExceptions`, `PayloadValidator`, routers, middlewares y
-controllers), el `EventDispatcher`, el contenedor de DI, `EnvironmentLoader` y `bin/cli.php`.
+**Con eso los trece casos de uso de Auth tienen tests** (2026-12-07). El mismo día, el lote de 8 ramas
+añadió tests de los repositorios de MySQL (con tests de contrato fake ↔ adaptador), de la capa HTTP y de
+los listeners de correo. Sin tests automáticos quedan: el JWT (`JWTGenerate`, `JWTVerify`), `SmtpMailer`,
+el `EventDispatcher`, el contenedor de DI, `EnvironmentLoader`, `bin/cli.php` y el arranque real
+(`public/index.php`: probarlo pide decidir antes cómo apunta la app a la base de tests y a un correo falso,
+porque `EnvironmentLoader` siempre lee el `.env`).
+
+**Lote del 2026-12-07: hallazgos vistos y sin decidir.** Los que tienen test incompleto lo dicen. Se
+deciden de uno en uno.
+
+- Fugas y seguridad:
+  - **El registro todavía deja saber si un email tiene cuenta**, de dos formas. Registrarse y después
+    intentar entrar: `NOT_VERIFIED` si el email estaba libre, `BAD_CREDENTIALS` si ya tenía cuenta
+    (ejecutado por HTTP; deja una cuenta sin confirmar y un correo por prueba). Y el tiempo: unos 160 ms
+    con email nuevo frente a unos 2,5 ms con email existente, porque ese camino no calcula el hash
+  - **Una cuenta sin confirmar se puede quedar con otro.** Alguien registra el email ajeno con su
+    contraseña y no confirma; si el dueño usa el enlace de reenviar confirmación (el aviso de cuenta
+    existente lo incluye), verifica una cuenta cuya contraseña conoce el otro. Razonado, no ejecutado. Ya
+    pasaba con el primer correo de confirmación
+  - **Refresh: dos renovaciones a la vez no se detectan** con un servidor de varios procesos (40 de 40
+    rondas renovaron las dos); tampoco un `logout-all` simultáneo a un refresh. Con `php -S` las
+    peticiones van en fila. Propuesta: marcar con `UPDATE … WHERE rotatedAt IS NULL` (0 filas =
+    reutilización); cambia el puerto
+  - **El precio aceptado del refresh estricto se paga a menudo**: dos pestañas que renuevan a la vez
+    (restaurar el navegador con dos pestañas de la app) cierran todo. La salida es un candado entre
+    pestañas en el front
+  - **`Logout` con una cookie que el ladrón ya rotó borra la prueba** y la sesión del ladrón sigue. La
+    alternativa es tratarlo como reutilización
+  - **Entradas inventadas en el log** (CWE-117): `HandlerExceptions` copia la ruta sin limpiar, y un salto
+    de línea codificado en la URL escribe una segunda línea con aspecto auténtico (test incompleto)
+  - **`UserRepository::save()` pisa otra cuenta**: `ON DUPLICATE KEY UPDATE` también salta con el email
+    único, así que guardar una cuenta nueva con un email ya usado cambia nombre, apellidos, contraseña e
+    `isVerified` de la existente. Hoy lo deshace la transacción del registro (el token falla por la clave
+    foránea y el segundo de dos registros simultáneos recibe un 500). Arreglo habitual: `INSERT` para
+    altas y `UPDATE` por `userId` para cambios (test incompleto)
+- Un error del cliente que sale como 500 en vez de 400 (todos ejecutados; cualquier visitante anónimo los
+  provoca y cada uno deja una traza en el log):
+  - **Un campo con el tipo JSON equivocado** (lista u objeto donde va un texto, o `?confirmation[]=x`)
+    pasa `PayloadValidator` y revienta en el DTO. Lo encontraron cuatro ramas (tests incompletos en
+    `LoginControllerTest` y `RegisterControllerTest`). Propuesta: que `PayloadValidator` exija también
+    texto, lo que cambia la decisión "valida presencia" y pide elegir el `code`
+  - **Un cuerpo JSON que es un número, un texto o `true`**: `Request::create()` lanza `TypeError` en
+    cualquier ruta (test incompleto)
+  - **Una cookie mandada como lista** (`refreshTokenJKApp[]=x`): `CookieManager::get()` lanza `TypeError`
+    en refresh y en los dos logout (test incompleto)
+  - **Un navegador (User-Agent) de más de 500 caracteres**: `refresh_tokens.userAgent` es `VARCHAR(500)` y
+    MySQL en modo estricto lo rechaza, así que el login y el refresh darían 500 (leído; el rechazo está
+    fijado en el test del adaptador)
+  - **`Router::resolve()` con una ruta sin barra** lanza el aviso "Undefined array key 1" antes del 404
+    (test incompleto)
+  - Un `roleType` o `tokenType` desconocido en la base sale como `ValueError` (500 `SERVER_ERROR`) y no
+    como `CORRUPTED_DATA` (leído)
+- Datos y configuración:
+  - **La sesión de MySQL no está en UTC** (`SYSTEM`, Ciudad de México): la app escribe `12:00` queriendo
+    decir UTC y MySQL guarda el instante `18:00 UTC`. Hoy funciona porque la misma sesión lo lee igual y
+    la caducidad la decide PHP, pero una misma fila mezcla criterios (las columnas que rellena MySQL sí
+    son el instante real) y una hora que cae en un cambio de hora local se rechaza. Arreglo habitual:
+    `SET time_zone = '+00:00'` al conectar, desplazando las fechas ya guardadas (test incompleto)
+  - **Sin `ORIGIN_ONE`** la app arranca sin avisar: CORS manda una cabecera de permiso vacía (no autoriza a
+    nadie; test incompleto) y los correos salen con enlaces relativos
+  - **`SmtpMailer` no fija el juego de caracteres**: PHPMailer usa `iso-8859-1` y el texto va en UTF-8, así
+    que las tildes pueden verse rotas. Es una línea
+  - **Recargar "cambiar contraseña" pierde el token**: la página limpia la barra y lo guarda solo en
+    memoria; una recarga (salir al gestor de contraseñas en el móvil) manda a pedir otro correo. Opciones:
+    aceptarlo, guardarlo en `sessionStorage` hasta usarlo, o limpiar la barra solo tras usarlo
+  - `refresh_tokens`: las filas usadas o caducadas solo las limpia un refresh del mismo usuario; sin
+    índice en `tokenValue` (también en `verification_tokens`), que además se compara sin distinguir
+    mayúsculas por la collation; `VALUES()` en `ON DUPLICATE KEY UPDATE` está en desuso en MySQL 8.4
+    (también en `UserRepository`)
+  - `CheckAuthMiddleware` ignora lo que va tras el token y rechaza dos espacios tras `Bearer` (fijado tal
+    cual). `seed-roles` dos veces falla con una `PDOException` (leído)
+  - Textos: "Inicio de sessión exitoso" y "recibiras" (tests incompletos), "mas tarde" y "ya esta
+    registrado" en la tabla de errores, y el texto plano de los correos no lleva el enlace
+- De los tests:
+  - Los tests de bugs sin decidir se marcan de dos formas (ver Decisiones → Tests): falta unificarlo
+  - Dos ejecuciones a la vez sobre la base de tests: la segunda falla al momento en vez de esperar; está
+    por confirmar
+  - `composer.json` no declara `ext-curl`; PHPUnit no fija UTC como los bootstraps
 
 - Hecho el 2026-12-07: `ResendConfirmationAccountToken` era el único caso de uso que llamaba a `begin()`
   **dentro** del `try`. Si la transacción no se podía abrir, el `catch` pedía un rollback que también
@@ -201,13 +289,15 @@ controllers), el `EventDispatcher`, el contenedor de DI, `EnvironmentLoader` y `
   Los otros ocho ya lo tenían fuera (leído en el código; ejecutado solo en `PasswordRecovery`), pero
   ningún test lo fija en ellos
 
-- Visto al probar `VerifyResetPasswordToken`, sin decidir: **el token de recuperación viaja en la URL**
-  (`GET /auth/verify-reset-token?confirmation=…`) y el servidor web lo escribe entero en su registro de
-  accesos (visto en el de `php -S` con un token inventado). El log propio de la app no lo copia. Quien
-  pueda leer ese registro tiene, durante los 30 minutos que vive el token y mientras no se use, un
-  enlace para cambiar la contraseña de esa cuenta. Pasa igual con `GET /auth/confirm` (menos grave: solo
-  confirma la cuenta) y con `POST /auth/reset-password`, que lleva la contraseña en el cuerpo pero el
-  token también en la URL. La salida habitual es mandar el token en el cuerpo de un POST
+- Hecho el 2026-12-07 (rama `seguridad/token-fuera-de-la-url`): **los tokens de confirmación y de
+  recuperación ya no viajan en la URL**, que el servidor web escribe en su registro de accesos. Van en el
+  cuerpo de un POST y el enlace del correo los lleva tras `#` (ver Decisiones → HTTP y → Frontend).
+  Probado en una copia de la API, antes y después: los GET con el token dan 404, confirmar, verificar y
+  cambiar la contraseña funcionan por POST, el login entra con la contraseña nueva y el registro de
+  `php -S` ya no contiene ningún token. El front se probó en Node con un DOM simulado. **Falta recorrerlo
+  en el navegador**: registrarse, abrir el enlace (la barra debe quedar sin `#confirmation=…`), recuperar
+  la contraseña y entrar con la nueva; en la pestaña Red, POST sin el token en la URL. Tampoco se probó un
+  correo real
 
 - Hecho el 2026-12-07: **`bin/cli.php` recortaba la contraseña** que se teclea en `create-admin`
   (`trim()` al leerla y otra vez al armar el DTO). Ni el front ni el backend la recortan, así que una
@@ -230,10 +320,13 @@ controllers), el `EventDispatcher`, el contenedor de DI, `EnvironmentLoader` y `
   el alta completa** (sería escribir en la base): falta crear un usuario con `user_role` desde una sesión
   de admin. El front todavía no llama a `/auth/create-user`
 
-- Visto al probar `RegisterUser`, sin decidir: el registro **revela si un email ya tiene cuenta** (409
-  `UNIQUE_EXCEPTION`, como dice la tabla de errores), mientras que `Login` lo esconde. No figura en la
-  lista de fugas aceptadas a propósito. La alternativa habitual es responder lo mismo en los dos casos y
-  avisar por correo a quien ya tenía cuenta
+- Hecho el 2026-12-07 (rama `seguridad/registro-no-revela-email`): **el registro público responde el mismo
+  201 exista o no la cuenta**, y a la cuenta existente le llega un correo de aviso (ver Decisiones →
+  Aplicación). Probado en una copia de la API: antes, el segundo registro del mismo email daba 409;
+  después, las dos respuestas son idénticas byte a byte y el segundo no crea ninguna fila; nombre o
+  contraseña inválidos dan el mismo 400 en los dos casos; el `create-admin` real sigue rechazando el email
+  repetido. **No cierra la fuga del todo**: registrarse y después intentar entrar, y el tiempo de
+  respuesta, todavía la delatan (ver hallazgos del lote). No se probó un correo real
 
 - Hecho el 2026-12-07: `LogoutAll` no era idempotente, aunque la línea "Logout / LogoutAll (idempotente,
   por cookie)" de arriba lo decía: sin cookie, o con una sesión que ya no existe, lanzaba `TOKEN_INVALID`
@@ -243,11 +336,15 @@ controllers), el `EventDispatcher`, el contenedor de DI, `EnvironmentLoader` y `
   cerrar sesiones de verdad por HTTP (haría falta la cookie del usuario). El front todavía no llama a
   `/auth/logout-all-sessions`
 
-- Visto al probar `Refresh`, sin decidir: la rotación no detecta la **reutilización**. Si alguien roba un
-  refresh token y lo usa antes que su dueño, se queda con la sesión, y al dueño simplemente le sale
-  `TOKEN_INVALID`. Lo habitual (OWASP) es que, cuando aparece un token ya rotado, se cierren todas las
-  sesiones del usuario. Choca con la deuda del refresh simultáneo entre pestañas, que hoy produce
-  justo ese caso sin que haya robo
+- Hecho el 2026-12-07 (rama `seguridad/refresh-detecta-reutilizacion`): **la rotación detecta la
+  reutilización**. El token usado se queda guardado y marcado, y si vuelve a presentarse se cierran todas
+  las sesiones del usuario (estricto, sin margen; ver Decisiones → Aplicación). Probado en una copia de la
+  API, antes y después: antes, quien volvía con el token viejo recibía 401 y el que tenía el nuevo seguía
+  dentro; después, volver con el viejo deja cero sesiones, también en el otro navegador. Con dos
+  renovaciones a la vez apareció un deadlock (un 500 en 1 de cada 3 rondas), arreglado: 0 de 40; ningún
+  test lo fija. Migración `006` aplicada en la base de este equipo, comprobado después en una copia de la
+  API (login con contraseña incorrecta, refresh y logout-all con cookies desconocidas, sin ningún 500). No
+  se probó un login correcto ni una renovación real (harían falta la contraseña o la cookie del usuario)
 
 - Hecho el 2026-12-07: `Login` comprobaba la confirmación de la cuenta antes que la contraseña, así que
   quien solo conocía un email podía saber, sin la contraseña, que la cuenta existía y estaba sin confirmar.
@@ -292,8 +389,7 @@ controllers), el `EventDispatcher`, el contenedor de DI, `EnvironmentLoader` y `
   la negociación STARTTLS con el servidor SMTP solo se prueba así
 
 **Orden propuesto el 2026-12-04 (sin aprobar todavía por el usuario):** pendientes del guard (cerrados el
-2026-12-05) → terminar la vista de perfil (escrita el 2026-12-05) → tests automatizados (empezados el
-2026-12-07) → Training.
+2026-12-05) → terminar la vista de perfil (escrita el 2026-12-05) → tests automatizados (casos de uso, repositorios y capa HTTP, el 2026-12-07) → Training.
 
 **Siguiente bounded context:** Training (rutinas de ejercicio + progreso).
 
@@ -357,7 +453,7 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
   registra `UserRegistered`)
 - `database/migrations/`: siguiente número
 - `phpunit.xml`: sus carpetas `tests/<Contexto>/Domain` en la suite `domain` e `Infrastructure` en
-  `integration`
+  `integration`; y `RouterTest::knownRoutes()`: un caso con una ruta suya
 
 ---
 
@@ -391,6 +487,8 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
   id solo puede escribirse de una forma, así `equals()` es fiable. Precio: una base con ids de otro formato
   da 500; la consulta para revisarla está en Comandos (decidido el 2026-12-07)
 - `RefreshToken` entidad separada de `VerificationToken` (ciclos de vida distintos); guarda userAgent e ip
+- `RefreshToken` guarda `rotatedAt`: un token renueva una sola vez y, usado, se queda guardado y marcado
+  hasta que caduca, en vez de borrarse. Marcarlo dos veces conserva la primera fecha (decidido el 2026-12-07)
 - `User::register()` recibe el `UserId` desde el Use Case (idempotencia)
 - Domain events: `User` acumula en `$domainEvents[]`, el llamador hace `pullDomainEvents()`
 - `VerificationToken::ensureTokenValid(TokenType)` — la entidad hace cumplir su invariante.
@@ -418,6 +516,20 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
   deshacer, y el `rollback()` del `catch` lanzaría "There is no active transaction" (así responde PDO),
   tapando en el log la causa real (decidido el 2026-12-07)
 - El repositorio reconstituye entidades; el Use Case nunca llama a `reconstitute()`
+- **Un refresh token ya usado cierra todas las sesiones del usuario** (estricto, sin margen; OWASP). Se mira
+  antes que la caducidad y se borra la cookie; la respuesta sigue siendo 401 `TOKEN_INVALID` y el detalle va
+  al log por el mensaje de la excepción, sin el valor del token. Cada renovación guarda la sesión nueva,
+  marca la vieja y borra las caducadas del usuario en la misma transacción. Si la cookie nueva falla después
+  del commit se borran la vieja y la nueva, la vieja primero, para que el siguiente intento de ese navegador
+  no cuente como reutilización. Precio aceptado: dos pestañas que renuevan a la vez con la misma cookie
+  cierran la sesión en todos los navegadores (decidido el 2026-12-07)
+- **El registro público no dice si un email tiene cuenta.** `RegisterUser` atrapa
+  `EmailAlreadyExistsException`, hace rollback, busca la cuenta y despacha
+  `RegistrationAttemptedWithExistingEmail`, del que cuelga el correo `SendExistingAccountNotice` (con el
+  nombre guardado, sin token, con enlaces a entrar, recuperar la contraseña y reenviar la confirmación); la
+  respuesta es el 201 de siempre. El alta por admin y el CLI conservan el 409: ahí no hay fuga. La
+  validación de los cuatro value objects va antes de `VerifyEmailExist` y no puede moverse, porque sería
+  otra fuga (decidido el 2026-12-07)
 
 ### Manejo de errores
 Tabla de decisión: cada situación → status + código + mensaje al cliente. El número de salidas
@@ -430,7 +542,7 @@ distintas determinó cuántas excepciones crear.
 | token no existe / tipo incorrecto | 401 | TOKEN_INVALID (colapsados por OWASP) |
 | credenciales malas | 401 | BAD_CREDENTIALS |
 | cuenta sin verificar | 401 | NOT_VERIFIED |
-| email ya registrado | 409 | UNIQUE_EXCEPTION |
+| email ya registrado (alta por admin y CLI; el registro público responde el 201 de siempre) | 409 | UNIQUE_EXCEPTION |
 | payload incompleto | 400 | INCOMPLETE_PAYLOAD (+ campos en `data`) |
 | valor inválido del cliente | 400 | INVALID_INPUT |
 | ruta no encontrada | 404 | NOT_FOUND |
@@ -469,6 +581,11 @@ Principios que sostienen esa tabla:
 - `HandlerInterface` (`execute(): void`) la implementan controllers **y** middlewares; los routers tipan
   ambos como `class-string<HandlerInterface>`, y de ahí PHPStan infiere el tipo que devuelve `Container::get()`
 - `PayloadValidator` valida **presencia**; los VOs validan **validez**
+- **Los tokens de verificación van en el cuerpo JSON de un POST** (campo `confirmation`), nunca en la query:
+  el servidor web escribe la URL en su registro de accesos. `/auth/confirm` y `/auth/verify-reset-token` son
+  POST aunque la segunda no cambie nada, porque un GET no lleva cuerpo; por GET dan 404. Los controllers no
+  leen el token de la query ni aunque venga en los dos sitios, y `ResetPassword` valida sus dos campos de una
+  vez. Precio aceptado: los enlaces de los correos enviados antes dejaron de funcionar (decidido el 2026-12-07)
 - Rutas: `Router` orquestador + un router por bounded context. Cada ruta declara controlador y
   `middlewares` (opción "opt-in"; ver deuda)
 - `RequiresAuthenticationInterface` (marcador, en Shared): el bootstrap avisa si un controller que
@@ -481,9 +598,10 @@ Principios que sostienen esa tabla:
   cookie httpOnly. **Nunca de un id que mande el cliente** (así se cerró un IDOR en LogoutAll)
 - `Logout` y `LogoutAll` son **idempotentes**: sin cookie, o con una sesión que ya no existe, responden
   éxito y borran la cookie si la había. Precio aceptado en `LogoutAll`: en esos casos responde "Todas las
-  sesiones han sido cerradas" sin cerrar ninguna, porque sin la sesión no se sabe de quién son. Si alguien
-  robó el refresh token y ya lo rotó, la cookie del dueño no vale y su "cerrar todas" no saca al ladrón;
-  eso lo cubriría la detección de reutilización, que sigue sin decidir (ver Estado). Se descartó mantener
+  sesiones han sido cerradas" sin cerrar ninguna, porque sin la sesión no se sabe de quién son. Desde la detección
+  de reutilización (2026-12-07), una cookie ya rotada todavía dice de quién es: `LogoutAll` con ella cierra
+  todas las sesiones, también la del ladrón, mientras el token no haya caducado. `Logout` con una cookie ya
+  rotada solo borra esa fila (ver los hallazgos del lote en Estado). Se descartó mantener
   el 401 `TOKEN_INVALID` (decidido el 2026-12-07)
 - `LogoutAll` borra la cookie **al final**, después de cerrar las sesiones: si la base falla, la cookie se
   queda y un segundo intento todavía funciona. Borrada antes, ese segundo intento respondería éxito sin
@@ -533,6 +651,12 @@ Principios que sostienen esa tabla:
   para poder cambiarle relleno y tamaño de letra, igual que `.form__btn--primary`
 - El botón de cerrar sesión vive en `jk-header`, no en `jk-navigation`: el footer también pinta la
   navegación y el botón saldría dos veces. Se apaga mientras responde el servidor (decidido el 2026-12-05)
+- **El enlace del correo lleva el token tras `#`** (`…/confirm-account.html#confirmation=<token>`): el
+  navegador no manda el fragmento al servidor, así que tampoco queda en el registro del servidor del front.
+  La página lo lee de `location.hash`, limpia la barra con `history.replaceState` antes de pedir nada y
+  recarga ante `hashchange` (otro enlace pegado en la misma pestaña). El token vive solo en memoria:
+  recargar lo pierde (ver Estado). Front y API se despliegan juntos: un JS viejo en caché mandaría el token
+  en la URL (decidido el 2026-12-07)
 - Access token en `sessionStorage` (por pestaña). Una pestaña nueva lo recupera con `/auth/refresh`, que
   solo necesita la cookie httpOnly. Se descartó `localStorage` para el token por la guía de OWASP
 - Copia del perfil en `localStorage` con fecha, solo para mostrar: nunca decide permisos. El guard no se
@@ -580,8 +704,9 @@ Principios que sostienen esa tabla:
     leer de MySQL. Comprobado: sin copias, un caso de uso que olvida `save()` pasa los tests
   - Un fallo de infraestructura se provoca con una subclase anónima del fake (por eso no son `final`),
     no con interruptores dentro del fake
-  - Límite: el fake no hace cumplir lo que hace MySQL (email único, rollback real). Eso, y que fake y
-    adaptador se comporten igual, lo cubrirán tests de contrato en la suite `integration`
+    - Límite: el fake no hace cumplir lo que hace MySQL (email único, claves foráneas, rollback real). Que
+    fake y adaptador se comporten igual lo cubren, desde el 2026-12-07, los tests de contrato de la suite
+    `integration`; las diferencias que quedan están anotadas en esos tests
   - Excepción a ese límite: `InMemoryUserRoleRepository` sí rechaza asignar un rol que el usuario ya
     tiene, como la clave primaria de `user_roles`. Aceptarlo en silencio escondió un bug real en
     `RegisterUserWithRole`. Cuando una regla de la base puede romper un caso de uso, el fake la copia
@@ -604,6 +729,41 @@ Principios que sostienen esa tabla:
     transacción de quien llama, y lo que se comprueba ahí es que se pidió el rollback: el fake no deshace
   - El orden entre dos espías (el evento sale después del commit) se comprueba con una subclase anónima
     del espía de eventos que anota qué llevaba la transacción en ese momento
+- La suite `integration` es todo lo de `Infrastructure` (`tests/Auth/Infrastructure` y
+  `tests/Shared/Infrastructure`): repositorios contra MySQL, la capa HTTP en proceso y con servidor real,
+  controllers, listeners y `PasswordHash` (2026-12-07)
+- **Base de tests** en `tests/Support/Database/` (`TestDatabase`, `TestDatabaseName`, `Rows`). Seguro en dos
+  mitades: el nombre, antes de conectar, y `SELECT DATABASE()`, antes de entregar la conexión. Sin MySQL los
+  tests fallan, no se saltan. Repositorios y `TransactionManager` reciben la misma `\PDO` (2026-12-07)
+- `tests/Support/` es apoyo que no es un doble y no entra en ninguna suite. `tests/Contracts/` tiene una
+  clase abstracta por puerto con los casos compartidos, y en `tests/Auth/Infrastructure/Persistence/` cada
+  puerto tiene dos clases concretas: la del adaptador de MySQL y la del fake (`InMemory…RepositoryTest`). Lo
+  que solo hace MySQL va en el test del adaptador. Son excepciones a "replica la estructura de `src/`", igual
+  que `StoredDatesTest` y los tests del apoyo; los tests de dobles y de apoyo llevan `#[CoversNothing]`
+- `InMemoryRoleRepository` e `InMemoryVerificationTokenRepository` rechazan filas repetidas, como la base.
+  `InMemoryRefreshTokenRepository::count()` cuenta todas las filas y `liveCount()` las sesiones con las que
+  todavía se puede renovar
+- **Servidor real**: lo que solo existe en una petición (cabeceras, cookies, CORS, cuerpo JSON) se prueba con
+  un `php -S` por clase de test (`tests/Support/Http/LocalServer`, en un puerto libre que da el sistema) y
+  scripts en `tests/Support/Http/fixtures/` que ejecutan la clase real. La configuración le llega por el
+  entorno del proceso hijo, nunca por `.env`. Si la clase también tiene test en proceso, el de servidor se
+  llama `…OverHttpTest`
+- **Controllers**: controller y caso de uso reales sobre los dobles. La petición con
+  `Request::reconstitute()`, la salida de `Response::send()` capturada con `ob_start()` y el status con
+  `http_response_code()`, que es estado global y se devuelve a 200. El test del controller solo fija lo suyo:
+  campos exigidos, de dónde sale cada dato, la respuesta y que no atrapa excepciones. Las contraseñas de
+  prueba empiezan y acaban en espacio, para que un recorte se note
+- `error_log` se desvía dentro del método de test, no en `setUp()`: PHPUnit 12.5 lo desvía antes de cada
+  test y pisa el de `setUp()`. Un test cuyo código escribe en el log sin desviarlo sale "risky"
+- La tabla de errores se prueba con una fila por excepción y una guarda que lee `HandlerExceptions::$code_map`:
+  registrar una excepción nueva obliga a añadir su fila. `AuthRouterTest` recorre la tabla de rutas entera:
+  un controller con `RequiresAuthenticationInterface` no puede quedar en una ruta sin `CheckAuthMiddleware`
+- Dobles añadidos el 2026-12-07: `MailerSpy` (anota los correos) y `FakeTokenValidator` (pareja de
+  `FakeTokenGenerator`; el token caducado se pide con `expiredTokenFor()`)
+- **Un bug encontrado y sin decidir** se deja como test que afirma lo correcto, marcado como incompleto con
+  la explicación (`phpunit.xml` muestra los detalles). Conviven dos formas, pendiente de unificar: la marca
+  fija (`markTestIncomplete()` y `// @phpstan-ignore deadCode.unreachable`, en `RouterTest`) y la condicional,
+  que solo marca mientras el síntoma siga, así desaparece sola al arreglarlo (el resto)
 - Namespace `Tests\` en `autoload-dev`: el autoload de producción no carga los tests
 - Configuración estricta: deprecations, notices, warnings y tests "risky" cuentan como fallo, y cada clase
   declara qué cubre con `#[CoversClass]`
@@ -635,6 +795,10 @@ Principios que sostienen esa tabla:
   para guardarla tal como se tecleó, igual que el registro por la web y que `RawPassword`. Nombre,
   apellidos y email sí se recortan (decidido el 2026-12-07)
 - El CLI y los controllers invocan los mismos casos de uso: dos adaptadores primarios, un dominio
+- `RefreshTokenRepository::save()` inserta o, si la sesión ya está, actualiza solo `rotatedAt`.
+  `deleteExpired()` recibe el "ahora" desde PHP (la sesión de MySQL no está en UTC) y borra por clave
+  primaria: el `DELETE` por `userId` producía deadlocks entre dos renovaciones simultáneas (decidido el
+  2026-12-07)
 - Experimento planeado: MySQL en un equipo y PostgreSQL en otro. Nota: las migraciones **ya no son
   portables** (`ENGINE=InnoDB`, `UNIQUE KEY`) — la arquitectura aísla el dominio, no el SQL
 
@@ -644,11 +808,13 @@ Principios que sostienen esa tabla:
 
 - **Rutas opt-in (fail-open)**: una ruta nueva sin la llave `middlewares` queda pública. Se eligió
   sabiendo el riesgo; la red parcial es `RequiresAuthenticationInterface`
-- **Timing enumeration** en Login, PasswordRecovery y ResendConfirmation: el camino "no existe" es
-  mucho más rápido que el que verifica contraseña o manda correo
+- **Timing enumeration** en Login, PasswordRecovery, ResendConfirmation y, desde el 2026-12-07, el registro
+  público: el camino "no existe" (en el registro, "ya existe") es mucho más rápido que el que verifica o
+  calcula la contraseña o manda correo. En el registro, medido sin correo: unos 160 ms frente a unos 2,5 ms
 - **Correo síncrono dentro de la petición**: un SMTP caído tumba el registro. Más exacto (fijado por un
   test de `RegisterUser` el 2026-12-07): la persona recibe un error, pero el commit ya pasó y su cuenta
-  existe; si repite el registro le sale "email ya registrado" y tiene que pedir el reenvío del correo. En
+  existe; si repite el registro le llega el aviso de cuenta existente, que enlaza a reenviar la confirmación (con el
+  correo caído, email nuevo y existente dan el mismo 500). En
   `PasswordRecovery` el mismo fallo solo aparece con emails que tienen cuenta (los demás reciben 200), así
   que mientras el correo esté caído deja ver qué emails están registrados; en
   `ResendConfirmationAccountToken`, qué cuentas están sin confirmar. La salida es una cola
@@ -663,9 +829,14 @@ Principios que sostienen esa tabla:
   aceptó a cambio de no guardar el token en `localStorage`
 - **Refresh simultáneo entre pestañas** (deducido del código, sin probar): el candado es una variable del
   módulo, vale dentro de una pestaña. Dos pestañas que refrescan a la vez con la misma cookie chocan con la
-  rotación: la segunda recibe `TOKEN_INVALID` y va al login aunque la sesión siga viva. Desde que el login
-  tiene guard, ahí debería renovar con la cookie nueva y volver a la app, pero a la página de inicio y no
-  a la que estaba (también deducido)
+  rotación. Desde la detección de reutilización (2026-12-07) la segunda **cierra todas las sesiones del
+  usuario en todos los navegadores** y borra la cookie, así que el guard del login ya no la recupera (precio
+  aceptado). Con peticiones de verdad simultáneas en un servidor de varios procesos el resultado no es fijo
+  (ver los hallazgos del lote)
+- **`TestDatabase` copia el DSN de `SharedContainerConfig`**: un cambio en la conexión de la app (por
+  ejemplo `SET time_zone`) no llega a los tests. La salida es una fábrica de `\PDO` en `src/` que usen los dos
+- **Ayudantes repetidos en los tests de controllers** (`responseTo()`, `failureOf()`, `setUp`/`tearDown`), por
+  la regla del lote de no compartir archivos entre ramas. Candidatos a un trait
 - **El cliente HTTP conoce una ruta**: el caso especial de `/auth/me` en `fetchAPI` existe porque
   "no traes access token" y "tu enlace de verificación no vale" comparten `code`. La salida limpia es un
   `code` propio para "no autenticado" en el middleware

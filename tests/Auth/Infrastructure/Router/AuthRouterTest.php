@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Auth\Infrastructure\Router;
 
+use App\Auth\Infrastructure\Controllers\AccountConfirmController;
 use App\Auth\Infrastructure\Controllers\GetUserController;
 use App\Auth\Infrastructure\Controllers\LoginController;
 use App\Auth\Infrastructure\Controllers\LogoutAllController;
@@ -13,6 +14,8 @@ use App\Auth\Infrastructure\Controllers\RefreshController;
 use App\Auth\Infrastructure\Controllers\RegisterController;
 use App\Auth\Infrastructure\Controllers\RegisterUserWithRoleController;
 use App\Auth\Infrastructure\Controllers\ResendConfirmationAccountTokenController;
+use App\Auth\Infrastructure\Controllers\ResetPasswordController;
+use App\Auth\Infrastructure\Controllers\VerifyResetPasswordTokenController;
 use App\Auth\Infrastructure\Middleware\CheckAuthMiddleware;
 use App\Auth\Infrastructure\Router\AuthRouter;
 use App\Shared\Infrastructure\Interfaces\HandlerInterface;
@@ -50,9 +53,8 @@ final class AuthRouterTest extends TestCase
     }
 
     /**
-     * Faltan a propósito `/auth/confirm`, `/auth/verify-reset-token` y `/auth/reset-password`: su método
-     * cambia con el arreglo que saca el token de la URL, que va en otra rama. Pendiente: añadirlas aquí
-     * cuando esté fusionado. Las comprobaciones sobre la tabla entera, más abajo, sí las recorren.
+     * Todas las rutas de Auth. Las tres que reciben un token de verificación son POST: por qué no pueden
+     * ser GET lo explica TokenRoutesTest.
      *
      * @return array<string, array{string, string, class-string, list<class-string>}>
      */
@@ -71,6 +73,9 @@ final class AuthRouterTest extends TestCase
             'POST /auth/resend-confirm-account' => ['POST', '/auth/resend-confirm-account', ResendConfirmationAccountTokenController::class, $public],
             'POST /auth/refresh'                => ['POST', '/auth/refresh', RefreshController::class, $public],
             'POST /auth/create-user'            => ['POST', '/auth/create-user', RegisterUserWithRoleController::class, $withSession],
+            'POST /auth/confirm'                => ['POST', '/auth/confirm', AccountConfirmController::class, $public],
+            'POST /auth/verify-reset-token'     => ['POST', '/auth/verify-reset-token', VerifyResetPasswordTokenController::class, $public],
+            'POST /auth/reset-password'         => ['POST', '/auth/reset-password', ResetPasswordController::class, $public],
         ];
     }
 
