@@ -10,8 +10,11 @@ use App\Auth\Domain\ValueObject\Email;
 use App\Auth\Domain\ValueObject\UserId;
 use App\Auth\Domain\ValueObject\UserName;
 use App\Auth\Infrastructure\EventListener\SendExistingAccountNotice;
+use App\Shared\Infrastructure\Exception\BadConfigurationException;
+use App\Shared\Infrastructure\Bootstrap\EnvironmentLoader;
 use App\Shared\Application\DTO\MailDTO;
 use App\Shared\Domain\ValueObject\UUIDv7;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
@@ -30,6 +33,8 @@ use Tests\Doubles\Shared\Application\Port\MailerSpy;
 #[CoversClass(SendExistingAccountNotice::class)]
 #[UsesClass(RegistrationAttemptedWithExistingEmail::class)]
 #[UsesClass(UserRegistered::class)]
+#[UsesClass(EnvironmentLoader::class)]
+#[UsesClass(BadConfigurationException::class)]
 #[UsesClass(MailDTO::class)]
 #[UsesClass(UserId::class)]
 #[UsesClass(Email::class)]
@@ -178,5 +183,34 @@ final class SendExistingAccountNoticeTest extends TestCase
         sort($links);
 
         return $links;
+    }
+
+    /**
+     * Sin ORIGIN_ONE (o vacía) los enlaces saldrían sin el dominio (`/Auth/...`): es un error de configuración
+     * (500 BAD_CONFIGURATION) y no se manda el correo. tearDown() deja la variable como estaba (2026-12-07).
+     */
+    #[Test]
+    #[DataProvider('unconfiguredOrigins')]
+    public function without_a_configured_origin_it_fails_as_bad_configuration_and_sends_nothing(string $unset): void
+    {
+        putenv($unset);
+
+        try {
+            $this->handle(self::attempt());
+            self::fail('Se esperaba BadConfigurationException');
+        } catch (BadConfigurationException $e) {
+            self::assertStringContainsString('ORIGIN_ONE', $e->getMessage());
+        }
+
+        self::assertSame([], $this->mailer->sent(), 'no sale ningún correo con un enlace roto');
+    }
+
+    /** @return array<string, array{string}> */
+    public static function unconfiguredOrigins(): array
+    {
+        return [
+            'sin definir' => ['ORIGIN_ONE'],
+            'vacía'       => ['ORIGIN_ONE='],
+        ];
     }
 }

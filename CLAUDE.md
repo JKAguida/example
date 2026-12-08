@@ -98,7 +98,7 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   (`tests/Support/Database/`) se niega a tocar una base que no termine en `_test` (o lleve `_test_`) o que
   sea la de `DB_NAME`. Dos ejecuciones a la vez sobre la misma base: la segunda falla con el motivo y se
   usa otra con `DB_TEST_NAME`. También arrancan servidores `php -S` en puertos libres de `127.0.0.1`
-- `composer test` termina en "OK, but there were issues!" con 5 tests incompletos a propósito: son bugs
+- `composer test` termina en "OK, but there were issues!" con 3 tests incompletos a propósito: son bugs
   encontrados y sin decidir (ver Estado), y cada uno explica su fallo en la salida
 - **Migración `006`** (2026-12-07): añade `rotatedAt` a `refresh_tokens`. Sin ella el login y el refresh dan
   500. Aplicada en la base de este equipo el 2026-12-07
@@ -229,8 +229,7 @@ deciden de uno en uno.
     la caducidad la decide PHP, pero una misma fila mezcla criterios (las columnas que rellena MySQL sí
     son el instante real) y una hora que cae en un cambio de hora local se rechaza. Arreglo habitual:
     `SET time_zone = '+00:00'` al conectar, desplazando las fechas ya guardadas (test incompleto)
-  - **Sin `ORIGIN_ONE`** la app arranca sin avisar: CORS manda una cabecera de permiso vacía (no autoriza a
-    nadie; test incompleto) y los correos salen con enlaces relativos
+  
   - **Recargar "cambiar contraseña" pierde el token**: la página limpia la barra y lo guarda solo en
     memoria; una recarga (salir al gestor de contraseñas en el móvil) manda a pedir otro correo. Opciones:
     aceptarlo, guardarlo en `sessionStorage` hasta usarlo, o limpiar la barra solo tras usarlo
@@ -250,6 +249,14 @@ deciden de uno en uno.
     por confirmar
   - `composer.json` no declara `ext-curl`; PHPUnit no fija UTC como los bootstraps
 
+- Hecho el 2026-12-07: **sin `ORIGIN_ONE` la app ya no sigue como si nada.** Se leía con `getenv()` a secas
+  en `CORSMiddleware` y en los 4 listeners de correo: CORS mandaba `Access-Control-Allow-Origin` vacío (no
+  autorizaba a nadie) y los enlaces de los correos salían sin el dominio. Ahora los 5 sitios usan
+  `EnvironmentLoader::envOrFail()`, como las demás variables (ver Decisiones → Infraestructura). Tests
+  primero: los dos incompletos de CORS pasaron a afirmar el 500, y cada listener tiene su caso sin la
+  variable (falla y no manda correo). Probado en una copia de la API con su propia base, antes y después: sin
+  `ORIGIN_ONE`, `/auth/me` pasa de 401 a 500 `BAD_CONFIGURATION` con la variable nombrada en el log; con ella,
+  igual que antes. No se probó `create-admin` sin la variable (escribiría en la base)
 - Hecho el 2026-12-07: un `roleType` o `tokenType` que el código no conoce, guardado en la base, salía como
   `ValueError` (500 `SERVER_ERROR`, y en el log `"jefe_role" is not a valid backing value…`). Ahora sale como
   500 `CORRUPTED_DATA`, como cualquier dato corrupto: los enums tienen `fromString()` para lo guardado y los
@@ -919,6 +926,13 @@ Principios que sostienen esa tabla:
   no son UTF-8 válido. Precio: la traza de la excepción previa (los 500) queda en una línea larga con `\n`
   literales. Límite: la barra invertida no se escapa, así que un `\n` escrito como texto se ve igual que
   uno escapado, sin crear una línea. Descartado por ahora: el log en JSON (decidido el 2026-12-07)
+- **Toda variable del `.env` se lee con `EnvironmentLoader::envOrFail()`**, que lanza
+  `BadConfigurationException` (500 `BAD_CONFIGURATION`, con el nombre en el log) si falta o está vacía. Se
+  comprueba donde se usa, no al arrancar. `ORIGIN_ONE` era la excepción (2026-12-07): ahora sin ella cada
+  petición da 500, porque CORS la lee siempre; antes la API seguía respondiendo y solo se rompían el front y
+  los enlaces de los correos. Se descartó una lista de obligatorias en los dos puntos de entrada (dos listas
+  que mantener) y solo avisar en el log. CORS compara además en modo estricto, como defensa: con
+  `envOrFail()` no cambia nada observable (el mutante sobrevive) (decidido el 2026-12-07)
 - `.env`: `EnvironmentLoader` pasa cada línea tal cual a `putenv()`. Formato `CLAVE=valor` **sin comillas**
   aunque el valor lleve espacios (App Password de Gmail): las comillas quedarían dentro del valor.
   Comentarios solo con `#` al inicio de la línea

@@ -9,6 +9,7 @@ use App\Shared\Application\DTO\MailDTO;
 use App\Shared\Domain\Event\DomainEventInterface;
 use App\Auth\Domain\Events\UserRegistered;
 use App\Auth\Domain\ValueObject\TokenType;
+use App\Shared\Infrastructure\Bootstrap\EnvironmentLoader;
 
 final class SendEmailConfirmation implements EventListenerInterface {
     public function __construct(
@@ -24,7 +25,8 @@ final class SendEmailConfirmation implements EventListenerInterface {
             $event->userRegisteredId()
         );
 
-        $host = getenv('ORIGIN_ONE');
+        // Sin ella los enlaces saldrían sin el dominio: es un error de configuración (500 BAD_CONFIGURATION).
+        $host = EnvironmentLoader::envOrFail('ORIGIN_ONE');
 
         if(!$verificationToken) return;
         $recipients[] = $event->email()->value();

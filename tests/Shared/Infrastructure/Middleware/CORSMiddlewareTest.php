@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Tests\Shared\Infrastructure\Middleware;
 
+use App\Shared\Infrastructure\Bootstrap\EnvironmentLoader;
+use App\Shared\Infrastructure\Exception\BadConfigurationException;
 use App\Shared\Infrastructure\Middleware\CORSMiddleware;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\Http\HttpClient;
 use Tests\Support\Http\HttpResponse;
@@ -22,6 +25,8 @@ use Tests\Support\Http\LocalServer;
  * (tests/Support/Http/fixtures/cors.php). El origen permitido le llega por su entorno, como a la app.
  */
 #[CoversClass(CORSMiddleware::class)]
+#[UsesClass(EnvironmentLoader::class)]
+#[UsesClass(BadConfigurationException::class)]
 final class CORSMiddlewareTest extends TestCase
 {
     private const FRONT = 'http://localhost:3000';
@@ -34,16 +39,21 @@ final class CORSMiddlewareTest extends TestCase
     /** Sin ORIGIN_ONE: un `.env` copiado del template y sin rellenar. */
     private static LocalServer $serverWithoutOrigin;
 
+    /** Con `ORIGIN_ONE=` en el `.env`, sin valor. */
+    private static LocalServer $serverWithEmptyOrigin;
+
     public static function setUpBeforeClass(): void
     {
         self::$server = LocalServer::start(['ORIGIN_ONE' => self::FRONT]);
         self::$serverWithoutOrigin = LocalServer::start();
+        self::$serverWithEmptyOrigin = LocalServer::start(['ORIGIN_ONE' => '']);
     }
 
     public static function tearDownAfterClass(): void
     {
         self::$server->stop();
         self::$serverWithoutOrigin->stop();
+        self::$serverWithEmptyOrigin->stop();
     }
 
     /**
@@ -161,53 +171,44 @@ final class CORSMiddlewareTest extends TestCase
     }
 
     /**
-     * Sin ORIGIN_ONE el front deja de funcionar, pero ningún sitio queda autorizado por error.
+     * Sin ORIGIN_ONE (o vacía) la configuración está mal: el middleware lanza BadConfigurationException, que
+     * el bootstrap responde como 500 BAD_CONFIGURATION, y ninguna cabecera de permiso sale. Antes seguía:
+     * getenv() daba false, e in_array() sin modo estricto lo igualaba a un origen vacío o "0" y mandaba
+     * Access-Control-Allow-Origin con ese valor (decidido el 2026-12-07).
      */
     #[Test]
-    #[DataProvider('originsABrowserCanSend')]
-    public function without_a_configured_origin_no_site_is_allowed(string $origin): void
-    {
-        $response = self::request(self::$serverWithoutOrigin, 'GET', $origin);
+    #[DataProvider('requestsWithoutAConfiguredOrigin')]
+    public function without_a_configured_origin_every_request_fails_as_bad_configuration(
+        string $server,
+        string $method,
+        ?string $origin,
+    ): void {
+        $response = HttpClient::request(
+            $method,
+            ($server === 'vacía' ? self::$serverWithEmptyOrigin : self::$serverWithoutOrigin)->url('/cors.php'),
+            $origin === null ? [] : ['Origin: ' . $origin],
+        );
 
+        self::assertSame(500, $response->status, $response->body);
+        $thrown = $response->json();
+        self::assertSame(BadConfigurationException::class, $thrown['threw'] ?? null);
+        self::assertStringContainsString('ORIGIN_ONE', (string) ($thrown['message'] ?? ''));
         self::assertNull($response->header(self::ALLOW_ORIGIN));
+        self::assertStringNotContainsString(self::SCRIPT_WENT_ON, $response->body);
     }
 
-    /** @return array<string, array{string}> */
-    public static function originsABrowserCanSend(): array
+    /** @return array<string, array{string, string, ?string}> */
+    public static function requestsWithoutAConfiguredOrigin(): array
     {
         return [
-            'el front'             => [self::FRONT],
-            'otro sitio'           => ['https://sitio-ajeno.example'],
-            'el origen opaco null' => ['null'],
-        ];
-    }
-
-    /**
-     * Lo correcto es lo mismo que con ORIGIN_ONE definida: si el origen no es el permitido, la cabecera no sale.
-     */
-    #[Test]
-    #[DataProvider('originsThatLookEmptyToPhp')]
-    public function without_a_configured_origin_an_empty_origin_is_not_allowed_either(?string $origin): void
-    {
-        $allowed = self::request(self::$serverWithoutOrigin, 'GET', $origin)->header(self::ALLOW_ORIGIN);
-
-        if ($allowed === '' || $allowed === '0') {
-            self::markTestIncomplete(
-                'Bug conocido: sin ORIGIN_ONE, getenv() da false, y in_array() sin modo estricto lo iguala a '
-                . 'un origen vacío o "0". La respuesta lleva Access-Control-Allow-Origin con ese valor. Ningún '
-                . 'navegador manda esos orígenes, así que no autoriza a nadie, pero la cabecera no debería salir.'
-            );
-        }
-
-        self::assertNull($allowed);
-    }
-
-    /** @return array<string, array{?string}> */
-    public static function originsThatLookEmptyToPhp(): array
-    {
-        return [
-            'sin cabecera Origin' => [null],
-            'Origin: 0'           => ['0'],
+            'el front'                  => ['sin definir', 'GET', self::FRONT],
+            'otro sitio'                => ['sin definir', 'GET', 'https://sitio-ajeno.example'],
+            'el origen opaco null'      => ['sin definir', 'GET', 'null'],
+            'sin cabecera Origin'       => ['sin definir', 'GET', null],
+            'Origin: 0'                 => ['sin definir', 'GET', '0'],
+            'la consulta previa OPTIONS' => ['sin definir', 'OPTIONS', self::FRONT],
+            'definida pero vacía'       => ['vacía', 'GET', self::FRONT],
+            'vacía, sin cabecera Origin' => ['vacía', 'GET', null],
         ];
     }
 

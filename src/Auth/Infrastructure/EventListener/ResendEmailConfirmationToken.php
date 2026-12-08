@@ -7,6 +7,7 @@ use App\Shared\Application\Port\MailerInterface;
 use App\Shared\Domain\Event\DomainEventInterface;
 use App\Auth\Domain\Events\ConfirmationTokenResent;
 use App\Shared\Application\DTO\MailDTO;
+use App\Shared\Infrastructure\Bootstrap\EnvironmentLoader;
 
 
 
@@ -17,7 +18,8 @@ final class ResendEmailConfirmationToken implements EventListenerInterface {
 
     public function handle(DomainEventInterface $event): void {
         if(!$event instanceof ConfirmationTokenResent) return;
-        $host = getenv('ORIGIN_ONE');
+        // Sin ella los enlaces saldrían sin el dominio: es un error de configuración (500 BAD_CONFIGURATION).
+        $host = EnvironmentLoader::envOrFail('ORIGIN_ONE');
         $token = $event->tokenValue()->value();
         // En el enlace el token va tras "#" y no tras "?": el navegador no manda esa parte al servidor,
         // así que no queda en ningún registro de accesos. La página lo lee de location.hash.

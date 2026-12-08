@@ -7,6 +7,7 @@ use App\Shared\Application\Port\MailerInterface;
 use App\Shared\Domain\Event\DomainEventInterface;
 use App\Auth\Domain\Events\RegistrationAttemptedWithExistingEmail;
 use App\Shared\Application\DTO\MailDTO;
+use App\Shared\Infrastructure\Bootstrap\EnvironmentLoader;
 
 /**
  * Avisa al dueño de una cuenta de que alguien intentó registrarse con su email.
@@ -20,7 +21,8 @@ final class SendExistingAccountNotice implements EventListenerInterface {
 
     public function handle(DomainEventInterface $event): void {
         if(!$event instanceof RegistrationAttemptedWithExistingEmail) return;
-        $host = getenv('ORIGIN_ONE');
+        // Sin ella los enlaces saldrían sin el dominio: es un error de configuración (500 BAD_CONFIGURATION).
+        $host = EnvironmentLoader::envOrFail('ORIGIN_ONE');
         // Lo que se escribe dentro de HTML se escapa aquí, sin depender de que UserName solo admita letras.
         $name = htmlspecialchars($event->userName()->value(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         $body =<<<HTML
