@@ -89,6 +89,27 @@ final class LogoutTest extends TestCase
         self::assertNull($this->cookies->get(self::COOKIE));
     }
 
+    /**
+     * La cookie es de una sesión que ya se usó para renovar: sigue guardada, marcada como usada. Logout hace
+     * con ella lo de siempre, la borra y borra la cookie. No lo trata como una reutilización: las demás
+     * sesiones del usuario, también la que salió de esa renovación, siguen abiertas (eso lo hacen Refresh
+     * y LogoutAll).
+     */
+    #[Test]
+    public function a_cookie_that_was_already_used_to_renew_only_removes_that_stale_session(): void
+    {
+        $used = $this->storeUsedSession();
+        $renewed = $this->storeSession();
+        $this->cookies->browserSends(self::COOKIE, $used->tokenValue()->value());
+
+        $this->logout();
+
+        self::assertNull($this->sessions->findByTokenValue($used->tokenValue()));
+        self::assertNull($this->cookies->get(self::COOKIE));
+        self::assertNotNull($this->sessions->findByTokenValue($renewed->tokenValue()));
+        self::assertSame(1, $this->sessions->count());
+    }
+
     #[Test]
     public function logging_out_twice_does_not_fail(): void
     {
@@ -111,6 +132,16 @@ final class LogoutTest extends TestCase
     private function storeSession(): RefreshToken
     {
         $session = RefreshToken::generate(UserId::fromString(self::USER_ID), 'Firefox', '203.0.113.7');
+        $this->sessions->save($session);
+
+        return $session;
+    }
+
+    /** Una sesión que ya se usó para renovar: Refresh la deja guardada con la marca. */
+    private function storeUsedSession(): RefreshToken
+    {
+        $session = RefreshToken::generate(UserId::fromString(self::USER_ID), 'Firefox', '203.0.113.7');
+        $session->markAsRotated();
         $this->sessions->save($session);
 
         return $session;

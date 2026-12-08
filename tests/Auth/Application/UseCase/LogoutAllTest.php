@@ -26,6 +26,9 @@ use Tests\Doubles\Shared\Application\Port\CookieManagerSpy;
  *
  * Es idempotente, igual que Logout: sin cookie, o con una sesión que ya no existe, no falla. En esos casos
  * no se sabe de quién son las sesiones, así que no cierra ninguna.
+ *
+ * Una sesión que ya se usó para renovar sigue guardada (marcada), así que su cookie todavía dice de quién es
+ * y sirve para cerrarlas todas.
  */
 #[CoversClass(LogoutAll::class)]
 #[UsesClass(RefreshToken::class)]
@@ -103,6 +106,29 @@ final class LogoutAllTest extends TestCase
         self::assertSame(1, $this->sessions->count());
     }
 
+    /**
+     * La cookie es de una sesión que ya se usó para renovar: por ejemplo, alguien robó el refresh token y
+     * renovó antes que su dueño. La sesión sigue guardada, marcada, así que se sabe de quién es y el "cerrar
+     * todas" del dueño saca también al ladrón. Cuando la rotación borraba la sesión vieja, aquí no se cerraba
+     * ninguna.
+     */
+    #[Test]
+    public function a_cookie_that_was_already_used_to_renew_still_closes_every_session_of_the_user(): void
+    {
+        $used = $this->storeUsedSessionOf(self::ANA);
+        $renewedByTheThief = $this->storeSessionOf(self::ANA);
+        $betosSession = $this->storeSessionOf(self::BETO);
+        $this->cookies->browserSends(self::COOKIE, $used->tokenValue()->value());
+
+        $this->logoutAll();
+
+        self::assertNull($this->sessions->findByTokenValue($renewedByTheThief->tokenValue()));
+        self::assertNull($this->sessions->findByTokenValue($used->tokenValue()));
+        self::assertNotNull($this->sessions->findByTokenValue($betosSession->tokenValue()));
+        self::assertSame(1, $this->sessions->count());
+        self::assertNull($this->cookies->get(self::COOKIE));
+    }
+
     #[Test]
     public function closing_all_sessions_twice_does_not_fail(): void
     {
@@ -158,6 +184,16 @@ final class LogoutAllTest extends TestCase
     private function storeSessionOf(string $userId): RefreshToken
     {
         $session = RefreshToken::generate(UserId::fromString($userId), 'Firefox', '203.0.113.7');
+        $this->sessions->save($session);
+
+        return $session;
+    }
+
+    /** Una sesión que ya se usó para renovar: Refresh la deja guardada con la marca. */
+    private function storeUsedSessionOf(string $userId): RefreshToken
+    {
+        $session = RefreshToken::generate(UserId::fromString($userId), 'Firefox', '203.0.113.7');
+        $session->markAsRotated();
         $this->sessions->save($session);
 
         return $session;
