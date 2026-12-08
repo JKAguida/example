@@ -27,12 +27,6 @@ final class AuthRouter {
     /** @var RouterSchema */
     private static array $routes = [
         'GET' => [
-            "/auth/confirm" => [ 
-                "controller" => AccountConfirmController::class
-            ],
-            "/auth/verify-reset-token" => [ 
-                "controller" => VerifyResetPasswordTokenController::class
-            ],
             "/auth/me" => [ 
                 "controller" => GetUserController::class,
                 "middlewares" => [CheckAuthMiddleware::class]
@@ -47,6 +41,14 @@ final class AuthRouter {
             ],
             "/auth/request-new-password" => [ 
                 "controller" => PasswordRecoveryController::class
+            ],
+            // Las tres rutas que reciben un token de verificación van por POST, con el token en el cuerpo:
+            // por GET iría en la URL, y el servidor web la escribe entera en su registro de accesos.
+            "/auth/confirm" => [ 
+                "controller" => AccountConfirmController::class
+            ],
+            "/auth/verify-reset-token" => [ 
+                "controller" => VerifyResetPasswordTokenController::class
             ],
             "/auth/reset-password" => [ 
                 "controller" => ResetPasswordController::class

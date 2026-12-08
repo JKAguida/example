@@ -14,9 +14,11 @@ final class AccountConfirmController implements HandlerInterface{
     ) {}
 
     public function execute():void {
-        PayloadValidator::validate($this->req->query(),['confirmation']);
-        $token = $this->req->query()['confirmation'];
-        $this->accountConfirm->confirmAccount($token);
+        // El token se lee del cuerpo, nunca de la URL: el servidor web la escribe entera en su registro de accesos.
+        $data = $this->req->body();
+        PayloadValidator::validate($data,['confirmation']);
+
+        $this->accountConfirm->confirmAccount($data['confirmation']);
         $response = new Response(
             "Cuenta confirmada, ya puede iniciar sesión"
         );

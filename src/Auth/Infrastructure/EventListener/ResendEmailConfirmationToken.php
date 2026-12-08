@@ -19,6 +19,8 @@ final class ResendEmailConfirmationToken implements EventListenerInterface {
         if(!$event instanceof ConfirmationTokenResent) return;
         $host = getenv('ORIGIN_ONE');
         $token = $event->tokenValue()->value();
+        // En el enlace el token va tras "#" y no tras "?": el navegador no manda esa parte al servidor,
+        // así que no queda en ningún registro de accesos. La página lo lee de location.hash.
         $body =<<<HTML
            <!DOCTYPE html>
             <html lang="es">
@@ -71,7 +73,7 @@ final class ResendEmailConfirmationToken implements EventListenerInterface {
                                         <table cellpadding="0" cellspacing="0" border="0">
                                             <tr>
                                                 <td align="center" bgcolor="#0d166b" style="border-radius: 8px;">
-                                                    <a href="{$host}/Auth/ConfirmAccount/confirm-account.html?confirmation={$token}"
+                                                    <a href="{$host}/Auth/ConfirmAccount/confirm-account.html#confirmation={$token}"
                                                         target="_blank"
                                                         style="font-size: 16px; font-weight: bold; color: #ffffff; text-decoration: none; padding: 15px 30px; display: inline-block; font-family: 'Segoe UI', sans-serif;">
                                                         Confirmar Cuenta
