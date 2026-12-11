@@ -65,7 +65,7 @@ final class UpdateExerciseTest extends TestCase
     {
         $id = $this->store(self::ANA, 'Press', 'Notas viejas', 'https://example.com/viejo');
 
-        $updated = $this->updateExercise->execute(new UpdateExerciseRequestDTO(self::ANA, $id, 'Press inclinado', '', 'https://example.com/nuevo'));
+        $updated = $this->updateExercise->execute(new UpdateExerciseRequestDTO(self::ANA, $id, 'Press inclinado', '', 'https://example.com/nuevo', false));
 
         self::assertSame($id, $updated->id());
         self::assertSame('Press inclinado', $updated->name());
@@ -77,13 +77,35 @@ final class UpdateExerciseTest extends TestCase
         self::assertSame(['begin', 'commit'], $this->transaction->calls());
     }
 
+    /** Es editable en los dos sentidos: lo guardado y lo devuelto cambian. */
+    #[Test]
+    #[DataProvider('unilateralChanges')]
+    public function it_changes_whether_the_exercise_is_unilateral(bool $before, bool $after): void
+    {
+        $id = $this->store(self::ANA, 'Zancada', null, null, $before);
+
+        $updated = $this->updateExercise->execute(new UpdateExerciseRequestDTO(self::ANA, $id, 'Zancada', null, null, $after));
+
+        self::assertSame($after, $updated->unilateral());
+        self::assertSame($after, $this->stored(self::ANA, $id)->isUnilateral());
+    }
+
+    /** @return array<string, array{bool, bool}> */
+    public static function unilateralChanges(): array
+    {
+        return [
+            'de bilateral a unilateral' => [false, true],
+            'de unilateral a bilateral' => [true, false],
+        ];
+    }
+
     /** Cambiar solo las mayúsculas del propio nombre no choca consigo mismo. */
     #[Test]
     public function it_can_change_only_the_case_of_its_own_name(): void
     {
         $id = $this->store(self::ANA, 'press de banca', null, null);
 
-        $this->updateExercise->execute(new UpdateExerciseRequestDTO(self::ANA, $id, 'Press de banca', null, null));
+        $this->updateExercise->execute(new UpdateExerciseRequestDTO(self::ANA, $id, 'Press de banca', null, null, false));
 
         self::assertSame('Press de banca', $this->stored(self::ANA, $id)->name()->value());
     }
@@ -94,7 +116,7 @@ final class UpdateExerciseTest extends TestCase
         $this->store(self::ANA, 'Dominadas', null, null);
         $id = $this->store(self::ANA, 'Press', null, null);
 
-        $thrown = $this->catchFrom(fn() => $this->updateExercise->execute(new UpdateExerciseRequestDTO(self::ANA, $id, 'dominadas', null, null)));
+        $thrown = $this->catchFrom(fn() => $this->updateExercise->execute(new UpdateExerciseRequestDTO(self::ANA, $id, 'dominadas', null, null, false)));
 
         self::assertInstanceOf(ExerciseNameAlreadyExistsException::class, $thrown);
         self::assertSame('Press', $this->stored(self::ANA, $id)->name()->value());
@@ -107,7 +129,7 @@ final class UpdateExerciseTest extends TestCase
     {
         $id = $this->store(self::ANA, 'Press', 'Notas de Ana', null);
 
-        $thrown = $this->catchFrom(fn() => $this->updateExercise->execute(new UpdateExerciseRequestDTO(self::BETO, $id, 'Robado', null, null)));
+        $thrown = $this->catchFrom(fn() => $this->updateExercise->execute(new UpdateExerciseRequestDTO(self::BETO, $id, 'Robado', null, null, false)));
 
         self::assertInstanceOf(ExerciseNotFoundException::class, $thrown);
         $stored = $this->stored(self::ANA, $id);
@@ -123,7 +145,7 @@ final class UpdateExerciseTest extends TestCase
     {
         $this->store(self::ANA, 'Press', null, null);
 
-        $thrown = $this->catchFrom(fn() => $this->updateExercise->execute(new UpdateExerciseRequestDTO(self::ANA, $id, 'Otro', null, null)));
+        $thrown = $this->catchFrom(fn() => $this->updateExercise->execute(new UpdateExerciseRequestDTO(self::ANA, $id, 'Otro', null, null, false)));
 
         self::assertInstanceOf(ExerciseNotFoundException::class, $thrown);
         self::assertSame(1, $this->exercises->count());
@@ -146,17 +168,17 @@ final class UpdateExerciseTest extends TestCase
     {
         $id = $this->store(self::ANA, 'Press', null, null);
 
-        $thrown = $this->catchFrom(fn() => $this->updateExercise->execute(new UpdateExerciseRequestDTO(self::ANA, $id, '   ', null, null)));
+        $thrown = $this->catchFrom(fn() => $this->updateExercise->execute(new UpdateExerciseRequestDTO(self::ANA, $id, '   ', null, null, false)));
 
         self::assertInstanceOf(InvalidInputException::class, $thrown);
         self::assertSame('Press', $this->stored(self::ANA, $id)->name()->value());
         self::assertSame([], $this->transaction->calls());
     }
 
-    private function store(string $owner, string $name, ?string $notes, ?string $url): string
+    private function store(string $owner, string $name, ?string $notes, ?string $url, bool $unilateral = false): string
     {
         $id = ExerciseId::generate();
-        $this->exercises->save(Exercise::create($id, OwnerId::fromString($owner), ExerciseName::create($name), ExerciseNotes::fromOptional($notes), VideoUrl::fromOptional($url)));
+        $this->exercises->save(Exercise::create($id, OwnerId::fromString($owner), ExerciseName::create($name), ExerciseNotes::fromOptional($notes), VideoUrl::fromOptional($url), $unilateral));
 
         return $id->value();
     }

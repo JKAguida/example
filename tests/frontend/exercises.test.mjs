@@ -17,7 +17,7 @@ class FakeElement {
     constructor(tag) {
         this.tagName = tag; this.id = ''; this.value = ''; this.textContent = ''; this.innerText = '';
         this.children = []; this.listeners = {}; this.removed = false; this.attrs = {}; this.after_ = [];
-        this.disabled = false; this.href = ''; this.target = ''; this.rel = ''; this.type = '';
+        this.disabled = false; this.checked = false; this.href = ''; this.target = ''; this.rel = ''; this.type = '';
         const classes = new Set();
         this.classList = {
             add: (...c) => c.forEach(x => classes.add(x)), remove: (...c) => c.forEach(x => classes.delete(x)),
@@ -39,7 +39,7 @@ class FakeElement {
     scrollIntoView() {}
 }
 
-const PAGE_IDS = ['exercise-form', 'form-title', 'name', 'notes', 'videoUrl', 'save-btn', 'cancel-btn', 'exercise-list', 'empty-msg'];
+const PAGE_IDS = ['exercise-form', 'form-title', 'name', 'notes', 'videoUrl', 'unilateral', 'save-btn', 'cancel-btn', 'exercise-list', 'empty-msg'];
 let n = 0;
 
 /** Abre la página con una sesión ya guardada (token y copia del perfil) y esas respuestas del servidor, en orden. */
@@ -49,7 +49,7 @@ async function open(responses, { confirmAnswer = true } = {}) {
     for (const id of PAGE_IDS) { const el = new FakeElement('x'); el.id = id; byId[id] = el; }
     byId['cancel-btn'].classList.add('hidden');
     byId['empty-msg'].classList.add('hidden');
-    byId['exercise-form'].reset = () => { for (const f of ['name', 'notes', 'videoUrl']) byId[f].value = ''; };
+    byId['exercise-form'].reset = () => { for (const f of ['name', 'notes', 'videoUrl']) byId[f].value = ''; byId['unilateral'].checked = false; };
     const body = new FakeElement('body');
     const fetches = [];
     const confirms = [];
@@ -92,8 +92,9 @@ const part = (card, cls) => card.children.find(c => c.classList.contains(cls));
 const buttons = card => part(card, 'exercise__actions').children;
 const fieldError = p => all.find(e => e.id === 'field-error' && !e.removed);
 
-const PRESS = { id: 'id-press', name: 'Press <img src=x onerror=alert(1)>', notes: 'Bajar lento\nSin rebote', videoUrl: 'https://example.com/p.gif' };
-const MALO = { id: 'id-malo', name: 'Malo', notes: null, videoUrl: 'javascript:alert(1)' };
+const PRESS = { id: 'id-press', name: 'Press <img src=x onerror=alert(1)>', notes: 'Bajar lento\nSin rebote', videoUrl: 'https://example.com/p.gif', unilateral: false };
+const MALO = { id: 'id-malo', name: 'Malo', notes: null, videoUrl: 'javascript:alert(1)', unilateral: false };
+const CURL = { id: 'id-curl', name: 'Curl a una mano', notes: null, videoUrl: null, unilateral: true };
 
 console.log('== Cargar la lista ==');
 {
@@ -108,6 +109,12 @@ console.log('== Cargar la lista ==');
     check('sin notas, no hay párrafo de notas', part(cards(p)[1], 'exercise__notes') === undefined);
     check('el aviso de lista vacía sigue oculto', p.el['empty-msg'].classList.contains('hidden'));
     check('nada escribe innerHTML', innerHtmlWrites === 0, String(innerHtmlWrites));
+    check('un ejercicio bilateral no lleva la etiqueta "Unilateral"', part(cards(p)[0], 'exercise__tag') === undefined);
+}
+{
+    const p = await open([list([CURL, { ...PRESS, unilateral: 'true' }])]);
+    check('un ejercicio unilateral lleva la etiqueta "Unilateral"', part(cards(p)[0], 'exercise__tag')?.textContent === 'Unilateral');
+    check('  solo con un booleano true (un texto "true" no cuenta)', part(cards(p)[1], 'exercise__tag') === undefined);
 }
 {
     const p = await open([list([])]);
@@ -125,10 +132,17 @@ console.log('== Crear ==');
     await fire(p.el['exercise-form'], 'submit');
     const post = p.fetches[1];
     check('sale POST /training/exercises/create', post?.method === 'POST' && post.url === 'http://localhost:8000/training/exercises/create');
-    check('  con los tres campos tal cual y sin id', JSON.stringify(post?.body) === JSON.stringify({ name: ' Press ', notes: 'Bajar lento', videoUrl: 'https://example.com/p.gif' }), JSON.stringify(post?.body));
+    check('  con los campos tal cual, bilateral sin marcar y sin id', JSON.stringify(post?.body) === JSON.stringify({ name: ' Press ', notes: 'Bajar lento', videoUrl: 'https://example.com/p.gif', unilateral: false }), JSON.stringify(post?.body));
     check('  después vuelve a pedir la lista y la pinta', p.fetches[2]?.method === 'GET' && cards(p).length === 1);
     check('  aviso de éxito y formulario vacío', p.toasts().some(t => t.classes.includes('toast--success')) && p.el['name'].value === '');
     check('  el botón vuelve a estar activo', p.el['save-btn'].disabled === false);
+}
+{
+    const p = await open([list([]), { status: 201, json: { code: null, msg: 'Ejercicio creado.', data: { exercise: CURL } } }, list([CURL])]);
+    p.el['name'].value = 'Curl a una mano'; p.el['unilateral'].checked = true;
+    await fire(p.el['exercise-form'], 'submit');
+    check('con "Unilateral" marcada, el alta manda unilateral: true', p.fetches[1]?.body?.unilateral === true, JSON.stringify(p.fetches[1]?.body));
+    check('  y al terminar la casilla queda sin marcar', p.el['unilateral'].checked === false);
 }
 {
     const p = await open([list([])]);
@@ -158,7 +172,7 @@ console.log('== Editar ==');
 {
     const p = await open([list([PRESS]), { status: 200, json: { code: null, data: { exercise: PRESS } } }, list([PRESS])]);
     await fire(buttons(cards(p)[0])[0], 'click');
-    check('Editar rellena el formulario con el ejercicio', p.el['name'].value === PRESS.name && p.el['notes'].value === PRESS.notes && p.el['videoUrl'].value === PRESS.videoUrl);
+    check('Editar rellena el formulario con el ejercicio', p.el['name'].value === PRESS.name && p.el['notes'].value === PRESS.notes && p.el['videoUrl'].value === PRESS.videoUrl && p.el['unilateral'].checked === false);
     check('  cambia el título y muestra "Cancelar edición"', p.el['form-title'].textContent === 'Editar ejercicio' && !p.el['cancel-btn'].classList.contains('hidden'));
     p.el['notes'].value = '';
     await fire(p.el['exercise-form'], 'submit');
@@ -182,6 +196,21 @@ console.log('== Editar ==');
     globalThis.fetch = (orig => async (url, config) => { p.fetches.push({ url, body: JSON.parse(config.body ?? 'null') }); const r = pending.shift() ?? list([]); return { ok: true, status: r.status, json: async () => r.json }; })();
     await fire(p.el['exercise-form'], 'submit');
     check('Cancelar edición: el siguiente envío es un alta sin id', p.fetches.at(-2)?.url.endsWith('/create') && !('id' in (p.fetches.at(-2)?.body ?? {})), JSON.stringify(p.fetches.at(-2)));
+}
+
+{
+    const p = await open([list([CURL]), { status: 200, json: { code: null, data: { exercise: { ...CURL, unilateral: false } } } }, list([])]);
+    await fire(buttons(cards(p)[0])[0], 'click');
+    check('Editar un unilateral marca la casilla', p.el['unilateral'].checked === true);
+    p.el['unilateral'].checked = false;
+    await fire(p.el['exercise-form'], 'submit');
+    check('  desmarcarla y guardar manda unilateral: false', p.fetches[1]?.url.endsWith('/update') && p.fetches[1].body.unilateral === false, JSON.stringify(p.fetches[1]?.body));
+}
+{
+    const p = await open([list([CURL])]);
+    await fire(buttons(cards(p)[0])[0], 'click');
+    await fire(p.el['cancel-btn'], 'click');
+    check('Cancelar edición deja la casilla sin marcar', p.el['unilateral'].checked === false);
 }
 
 console.log('== Borrar ==');

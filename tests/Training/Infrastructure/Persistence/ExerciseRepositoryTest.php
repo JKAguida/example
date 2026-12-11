@@ -45,7 +45,7 @@ use Tests\Support\Database\TestDatabase;
 #[UsesClass(EnvironmentLoader::class)]
 final class ExerciseRepositoryTest extends ExerciseRepositoryContractTestCase
 {
-    private const COLUMNS = 'SELECT exerciseId, ownerId, name, notes, videoUrl FROM training_exercises ORDER BY exerciseId';
+    private const COLUMNS = 'SELECT exerciseId, ownerId, name, notes, videoUrl, unilateral FROM training_exercises ORDER BY exerciseId';
     private const INSERT_ROW = 'INSERT INTO training_exercises (exerciseId, ownerId, name, notes, videoUrl) VALUES (:exerciseId, :ownerId, :name, :notes, :videoUrl)';
     private const NO_ACCOUNT = '019aff3e-8d4e-7f50-9b62-7d8e9fa0b1c2';
 
@@ -67,12 +67,12 @@ final class ExerciseRepositoryTest extends ExerciseRepositoryContractTestCase
     public function it_writes_each_field_to_its_own_column_and_absent_ones_as_null(): void
     {
         $this->exercises->save(self::exercise(self::PRESS, self::ANA, 'Press', "Línea 1\nLínea 2", 'https://example.com/v'));
-        $this->exercises->save(self::exercise(self::DOMINADAS, self::BETO, 'Dominadas'));
+        $this->exercises->save(self::exercise(self::DOMINADAS, self::BETO, 'Dominadas', unilateral: true));
 
         self::assertSame(
             [
-                ['exerciseId' => self::PRESS, 'ownerId' => self::ANA, 'name' => 'Press', 'notes' => "Línea 1\nLínea 2", 'videoUrl' => 'https://example.com/v'],
-                ['exerciseId' => self::DOMINADAS, 'ownerId' => self::BETO, 'name' => 'Dominadas', 'notes' => null, 'videoUrl' => null],
+                ['exerciseId' => self::PRESS, 'ownerId' => self::ANA, 'name' => 'Press', 'notes' => "Línea 1\nLínea 2", 'videoUrl' => 'https://example.com/v', 'unilateral' => '0'],
+                ['exerciseId' => self::DOMINADAS, 'ownerId' => self::BETO, 'name' => 'Dominadas', 'notes' => null, 'videoUrl' => null, 'unilateral' => '1'],
             ],
             Rows::read($this->pdo, self::COLUMNS),
         );
@@ -141,6 +141,27 @@ final class ExerciseRepositoryTest extends ExerciseRepositoryContractTestCase
             'notas vacías'               => ['notes', ''],
             'enlace javascript:'         => ['videoUrl', 'javascript:alert(1)'],
         ];
+    }
+
+    /** Los ejercicios guardados antes de la migración 012 quedan bilaterales: es el valor por defecto de la columna. */
+    #[Test]
+    public function a_row_written_without_the_unilateral_column_comes_back_bilateral(): void
+    {
+        Rows::write($this->pdo, self::INSERT_ROW, ['exerciseId' => self::PRESS, 'ownerId' => self::ANA, 'name' => 'Press', 'notes' => null, 'videoUrl' => null]);
+
+        self::assertFalse($this->exercises->findByIdAndOwner(ExerciseId::fromString(self::PRESS), OwnerId::fromString(self::ANA))?->isUnilateral());
+    }
+
+    /** TINYINT(1) admite otros números: solo 0 y 1 tienen sentido, lo demás es un dato corrupto. */
+    #[Test]
+    public function a_stored_unilateral_value_other_than_0_or_1_is_corrupted_data(): void
+    {
+        Rows::write($this->pdo, self::INSERT_ROW, ['exerciseId' => self::PRESS, 'ownerId' => self::ANA, 'name' => 'Press', 'notes' => null, 'videoUrl' => null]);
+        Rows::write($this->pdo, 'UPDATE training_exercises SET unilateral = 2 WHERE exerciseId = :id', ['id' => self::PRESS]);
+
+        $thrown = $this->catchFrom(fn() => $this->exercises->findByIdAndOwner(ExerciseId::fromString(self::PRESS), OwnerId::fromString(self::ANA)));
+
+        self::assertInstanceOf(CorruptedPersistedDataException::class, $thrown);
     }
 
     /** Un id guardado que no es un UUIDv7 solo se puede buscar por el listado: ahí también es dato corrupto. */

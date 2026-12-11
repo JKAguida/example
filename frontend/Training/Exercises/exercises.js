@@ -8,6 +8,7 @@ const formTitle = window.document.getElementById('form-title');
 const nameInput = window.document.getElementById('name');
 const notesInput = window.document.getElementById('notes');
 const videoUrlInput = window.document.getElementById('videoUrl');
+const unilateralInput = window.document.getElementById('unilateral');
 const saveBtn = window.document.getElementById('save-btn');
 const cancelBtn = window.document.getElementById('cancel-btn');
 const list = window.document.getElementById('exercise-list');
@@ -58,6 +59,13 @@ function exerciseCard(exercise) {
     title.textContent = exercise.name;
     item.append(title);
 
+    if (exercise.unilateral === true) {
+        const tag = window.document.createElement('span');
+        tag.classList.add('exercise__tag');
+        tag.textContent = 'Unilateral';
+        item.append(tag);
+    }
+
     if (typeof exercise.notes === 'string' && exercise.notes !== '') {
         const notes = window.document.createElement('p');
         notes.classList.add('exercise__notes');
@@ -97,6 +105,7 @@ function startEditing(exercise) {
     nameInput.value = exercise.name;
     notesInput.value = exercise.notes ?? '';
     videoUrlInput.value = exercise.videoUrl ?? '';
+    unilateralInput.checked = exercise.unilateral === true;
     formTitle.textContent = 'Editar ejercicio';
     saveBtn.textContent = 'Guardar cambios';
     cancelBtn.classList.remove('hidden');
@@ -122,6 +131,7 @@ async function onSubmit(event) {
         name: nameInput.value,
         notes: notesInput.value,
         videoUrl: videoUrlInput.value,
+        unilateral: unilateralInput.checked,
     };
     // Las mismas reglas que el servidor, para avisar antes; quien decide es el servidor.
     if (payload.name.trim() === '') return showFieldError(nameInput, 'Escribe un nombre.');

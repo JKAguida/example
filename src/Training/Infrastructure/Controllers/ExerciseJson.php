@@ -7,13 +7,14 @@ use App\Training\Application\DTO\ExerciseResponseDTO;
 final class ExerciseJson {
     private function __construct(){}
 
-    /** @return array{id:string,name:string,notes:?string,videoUrl:?string} */
+    /** @return array{id:string,name:string,notes:?string,videoUrl:?string,unilateral:bool} */
     public static function of(ExerciseResponseDTO $exercise):array {
         return [
             "id"=>$exercise->id(),
             "name"=>$exercise->name(),
             "notes"=>$exercise->notes(),
             "videoUrl"=>$exercise->videoUrl(),
+            "unilateral"=>$exercise->unilateral(),
         ];
     }
 }

@@ -27,6 +27,7 @@ final class CreateExercise {
             ExerciseName::create($dto->name()),
             ExerciseNotes::fromOptional($dto->notes()),
             VideoUrl::fromOptional($dto->videoUrl()),
+            $dto->unilateral(),
         );
 
         $this->transactionManager->begin();

@@ -48,7 +48,7 @@ final class ListRoutinesTest extends RoutineUseCaseTestCase
     public function it_lists_only_the_routines_of_the_requester_by_name_with_their_exercises(): void
     {
         $press = $this->storeExercise(self::ANA, 'Press', 'https://example.com/press.gif');
-        $dominadas = $this->storeExercise(self::ANA, 'Dominadas');
+        $dominadas = $this->storeExercise(self::ANA, 'Dominadas', unilateral: true);
         $torso = $this->storeRoutine(self::ANA, 'Torso', [$dominadas, $press, $dominadas]);
         $this->storeRoutine(self::ANA, 'Pierna', [$press]);
         $this->storeRoutine(self::BETO, 'Espalda', [$this->storeExercise(self::BETO, 'Remo')]);
@@ -58,8 +58,8 @@ final class ListRoutinesTest extends RoutineUseCaseTestCase
         self::assertSame(['Pierna', 'Torso'], array_map(static fn(RoutineResponseDTO $r) => $r->name(), $list));
         self::assertSame($torso, $list[1]->id());
         self::assertSame(
-            [[$dominadas, 'Dominadas', null], [$press, 'Press', 'https://example.com/press.gif'], [$dominadas, 'Dominadas', null]],
-            array_map(static fn(RoutineEntryResponseDTO $e) => [$e->exerciseId(), $e->exerciseName(), $e->exerciseVideoUrl()], $list[1]->entries()),
+            [[$dominadas, 'Dominadas', null, true], [$press, 'Press', 'https://example.com/press.gif', false], [$dominadas, 'Dominadas', null, true]],
+            array_map(static fn(RoutineEntryResponseDTO $e) => [$e->exerciseId(), $e->exerciseName(), $e->exerciseVideoUrl(), $e->exerciseUnilateral()], $list[1]->entries()),
         );
     }
 

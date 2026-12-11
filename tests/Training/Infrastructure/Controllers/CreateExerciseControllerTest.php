@@ -52,7 +52,7 @@ final class CreateExerciseControllerTest extends ExerciseControllersTestCase
     #[Test]
     public function it_creates_the_exercise_for_the_session_user_and_answers_201_with_it(): void
     {
-        $this->runController($this->controllerFor(self::ANA, ['name' => 'Press', 'notes' => 'Bajar lento', 'videoUrl' => 'https://example.com/p', 'ownerId' => self::BETO]));
+        $this->runController($this->controllerFor(self::ANA, ['name' => 'Press', 'notes' => 'Bajar lento', 'videoUrl' => 'https://example.com/p', 'unilateral' => false, 'ownerId' => self::BETO]));
 
         $list = $this->exercises->findAllByOwner(OwnerId::fromString(self::ANA));
         self::assertCount(1, $list);
@@ -63,7 +63,7 @@ final class CreateExerciseControllerTest extends ExerciseControllersTestCase
                 'status' => 'success',
                 'code' => null,
                 'msg' => 'Ejercicio creado.',
-                'data' => ['exercise' => ['id' => $list[0]->id()->value(), 'name' => 'Press', 'notes' => 'Bajar lento', 'videoUrl' => 'https://example.com/p']],
+                'data' => ['exercise' => ['id' => $list[0]->id()->value(), 'name' => 'Press', 'notes' => 'Bajar lento', 'videoUrl' => 'https://example.com/p', 'unilateral' => false]],
                 'metadata' => null,
             ],
             $this->sentJson(),
@@ -73,9 +73,40 @@ final class CreateExerciseControllerTest extends ExerciseControllersTestCase
     #[Test]
     public function notes_and_link_may_be_left_out_or_sent_as_null(): void
     {
-        $this->runController($this->controllerFor(self::ANA, ['name' => 'Press', 'notes' => null]));
+        $this->runController($this->controllerFor(self::ANA, ['name' => 'Press', 'notes' => null, 'unilateral' => false]));
 
-        self::assertSame(['id' => $this->exercises->findAllByOwner(OwnerId::fromString(self::ANA))[0]->id()->value(), 'name' => 'Press', 'notes' => null, 'videoUrl' => null], $this->sentJson()['data']['exercise'] ?? null);
+        self::assertSame(['id' => $this->exercises->findAllByOwner(OwnerId::fromString(self::ANA))[0]->id()->value(), 'name' => 'Press', 'notes' => null, 'videoUrl' => null, 'unilateral' => false], $this->sentJson()['data']['exercise'] ?? null);
+    }
+
+    #[Test]
+    public function a_unilateral_exercise_is_stored_and_answered_as_unilateral(): void
+    {
+        $this->runController($this->controllerFor(self::ANA, ['name' => 'Curl a una mano', 'unilateral' => true]));
+
+        self::assertTrue($this->exercises->findAllByOwner(OwnerId::fromString(self::ANA))[0]->isUnilateral());
+        self::assertTrue($this->sentJson()['data']['exercise']['unilateral'] ?? null);
+    }
+
+    /** @param array<mixed> $body */
+    #[Test]
+    #[DataProvider('bodiesWithoutUnilateral')]
+    public function without_unilateral_the_payload_is_incomplete(array $body): void
+    {
+        $error = $this->failureOfController($this->controllerFor(self::ANA, $body));
+
+        self::assertInstanceOf(IncompletePayloadException::class, $error);
+        self::assertSame(['missingFields' => ['unilateral']], $error->context());
+        self::assertSame(0, $this->exercises->count());
+        $this->assertNothingWasSent();
+    }
+
+    /** @return array<string, array{array<mixed>}> */
+    public static function bodiesWithoutUnilateral(): array
+    {
+        return [
+            'sin el campo' => [['name' => 'Press']],
+            'en null'      => [['name' => 'Press', 'unilateral' => null]],
+        ];
     }
 
     /** @param ?array<mixed> $body */
@@ -117,9 +148,11 @@ final class CreateExerciseControllerTest extends ExerciseControllersTestCase
     public static function bodiesWithAFieldThatIsNotText(): array
     {
         return [
-            'nombre como lista' => [['name' => ['Press']]],
-            'notas como lista'  => [['name' => 'Press', 'notes' => ['Bajar lento']]],
-            'enlace como número' => [['name' => 'Press', 'videoUrl' => 5]],
+            'nombre como lista' => [['name' => ['Press'], 'unilateral' => false]],
+            'notas como lista'  => [['name' => 'Press', 'notes' => ['Bajar lento'], 'unilateral' => false]],
+            'enlace como número' => [['name' => 'Press', 'videoUrl' => 5, 'unilateral' => false]],
+            'unilateral como texto' => [['name' => 'Press', 'unilateral' => 'true']],
+            'unilateral como número' => [['name' => 'Press', 'unilateral' => 1]],
         ];
     }
 
@@ -129,7 +162,7 @@ final class CreateExerciseControllerTest extends ExerciseControllersTestCase
     {
         $this->store(self::ANA, 'Press');
 
-        $error = $this->failureOfController($this->controllerFor(self::ANA, ['name' => 'press']));
+        $error = $this->failureOfController($this->controllerFor(self::ANA, ['name' => 'press', 'unilateral' => false]));
 
         self::assertInstanceOf(ExerciseNameAlreadyExistsException::class, $error);
         $this->assertNothingWasSent();

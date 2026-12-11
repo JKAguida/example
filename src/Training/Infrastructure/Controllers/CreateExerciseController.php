@@ -19,6 +19,7 @@ final class CreateExerciseController implements RequiresAuthenticationInterface,
         $data = $this->req->body();
         PayloadValidator::validate($data,['name']);
         PayloadValidator::validateOptional($data,['notes','videoUrl']);
+        PayloadValidator::validateBool($data,['unilateral']);
 
         // El dueño sale del access token, nunca del cuerpo.
         $exercise = $this->createExercise->execute(new CreateExerciseRequestDTO(
@@ -26,6 +27,7 @@ final class CreateExerciseController implements RequiresAuthenticationInterface,
             $data['name'],
             $data['notes'] ?? null,
             $data['videoUrl'] ?? null,
+            $data['unilateral'],
         ));
         $response = new Response(
             msg: "Ejercicio creado.",

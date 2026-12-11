@@ -38,6 +38,7 @@ final class ExerciseTest extends TestCase
             ExerciseName::create('Press de banca'),
             ExerciseNotes::create('Bajar en 3 s.'),
             VideoUrl::create('https://example.com/press.gif'),
+            false,
         );
 
         self::assertTrue($exercise->id()->equals($id));
@@ -45,12 +46,22 @@ final class ExerciseTest extends TestCase
         self::assertSame('Press de banca', $exercise->name()->value());
         self::assertSame('Bajar en 3 s.', $exercise->notes()?->value());
         self::assertSame('https://example.com/press.gif', $exercise->videoUrl()?->value());
+        self::assertFalse($exercise->isUnilateral());
+    }
+
+    /** Unilateral: se hace con un lado y después con el otro (curl a una mano, zancada). */
+    #[Test]
+    public function a_new_exercise_can_be_unilateral(): void
+    {
+        $exercise = Exercise::create(ExerciseId::generate(), OwnerId::fromString(self::OWNER), ExerciseName::create('Curl a una mano'), null, null, true);
+
+        self::assertTrue($exercise->isUnilateral());
     }
 
     #[Test]
     public function notes_and_link_are_optional(): void
     {
-        $exercise = Exercise::create(ExerciseId::generate(), OwnerId::fromString(self::OWNER), ExerciseName::create('Dominadas'), null, null);
+        $exercise = Exercise::create(ExerciseId::generate(), OwnerId::fromString(self::OWNER), ExerciseName::create('Dominadas'), null, null, false);
 
         self::assertNull($exercise->notes());
         self::assertNull($exercise->videoUrl());
@@ -67,14 +78,28 @@ final class ExerciseTest extends TestCase
             ExerciseName::fromString('Press'),
             ExerciseNotes::fromString('Notas viejas'),
             VideoUrl::fromString('https://example.com/viejo'),
+            false,
         );
 
-        $exercise->update(ExerciseName::create('Press inclinado'), null, VideoUrl::create('https://example.com/nuevo'));
+        $exercise->update(ExerciseName::create('Press inclinado'), null, VideoUrl::create('https://example.com/nuevo'), true);
 
         self::assertTrue($exercise->id()->equals($id));
         self::assertSame(self::OWNER, $exercise->ownerId()->value());
         self::assertSame('Press inclinado', $exercise->name()->value());
         self::assertNull($exercise->notes());
         self::assertSame('https://example.com/nuevo', $exercise->videoUrl()?->value());
+        self::assertTrue($exercise->isUnilateral());
+    }
+
+    /** Reconstituido, conserva lo guardado; y un cambio puede volverlo bilateral. */
+    #[Test]
+    public function a_stored_unilateral_exercise_can_become_bilateral(): void
+    {
+        $exercise = Exercise::reconstitute(ExerciseId::generate(), OwnerId::fromString(self::OWNER), ExerciseName::fromString('Zancada'), null, null, true);
+        self::assertTrue($exercise->isUnilateral());
+
+        $exercise->update(ExerciseName::create('Zancada'), null, null, false);
+
+        self::assertFalse($exercise->isUnilateral());
     }
 }

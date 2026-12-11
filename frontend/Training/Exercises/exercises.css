@@ -30,6 +30,28 @@
     color: var(--secondary-color);
 }
 
+/* La casilla no lleva el aspecto de los campos de texto (app.css da estilo a todo input) */
+.exercises__check-label {
+    display: flex;
+    align-items: center;
+    gap: .8rem;
+    font-size: 1.6rem;
+    cursor: pointer;
+}
+
+.exercises__check-label input {
+    width: 2.2rem;
+    height: 2.2rem;
+    padding: 0;
+    accent-color: var(--primary-bg);
+    cursor: pointer;
+}
+
+.exercises__help {
+    font-size: 1.3rem;
+    opacity: .85;
+}
+
 .exercises__actions {
     gap: 1rem;
 }
@@ -70,6 +92,15 @@
 .exercise__name {
     font-size: 2rem;
     overflow-wrap: anywhere;
+}
+
+/* Etiqueta pequeña bajo el nombre */
+.exercise__tag {
+    align-self: flex-start;
+    padding: .2rem .8rem;
+    border: 1px solid var(--secondary-color);
+    border-radius: 1rem;
+    font-size: 1.3rem;
 }
 
 /* Las notas conservan sus saltos de línea */

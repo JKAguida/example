@@ -83,7 +83,7 @@ final class UpdateRoutineControllerTest extends RoutineControllersTestCase
         self::assertSame(['routine' => [
             'id' => $torso,
             'name' => 'Espalda',
-            'entries' => [['exercise' => ['id' => $dominadas, 'name' => 'Dominadas', 'videoUrl' => null], 'sets' => 5, 'repsMin' => 3, 'repsMax' => 5, 'weightKg' => 10.25]],
+            'entries' => [['exercise' => ['id' => $dominadas, 'name' => 'Dominadas', 'videoUrl' => null, 'unilateral' => false], 'sets' => 5, 'repsMin' => 3, 'repsMax' => 5, 'weightKg' => 10.25]],
         ]], $json['data']);
         self::assertSame('Espalda', $this->stored(self::ANA, $torso)?->name()->value());
     }

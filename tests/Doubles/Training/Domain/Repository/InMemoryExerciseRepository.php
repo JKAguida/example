@@ -72,7 +72,7 @@ class InMemoryExerciseRepository implements ExerciseRepositoryInterface
             }
         }
 
-        $this->exercises[$id] = Exercise::reconstitute($exercise->id(), $owner, $exercise->name(), $exercise->notes(), $exercise->videoUrl());
+        $this->exercises[$id] = Exercise::reconstitute($exercise->id(), $owner, $exercise->name(), $exercise->notes(), $exercise->videoUrl(), $exercise->isUnilateral());
     }
 
     public function delete(Exercise $exercise): void
@@ -97,6 +97,6 @@ class InMemoryExerciseRepository implements ExerciseRepositoryInterface
 
     private static function copy(Exercise $exercise): Exercise
     {
-        return Exercise::reconstitute($exercise->id(), $exercise->ownerId(), $exercise->name(), $exercise->notes(), $exercise->videoUrl());
+        return Exercise::reconstitute($exercise->id(), $exercise->ownerId(), $exercise->name(), $exercise->notes(), $exercise->videoUrl(), $exercise->isUnilateral());
     }
 }

@@ -287,6 +287,53 @@ for (const [name, stored] of [
     check(`lo guardado no vale (${name}): se descarta y se empieza de cero`, p.saved() === null && p.el['session-btn'].textContent === 'Iniciar rutina' && boxes(p).every(b => !b.checked));
 }
 
+console.log('== Ejercicios unilaterales ==');
+const BRAZO = {
+    id: 'id-torso', name: 'Brazo',
+    entries: [
+        { exercise: { id: 'e3', name: 'Curl a una mano', videoUrl: null, unilateral: true }, sets: 2, repsMin: 8, repsMax: 12, weightKg: 10 },
+        { exercise: { id: 'e1', name: 'Press', videoUrl: null, unilateral: false }, sets: 1, repsMin: 5, repsMax: 5, weightKg: null },
+    ],
+};
+{
+    const p = await open([ok('routines', [BRAZO]), history()]);
+    check('el detalle de un unilateral dice que las series son por lado',
+        part(cards(p)[0], 'workout__detail').textContent === '2 × 8-12 repeticiones por lado · 10 kg'
+        && part(cards(p)[1], 'workout__detail').textContent === '1 × 5 repeticiones · peso corporal', part(cards(p)[0], 'workout__detail').textContent);
+    check('  2 series por lado pintan 4 casillas, en pares izquierda/derecha; el bilateral, 1',
+        labels(p).map(l => l.children[1].textContent).join(' | ') === 'Serie 1 · izquierda | Serie 1 · derecha | Serie 2 · izquierda | Serie 2 · derecha | Serie 1',
+        labels(p).map(l => l.children[1].textContent).join(' | '));
+    check('  cada casilla se nombra con la serie, el lado y el ejercicio',
+        boxes(p)[1].attrs['aria-label'] === 'Serie 1, lado derecho, de Curl a una mano' && boxes(p)[2].attrs['aria-label'] === 'Serie 2, lado izquierdo, de Curl a una mano', boxes(p)[1].attrs['aria-label']);
+    p.tick(5_000);
+    await toggle(boxes(p)[1], true);
+    p.tick(10_000);
+    check('marcar un lado lo guarda con su lado ("0-0-R") y pone el descanso en marcha',
+        JSON.stringify(p.saved()?.done) === '["0-0-R"]' && p.el['rest-time'].textContent === '0:10' && labels(p)[1].classList.contains('workout__set--done') && !labels(p)[0].classList.contains('workout__set--done'),
+        JSON.stringify(p.saved()?.done));
+    await toggle(boxes(p)[4], true);
+    check('  el bilateral sigue guardando sin lado ("1-0")', JSON.stringify(p.saved()?.done) === '["0-0-R","1-0"]', JSON.stringify(p.saved()?.done));
+}
+{
+    // El ejercicio cambió entre una carga y otra (pasó a unilateral) y la rutina perdió una serie: las marcas que
+    // ya no tienen casilla se quitan de lo guardado; las demás se quedan.
+    const stored = { startedAt: T0 - 60_000, endedAt: null, restStartedAt: null, done: ['0-0', '0-1-L', '1-0', '1-3'] };
+    const p = await open([ok('routines', [BRAZO]), history()], { stored });
+    check('al cargar se quitan las marcas que ya no tienen casilla y se guarda',
+        JSON.stringify(p.saved()?.done) === '["0-1-L","1-0"]' && boxes(p).map(b => b.checked ? 1 : 0).join('') === '00101',
+        JSON.stringify(p.saved()?.done));
+}
+{
+    const stored = { startedAt: null, endedAt: null, restStartedAt: null, done: ['0-0-L', '0-0-R', '0-0-X'] };
+    const p = await open([ok('routines', [BRAZO]), history()], { stored });
+    check('  un lado desconocido tampoco cuenta', JSON.stringify(p.saved()?.done) === '["0-0-L","0-0-R"]', JSON.stringify(p.saved()?.done));
+}
+{
+    const stored = { startedAt: T0 - 60_000, endedAt: null, restStartedAt: null, done: ['0-0-L'] };
+    const p = await open([ok('routines', [BRAZO]), history()], { stored });
+    check('  si todas siguen valiendo, lo guardado no cambia', JSON.stringify(p.saved()) === JSON.stringify(stored), JSON.stringify(p.saved()));
+}
+
 console.log('== Guardar falla ==');
 {
     const p = await open([routines, history(), { network: true }, created(600), history()]);

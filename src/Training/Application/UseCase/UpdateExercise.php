@@ -36,7 +36,7 @@ final class UpdateExercise {
         try {
             // Se busca "el ejercicio X de este dueño": uno ajeno no se llega a cargar.
             $exercise = $this->exerciseRepository->findByIdAndOwner($exerciseId, $ownerId) ?? throw new ExerciseNotFoundException();
-            $exercise->update($name, $notes, $videoUrl);
+            $exercise->update($name, $notes, $videoUrl, $dto->unilateral());
             $this->exerciseRepository->save($exercise);
             $this->transactionManager->commit();
         } catch (\Throwable $e) {

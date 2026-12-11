@@ -63,6 +63,12 @@
     width: 7rem;
 }
 
+/* "× 2 lados = 8" bajo las series de un ejercicio unilateral */
+.entry-row__sides {
+    font-size: 1.2rem;
+    white-space: nowrap;
+}
+
 .entry-row__buttons {
     display: flex;
     gap: .4rem;

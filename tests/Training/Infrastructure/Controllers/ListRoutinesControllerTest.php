@@ -54,7 +54,7 @@ final class ListRoutinesControllerTest extends RoutineControllersTestCase
     #[Test]
     public function it_answers_200_with_the_routines_of_the_session_user(): void
     {
-        $press = $this->storeExercise(self::ANA, 'Press');
+        $press = $this->storeExercise(self::ANA, 'Press', unilateral: true);
         $torso = $this->storeRoutine(self::ANA, 'Torso', [$press]);
         $this->storeRoutine(self::BETO, 'Espalda', [$this->storeExercise(self::BETO, 'Remo')]);
 
@@ -68,7 +68,7 @@ final class ListRoutinesControllerTest extends RoutineControllersTestCase
             'data' => ['routines' => [[
                 'id' => $torso,
                 'name' => 'Torso',
-                'entries' => [['exercise' => ['id' => $press, 'name' => 'Press', 'videoUrl' => null], 'sets' => 3, 'repsMin' => 8, 'repsMax' => 12, 'weightKg' => null]],
+                'entries' => [['exercise' => ['id' => $press, 'name' => 'Press', 'videoUrl' => null, 'unilateral' => true], 'sets' => 3, 'repsMin' => 8, 'repsMax' => 12, 'weightKg' => null]],
             ]]],
             'metadata' => null,
         ], $this->sentJson());

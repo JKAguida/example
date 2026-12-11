@@ -46,7 +46,7 @@ final class ListExercisesTest extends TestCase
     {
         $this->store(self::ANA, 'sentadilla', null, null);
         $this->store(self::BETO, 'Curl de bíceps', null, null);
-        $this->store(self::ANA, 'Dominadas', 'Agarre prono', 'https://example.com/dominadas');
+        $this->store(self::ANA, 'Dominadas', 'Agarre prono', 'https://example.com/dominadas', true);
 
         $list = (new ListExercises($this->exercises))->execute(self::ANA);
 
@@ -55,6 +55,8 @@ final class ListExercisesTest extends TestCase
         self::assertSame('https://example.com/dominadas', $list[0]->videoUrl());
         self::assertNull($list[1]->notes());
         self::assertNull($list[1]->videoUrl());
+        self::assertTrue($list[0]->unilateral());
+        self::assertFalse($list[1]->unilateral());
     }
 
     #[Test]
@@ -65,7 +67,7 @@ final class ListExercisesTest extends TestCase
         self::assertSame([], (new ListExercises($this->exercises))->execute(self::ANA));
     }
 
-    private function store(string $owner, string $name, ?string $notes, ?string $url): void
+    private function store(string $owner, string $name, ?string $notes, ?string $url, bool $unilateral = false): void
     {
         $this->exercises->save(Exercise::create(
             ExerciseId::generate(),
@@ -73,6 +75,7 @@ final class ListExercisesTest extends TestCase
             ExerciseName::create($name),
             ExerciseNotes::fromOptional($notes),
             VideoUrl::fromOptional($url),
+            $unilateral,
         ));
     }
 }

@@ -53,6 +53,26 @@ final class PayloadValidator {
     }
 
     /**
+     * Campos que son un sí/no (si un ejercicio es unilateral): tienen que estar, como en validate(), y ser un
+     * booleano JSON. `false` cuenta como presente (isset() solo es false con null). Sin conversiones: "true", 1 o
+     * 0 no son booleanos, porque un front legítimo manda `true` o `false`. El mensaje nombra los campos, sin los
+     * valores.
+     *
+     * @param ?array<mixed> $payload
+     * @param list<string> $boolFields
+     */
+    public static function validateBool(?array $payload,array $boolFields):void{
+        $notFound = array_values(array_filter($boolFields, fn(string $field) => !isset($payload[$field])));
+        if(count($notFound)>0){
+            throw new IncompletePayloadException("El payload no está completo, faltan: ".json_encode($notFound),$notFound);
+        }
+        $notBool = array_values(array_filter($boolFields, fn(string $field) => !is_bool($payload[$field])));
+        if(count($notBool)>0){
+            throw new InvalidInputException("Campos que no son un booleano: ".json_encode($notBool));
+        }
+    }
+
+    /**
      * Campos opcionales: pueden faltar o venir en null, y si vienen con algo tiene que ser texto, por lo mismo
      * que en validate(). Sin cuerpo no hay nada que comprobar: isset() sobre null es false.
      *

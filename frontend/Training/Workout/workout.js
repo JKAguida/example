@@ -37,7 +37,8 @@ let routine = null;
 /**
  * startedAt: ms o null (sin empezar); endedAt: ms o null (si lo hay, está terminada y falta guardarla);
  * restStartedAt: ms desde el que cuenta el descanso, o null (parado hasta que se pulsa su botón o se marca una
- * serie); done: series marcadas, "entrada-serie" ("0-2").
+ * serie); done: casillas marcadas, "entrada-serie" ("0-2") o, en un ejercicio unilateral, "entrada-serie-lado"
+ * ("0-2-L", "0-2-R").
  */
 let session = null;
 let wakeLock = null;
@@ -70,6 +71,7 @@ async function init() {
     }
 
     session = readSession(routine.id);
+    forgetMissingSets();
     workoutBox.classList.remove('hidden');
     routineName.textContent = routine.name;
     renderEntries();
@@ -112,6 +114,18 @@ function readSession(routineId) {
     }
     window.localStorage.removeItem(key);
     return emptySession();
+}
+
+/**
+ * Quita de la sesión las marcas que ya no tienen casilla: la rutina o el ejercicio cambiaron desde que se marcaron
+ * (una serie menos, o un ejercicio que pasó a unilateral). Solo escribe si quitó alguna.
+ */
+function forgetMissingSets() {
+    const keys = new Set(routineEntries().flatMap((entry, index) => setsOf(entry).map(({ s, side }) => setKey(index, s, side))));
+    const kept = session.done.filter(key => keys.has(key));
+    if (kept.length === session.done.length) return;
+    session.done = kept;
+    saveSession();
 }
 
 function saveSession() {
@@ -248,9 +262,29 @@ function letScreenSleep() {
 
 // ---- La rutina y sus series ----
 
+function routineEntries() {
+    return Array.isArray(routine.entries) ? routine.entries : [];
+}
+
 function renderEntries() {
-    const entries = Array.isArray(routine.entries) ? routine.entries : [];
-    entryList.replaceChildren(...entries.map(entryCard));
+    entryList.replaceChildren(...routineEntries().map(entryCard));
+}
+
+/**
+ * Las casillas de una entrada, en orden. En un ejercicio unilateral las series de la rutina son por lado: cada
+ * serie tiene dos casillas, primero la izquierda y después la derecha.
+ * @returns {{ s: number, side: 'L' | 'R' | null }[]}
+ */
+function setsOf(entry) {
+    const count = Number.isInteger(entry.sets) && entry.sets > 0 ? entry.sets : 0;
+    const sides = entry.exercise?.unilateral === true ? ['L', 'R'] : [null];
+    const out = [];
+    for (let s = 0; s < count; s++) for (const side of sides) out.push({ s, side });
+    return out;
+}
+
+function setKey(index, s, side) {
+    return side === null ? `${index}-${s}` : `${index}-${s}-${side}`;
 }
 
 function entryCard(entry, index) {
@@ -265,7 +299,8 @@ function entryCard(entry, index) {
     detail.classList.add('workout__detail');
     const reps = entry.repsMin === entry.repsMax ? `${entry.repsMin}` : `${entry.repsMin}-${entry.repsMax}`;
     const weight = typeof entry.weightKg === 'number' ? `${String(entry.weightKg).replace('.', ',')} kg` : 'peso corporal';
-    detail.textContent = `${entry.sets} × ${reps} repeticiones · ${weight}`;
+    const sides = entry.exercise?.unilateral === true ? ' por lado' : '';
+    detail.textContent = `${entry.sets} × ${reps} repeticiones${sides} · ${weight}`;
     item.append(name, detail);
 
     // Como en "Mis ejercicios": solo https, en otra pestaña y sin darle acceso a esta.
@@ -282,22 +317,24 @@ function entryCard(entry, index) {
 
     const sets = window.document.createElement('div');
     sets.classList.add('workout__sets');
-    const count = Number.isInteger(entry.sets) && entry.sets > 0 ? entry.sets : 0;
-    for (let s = 0; s < count; s++) sets.append(setCheckbox(entry, index, s));
+    for (const { s, side } of setsOf(entry)) sets.append(setCheckbox(entry, index, s, side));
     item.append(sets);
     return item;
 }
 
-function setCheckbox(entry, index, s) {
-    const key = `${index}-${s}`;
+const SIDE_NAMES = { L: ['izquierda', 'izquierdo'], R: ['derecha', 'derecho'] };
+
+function setCheckbox(entry, index, s, side) {
+    const key = setKey(index, s, side);
     const label = window.document.createElement('label');
     label.classList.add('workout__set');
     const box = window.document.createElement('input');
     box.type = 'checkbox';
     box.checked = session.done.includes(key);
-    box.setAttribute('aria-label', `Serie ${s + 1} de ${entry.exercise?.name ?? 'este ejercicio'}`);
+    const sideLabel = side === null ? '' : `, lado ${SIDE_NAMES[side][1]},`;
+    box.setAttribute('aria-label', `Serie ${s + 1}${sideLabel} de ${entry.exercise?.name ?? 'este ejercicio'}`);
     const text = window.document.createElement('span');
-    text.textContent = `Serie ${s + 1}`;
+    text.textContent = side === null ? `Serie ${s + 1}` : `Serie ${s + 1} · ${SIDE_NAMES[side][0]}`;
     label.classList.toggle('workout__set--done', box.checked);
     label.append(box, text);
 

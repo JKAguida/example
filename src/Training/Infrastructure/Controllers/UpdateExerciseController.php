@@ -19,6 +19,7 @@ final class UpdateExerciseController implements RequiresAuthenticationInterface,
         $data = $this->req->body();
         PayloadValidator::validate($data,['id','name']);
         PayloadValidator::validateOptional($data,['notes','videoUrl']);
+        PayloadValidator::validateBool($data,['unilateral']);
 
         // Se manda el ejercicio entero: unas notas o un enlace que no vienen se quitan.
         $exercise = $this->updateExercise->execute(new UpdateExerciseRequestDTO(
@@ -27,6 +28,7 @@ final class UpdateExerciseController implements RequiresAuthenticationInterface,
             $data['name'],
             $data['notes'] ?? null,
             $data['videoUrl'] ?? null,
+            $data['unilateral'],
         ));
         $response = new Response(
             msg: "Ejercicio actualizado.",

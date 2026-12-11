@@ -86,8 +86,8 @@ final class CreateRoutineControllerTest extends RoutineControllersTestCase
             'id' => $data['routine']['id'],
             'name' => 'Torso',
             'entries' => [
-                ['exercise' => ['id' => $press, 'name' => 'Press', 'videoUrl' => 'https://example.com/press.gif'], 'sets' => 4, 'repsMin' => 8, 'repsMax' => 12, 'weightKg' => 22.5],
-                ['exercise' => ['id' => $dominadas, 'name' => 'Dominadas', 'videoUrl' => null], 'sets' => 3, 'repsMin' => 5, 'repsMax' => 5, 'weightKg' => null],
+                ['exercise' => ['id' => $press, 'name' => 'Press', 'videoUrl' => 'https://example.com/press.gif', 'unilateral' => false], 'sets' => 4, 'repsMin' => 8, 'repsMax' => 12, 'weightKg' => 22.5],
+                ['exercise' => ['id' => $dominadas, 'name' => 'Dominadas', 'videoUrl' => null, 'unilateral' => false], 'sets' => 3, 'repsMin' => 5, 'repsMax' => 5, 'weightKg' => null],
             ],
         ], $data['routine']);
         self::assertNotNull($this->stored(self::ANA, $data['routine']['id']));

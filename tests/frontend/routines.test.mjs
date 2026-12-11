@@ -149,6 +149,39 @@ console.log('== Filas de entradas ==');
     check('no pasa de 30 entradas y avisa', rows(p).length === 30 && p.toasts().some(t => t.classes.includes('toast--warning')));
 }
 
+console.log('== Ejercicios unilaterales ==');
+{
+    const CURL = { id: 'id-curl', name: 'Curl a una mano', notes: null, videoUrl: null, unilateral: true };
+    const BRAZO = {
+        id: 'id-brazo', name: 'Brazo',
+        entries: [
+            { exercise: { id: 'id-curl', name: 'Curl a una mano', videoUrl: null, unilateral: true }, sets: 4, repsMin: 8, repsMax: 12, weightKg: 10 },
+            { exercise: { id: 'id-press', name: 'Press', videoUrl: null, unilateral: false }, sets: 3, repsMin: 6, repsMax: 6, weightKg: null },
+        ],
+    };
+    const created = { status: 201, json: { code: null, data: { routine: BRAZO } } };
+    const p = await open([exercisesOk([{ ...PRESS, unilateral: false }, CURL]), routinesOk([BRAZO]), created, routinesOk([BRAZO])]);
+    const lines = cards(p)[0].children[1].children;
+    check('en la tarjeta, la entrada unilateral dice que las series son por lado', lines[0].textContent === 'Curl a una mano — 4 × 8-12 por lado · 10 kg' && lines[1].textContent === 'Press — 3 × 6 · peso corporal', lines.map(l => l.textContent).join(' | '));
+    const hint = row => row.children[1].children[2];
+    check('con un ejercicio bilateral elegido, no hay aviso de lados', hint(rows(p)[0])?.classList.contains('hidden') && hint(rows(p)[0]).textContent === '');
+    await type(controls(rows(p)[0]).exercise, 'id-curl');
+    check('al elegir uno unilateral: "× 2 lados = 6" con las 3 series de partida', !hint(rows(p)[0]).classList.contains('hidden') && hint(rows(p)[0]).textContent === '× 2 lados = 6', hint(rows(p)[0])?.textContent);
+    check('  el aviso se anuncia al cambiar (aria-live)', hint(rows(p)[0]).attrs['aria-live'] === 'polite');
+    await type(controls(rows(p)[0]).sets, '4');
+    check('  al escribir 4 series: "× 2 lados = 8"', hint(rows(p)[0]).textContent === '× 2 lados = 8', hint(rows(p)[0]).textContent);
+    await type(controls(rows(p)[0]).sets, '4.5');
+    check('  con unas series que no son un entero, sin cuenta', hint(rows(p)[0]).classList.contains('hidden'));
+    await type(controls(rows(p)[0]).sets, '4');
+    p.el['name'].value = 'Brazo';
+    await fire(p.el['routine-form'], 'submit');
+    check('  se guardan las series por lado (4), no las 8', p.fetches[2]?.body?.entries?.[0]?.sets === 4, JSON.stringify(p.fetches[2]?.body));
+    await fire(action(cards(p)[0], 'Editar'), 'click');
+    check('al editar una rutina con un unilateral, su fila ya muestra el aviso', hint(rows(p)[0]).textContent === '× 2 lados = 8' && hint(rows(p)[1]).classList.contains('hidden'));
+    await type(controls(rows(p)[0]).exercise, 'id-press');
+    check('  y lo quita al cambiar a uno bilateral', hint(rows(p)[0]).classList.contains('hidden'));
+}
+
 console.log('== Crear ==');
 {
     const created = { status: 201, json: { code: null, msg: 'Rutina creada.', data: { routine: TORSO } } };

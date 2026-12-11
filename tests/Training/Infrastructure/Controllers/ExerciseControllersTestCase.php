@@ -55,10 +55,10 @@ abstract class ExerciseControllersTestCase extends TestCase
         return $request;
     }
 
-    protected function store(string $owner, string $name, ?string $notes = null, ?string $url = null): string
+    protected function store(string $owner, string $name, ?string $notes = null, ?string $url = null, bool $unilateral = false): string
     {
         $id = ExerciseId::generate();
-        $this->exercises->save(Exercise::create($id, OwnerId::fromString($owner), ExerciseName::create($name), ExerciseNotes::fromOptional($notes), VideoUrl::fromOptional($url)));
+        $this->exercises->save(Exercise::create($id, OwnerId::fromString($owner), ExerciseName::create($name), ExerciseNotes::fromOptional($notes), VideoUrl::fromOptional($url), $unilateral));
 
         return $id->value();
     }

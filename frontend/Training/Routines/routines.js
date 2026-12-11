@@ -110,13 +110,17 @@ function routineCard(routine) {
     return item;
 }
 
-/** "Press de banca — 4 × 8-12 · 22,5 kg", con el enlace al vídeo si lo hay. */
+/**
+ * "Press de banca — 4 × 8-12 · 22,5 kg", con el enlace al vídeo si lo hay. En un ejercicio unilateral las series
+ * son por lado: "Curl a una mano — 4 × 8-12 por lado · 10 kg".
+ */
 function entryLine(entry) {
     const line = window.document.createElement('li');
     line.classList.add('routine__entry');
     const reps = entry.repsMin === entry.repsMax ? `${entry.repsMin}` : `${entry.repsMin}-${entry.repsMax}`;
+    const sides = entry.exercise?.unilateral === true ? ' por lado' : '';
     const weight = typeof entry.weightKg === 'number' ? `${String(entry.weightKg).replace('.', ',')} kg` : 'peso corporal';
-    line.textContent = `${entry.exercise?.name ?? '—'} — ${entry.sets} × ${reps} · ${weight}`;
+    line.textContent = `${entry.exercise?.name ?? '—'} — ${entry.sets} × ${reps}${sides} · ${weight}`;
 
     // Como en "Mis ejercicios": solo https, en otra pestaña y sin darle acceso a esta.
     const url = entry.exercise?.videoUrl;
@@ -155,11 +159,28 @@ function entryRow(entry, index) {
         select.append(option);
     }
     select.value = entry.exerciseId;
-    select.addEventListener('change', () => { entry.exerciseId = select.value; });
+
+    // En un ejercicio unilateral las series se escriben por lado; el aviso dice cuántas se harán en total.
+    const sides = window.document.createElement('span');
+    sides.classList.add('entry-row__sides');
+    sides.setAttribute('aria-live', 'polite');
+    const showSides = () => {
+        const unilateral = exercises.find(e => e.id === entry.exerciseId)?.unilateral === true;
+        const sets = wholeNumber(entry.sets);
+        const shown = unilateral && sets !== null;
+        sides.textContent = shown ? `× 2 lados = ${sets * 2}` : '';
+        sides.classList.toggle('hidden', !shown);
+    };
+    select.addEventListener('change', () => { entry.exerciseId = select.value; showSides(); });
+    const setsInput = numberInput(entry, 'sets', 1);
+    setsInput.addEventListener('input', showSides);
+    const setsField = field('Series', `Series ${position}`, setsInput, 'entry-row__field--number');
+    setsField.append(sides);
+    showSides();
 
     row.append(
         field('Ejercicio', `Ejercicio ${position}`, select, 'entry-row__field--exercise'),
-        field('Series', `Series ${position}`, numberInput(entry, 'sets', 1), 'entry-row__field--number'),
+        setsField,
         field('Reps mín.', `Repeticiones mínimas ${position}`, numberInput(entry, 'repsMin', 1), 'entry-row__field--number'),
         field('Reps máx.', `Repeticiones máximas ${position}`, numberInput(entry, 'repsMax', 1), 'entry-row__field--number'),
         field('Peso (kg)', `Peso en kilos ${position}, vacío si es peso corporal`, numberInput(entry, 'weightKg', 0.01), 'entry-row__field--number'),

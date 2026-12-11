@@ -4,6 +4,7 @@ namespace App\Training\Infrastructure\Persistence;
 use App\Training\Domain\Entity\Exercise;
 use App\Training\Domain\Exception\ExerciseNameAlreadyExistsException;
 use App\Training\Domain\Exception\ExerciseInUseException;
+use App\Shared\Domain\Exception\CorruptedPersistedDataException;
 use App\Training\Domain\Repository\ExerciseRepositoryInterface;
 use App\Training\Domain\ValueObject\ExerciseId;
 use App\Training\Domain\ValueObject\ExerciseName;
@@ -14,7 +15,7 @@ use PDO;
 use PDOException;
 
 final class ExerciseRepository implements ExerciseRepositoryInterface {
-    private const COLUMNS = "exerciseId, ownerId, name, notes, videoUrl";
+    private const COLUMNS = "exerciseId, ownerId, name, notes, videoUrl, unilateral";
 
     public function __construct(private readonly PDO $pdo){}
 
@@ -68,15 +69,16 @@ final class ExerciseRepository implements ExerciseRepositoryInterface {
             "name"=>$exercise->name()->value(),
             "notes"=>$exercise->notes()?->value(),
             "videoUrl"=>$exercise->videoUrl()?->value(),
+            "unilateral"=>$exercise->isUnilateral() ? 1 : 0,
         ];
         // Crear o actualizar lo decide el id, como en UserRepository: un INSERT … ON DUPLICATE KEY UPDATE
         // también saltaría con el índice del nombre y reescribiría otro ejercicio. El dueño no se actualiza nunca.
         if ($this->exists($exercise->id())) {
-            $sql = "UPDATE training_exercises SET name = :name, notes = :notes, videoUrl = :videoUrl WHERE exerciseId = :exerciseId";
+            $sql = "UPDATE training_exercises SET name = :name, notes = :notes, videoUrl = :videoUrl, unilateral = :unilateral WHERE exerciseId = :exerciseId";
         } else {
             $data["ownerId"] = $exercise->ownerId()->value();
-            $sql = "INSERT INTO training_exercises (exerciseId, ownerId, name, notes, videoUrl)
-                    VALUES (:exerciseId, :ownerId, :name, :notes, :videoUrl)";
+            $sql = "INSERT INTO training_exercises (exerciseId, ownerId, name, notes, videoUrl, unilateral)
+                    VALUES (:exerciseId, :ownerId, :name, :notes, :videoUrl, :unilateral)";
         }
 
         try {
@@ -114,7 +116,10 @@ final class ExerciseRepository implements ExerciseRepositoryInterface {
         return $stmt->fetchColumn() !== false;
     }
 
-    /** @param array{exerciseId:string,ownerId:string,name:string,notes:?string,videoUrl:?string} $row */
+    /**
+     * @param array{exerciseId:string,ownerId:string,name:string,notes:?string,videoUrl:?string,unilateral:int|string} $row
+     * @throws CorruptedPersistedDataException si la fila no cumple las reglas
+     */
     private static function reconstitute(array $row):Exercise {
         return Exercise::reconstitute(
             ExerciseId::fromString($row['exerciseId']),
@@ -122,6 +127,21 @@ final class ExerciseRepository implements ExerciseRepositoryInterface {
             ExerciseName::fromString($row['name']),
             $row['notes'] === null ? null : ExerciseNotes::fromString($row['notes']),
             $row['videoUrl'] === null ? null : VideoUrl::fromString($row['videoUrl']),
+            self::unilateral($row['unilateral']),
         );
+    }
+
+    /**
+     * TINYINT(1) admite cualquier número de -128 a 127: solo 0 y 1 tienen sentido. Llega como texto o como
+     * entero según cómo prepare PDO las consultas.
+     *
+     * @throws CorruptedPersistedDataException con otro valor
+     */
+    private static function unilateral(int|string $stored):bool {
+        return match ((string) $stored) {
+            '0' => false,
+            '1' => true,
+            default => throw new CorruptedPersistedDataException("Un ejercicio guardado tiene en unilateral un valor que no es 0 ni 1"),
+        };
     }
 }

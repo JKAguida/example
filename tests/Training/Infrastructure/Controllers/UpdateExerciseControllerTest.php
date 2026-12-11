@@ -51,15 +51,44 @@ final class UpdateExerciseControllerTest extends ExerciseControllersTestCase
     {
         $id = $this->store(self::ANA, 'Press', 'Notas viejas');
 
-        $this->runController($this->controllerFor(self::ANA, ['id' => $id, 'name' => 'Press inclinado', 'videoUrl' => 'https://example.com/p']));
+        $this->runController($this->controllerFor(self::ANA, ['id' => $id, 'name' => 'Press inclinado', 'videoUrl' => 'https://example.com/p', 'unilateral' => true]));
 
         $stored = $this->stored(self::ANA, $id);
         self::assertNotNull($stored);
         self::assertSame('Press inclinado', $stored->name()->value());
         self::assertNull($stored->notes(), 'las notas que no vienen se quitan: se manda el ejercicio entero');
+        self::assertTrue($stored->isUnilateral());
         self::assertSame(200, http_response_code());
         self::assertSame('Ejercicio actualizado.', $this->sentJson()['msg']);
-        self::assertSame(['id' => $id, 'name' => 'Press inclinado', 'notes' => null, 'videoUrl' => 'https://example.com/p'], $this->sentJson()['data']['exercise'] ?? null);
+        self::assertSame(['id' => $id, 'name' => 'Press inclinado', 'notes' => null, 'videoUrl' => 'https://example.com/p', 'unilateral' => true], $this->sentJson()['data']['exercise'] ?? null);
+    }
+
+    #[Test]
+    public function without_unilateral_the_payload_is_incomplete_and_nothing_changes(): void
+    {
+        $id = $this->store(self::ANA, 'Zancada', unilateral: true);
+
+        $error = $this->failureOfController($this->controllerFor(self::ANA, ['id' => $id, 'name' => 'Otro']));
+
+        self::assertInstanceOf(IncompletePayloadException::class, $error);
+        self::assertSame(['missingFields' => ['unilateral']], $error->context());
+        $stored = $this->stored(self::ANA, $id);
+        self::assertNotNull($stored);
+        self::assertSame('Zancada', $stored->name()->value());
+        self::assertTrue($stored->isUnilateral());
+        $this->assertNothingWasSent();
+    }
+
+    #[Test]
+    public function unilateral_that_is_not_a_boolean_is_client_input(): void
+    {
+        $id = $this->store(self::ANA, 'Zancada');
+
+        $error = $this->failureOfController($this->controllerFor(self::ANA, ['id' => $id, 'name' => 'Zancada', 'unilateral' => 'false']));
+
+        self::assertInstanceOf(InvalidInputException::class, $error);
+        self::assertFalse($this->stored(self::ANA, $id)?->isUnilateral());
+        $this->assertNothingWasSent();
     }
 
     #[Test]
@@ -67,7 +96,7 @@ final class UpdateExerciseControllerTest extends ExerciseControllersTestCase
     {
         $this->store(self::ANA, 'Press');
 
-        $error = $this->failureOfController($this->controllerFor(self::ANA, ['name' => 'Otro']));
+        $error = $this->failureOfController($this->controllerFor(self::ANA, ['name' => 'Otro', 'unilateral' => false]));
 
         self::assertInstanceOf(IncompletePayloadException::class, $error);
         self::assertSame(['missingFields' => ['id']], $error->context());
@@ -79,7 +108,7 @@ final class UpdateExerciseControllerTest extends ExerciseControllersTestCase
     {
         $id = $this->store(self::ANA, 'Press');
 
-        $error = $this->failureOfController($this->controllerFor(self::ANA, ['id' => [$id], 'name' => 'Otro']));
+        $error = $this->failureOfController($this->controllerFor(self::ANA, ['id' => [$id], 'name' => 'Otro', 'unilateral' => false]));
 
         self::assertInstanceOf(InvalidInputException::class, $error);
         self::assertSame('Press', $this->stored(self::ANA, $id)?->name()->value());
@@ -91,7 +120,7 @@ final class UpdateExerciseControllerTest extends ExerciseControllersTestCase
     {
         $id = $this->store(self::ANA, 'Press');
 
-        $error = $this->failureOfController($this->controllerFor(self::BETO, ['id' => $id, 'name' => 'Robado']));
+        $error = $this->failureOfController($this->controllerFor(self::BETO, ['id' => $id, 'name' => 'Robado', 'unilateral' => false]));
 
         self::assertInstanceOf(ExerciseNotFoundException::class, $error);
         self::assertSame('Press', $this->stored(self::ANA, $id)?->name()->value());

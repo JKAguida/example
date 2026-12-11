@@ -330,6 +330,82 @@ final class PayloadValidatorTest extends TestCase
     }
 
     /**
+     * Un campo que es un sí/no (si un ejercicio es unilateral): tiene que estar y ser un booleano JSON. `false`
+     * cuenta como presente.
+     */
+    #[Test]
+    #[DataProvider('booleans')]
+    public function a_boolean_field_is_accepted_when_it_is_true_or_false(bool $value): void
+    {
+        PayloadValidator::validateBool(['name' => 'Curl', 'unilateral' => $value], ['unilateral']);
+
+        $this->addToAssertionCount(1);
+    }
+
+    /** @return array<string, array{bool}> */
+    public static function booleans(): array
+    {
+        return ['true' => [true], 'false' => [false]];
+    }
+
+    /** @param ?array<mixed> $payload */
+    #[Test]
+    #[DataProvider('payloadsWithoutTheBoolean')]
+    public function a_missing_boolean_field_makes_the_payload_incomplete(?array $payload): void
+    {
+        try {
+            PayloadValidator::validateBool($payload, ['unilateral']);
+            self::fail('Se esperaba IncompletePayloadException');
+        } catch (IncompletePayloadException $e) {
+            self::assertSame(['missingFields' => ['unilateral']], $e->context());
+        }
+    }
+
+    /** @return array<string, array{?array<mixed>}> */
+    public static function payloadsWithoutTheBoolean(): array
+    {
+        return [
+            'sin cuerpo'   => [null],
+            'sin el campo' => [['name' => 'Curl']],
+            'en null'      => [['unilateral' => null]],
+        ];
+    }
+
+    /** PHP no convierte nada: "true", 1 o 0 no son un booleano JSON. */
+    #[Test]
+    #[DataProvider('valuesThatAreNotABoolean')]
+    public function a_boolean_field_that_is_not_a_boolean_is_rejected_as_client_input(mixed $value): void
+    {
+        $this->expectException(InvalidInputException::class);
+
+        PayloadValidator::validateBool(['unilateral' => $value], ['unilateral']);
+    }
+
+    /** @return array<string, array{mixed}> */
+    public static function valuesThatAreNotABoolean(): array
+    {
+        return [
+            'un texto'   => ['true'],
+            'un uno'     => [1],
+            'un cero'    => [0],
+            'una lista'  => [[true]],
+            'texto vacío' => [''],
+        ];
+    }
+
+    #[Test]
+    public function its_message_names_the_boolean_fields_that_are_not_booleans_and_copies_none_of_the_values(): void
+    {
+        try {
+            PayloadValidator::validateBool(['unilateral' => 'secreto'], ['unilateral']);
+            self::fail('Se esperaba InvalidInputException');
+        } catch (InvalidInputException $e) {
+            self::assertStringContainsString('unilateral', $e->getMessage());
+            self::assertStringNotContainsString('secreto', $e->getMessage());
+        }
+    }
+
+    /**
      * Valida el payload y devuelve los campos que el validador dice que faltan, o null si lo acepta.
      *
      * @param ?array<mixed> $payload

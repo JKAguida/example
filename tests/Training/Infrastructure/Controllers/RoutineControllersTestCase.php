@@ -66,10 +66,10 @@ abstract class RoutineControllersTestCase extends TestCase
         return new RoutineEntriesOfOwner($this->exercises);
     }
 
-    protected function storeExercise(string $owner, string $name, ?string $url = null): string
+    protected function storeExercise(string $owner, string $name, ?string $url = null, bool $unilateral = false): string
     {
         $id = ExerciseId::generate();
-        $this->exercises->save(Exercise::create($id, OwnerId::fromString($owner), ExerciseName::create($name), null, VideoUrl::fromOptional($url)));
+        $this->exercises->save(Exercise::create($id, OwnerId::fromString($owner), ExerciseName::create($name), null, VideoUrl::fromOptional($url), $unilateral));
 
         return $id->value();
     }

@@ -57,7 +57,7 @@ final class CreateExerciseTest extends TestCase
     #[Test]
     public function it_stores_the_exercise_for_its_owner_and_returns_it(): void
     {
-        $created = $this->createExercise->execute(new CreateExerciseRequestDTO(self::ANA, ' Press de banca ', "Bajar en 3 s.\r\nNo rebotar.", 'https://example.com/press.gif'));
+        $created = $this->createExercise->execute(new CreateExerciseRequestDTO(self::ANA, ' Press de banca ', "Bajar en 3 s.\r\nNo rebotar.", 'https://example.com/press.gif', false));
 
         self::assertMatchesRegularExpression(UUIDv7Test::VERSION_7, $created->id());
         self::assertSame('Press de banca', $created->name());
@@ -71,9 +71,21 @@ final class CreateExerciseTest extends TestCase
     }
 
     #[Test]
+    public function it_stores_and_returns_whether_the_exercise_is_unilateral(): void
+    {
+        $curl = $this->createExercise->execute(new CreateExerciseRequestDTO(self::ANA, 'Curl a una mano', null, null, true));
+        $press = $this->createExercise->execute(new CreateExerciseRequestDTO(self::ANA, 'Press', null, null, false));
+
+        self::assertTrue($curl->unilateral());
+        self::assertFalse($press->unilateral());
+        self::assertTrue($this->exercises->findByIdAndOwner(ExerciseId::fromString($curl->id()), OwnerId::fromString(self::ANA))?->isUnilateral());
+        self::assertFalse($this->exercises->findByIdAndOwner(ExerciseId::fromString($press->id()), OwnerId::fromString(self::ANA))?->isUnilateral());
+    }
+
+    #[Test]
     public function blank_notes_and_link_are_stored_as_absent(): void
     {
-        $created = $this->createExercise->execute(new CreateExerciseRequestDTO(self::ANA, 'Dominadas', '  ', null));
+        $created = $this->createExercise->execute(new CreateExerciseRequestDTO(self::ANA, 'Dominadas', '  ', null, false));
 
         self::assertNull($created->notes());
         self::assertNull($created->videoUrl());
@@ -84,7 +96,7 @@ final class CreateExerciseTest extends TestCase
     public function an_invalid_field_is_client_input_and_nothing_is_stored(): void
     {
         $thrown = $this->catchFrom(fn() => $this->createExercise->execute(
-            new CreateExerciseRequestDTO(self::ANA, 'Press', null, 'javascript:alert(1)'),
+            new CreateExerciseRequestDTO(self::ANA, 'Press', null, 'javascript:alert(1)', false),
         ));
 
         self::assertInstanceOf(InvalidInputException::class, $thrown);
@@ -95,10 +107,10 @@ final class CreateExerciseTest extends TestCase
     #[Test]
     public function a_name_the_owner_already_uses_is_rejected_and_rolled_back(): void
     {
-        $this->createExercise->execute(new CreateExerciseRequestDTO(self::ANA, 'Press de banca', null, null));
+        $this->createExercise->execute(new CreateExerciseRequestDTO(self::ANA, 'Press de banca', null, null, false));
 
         $thrown = $this->catchFrom(fn() => $this->createExercise->execute(
-            new CreateExerciseRequestDTO(self::ANA, 'PRESS DE BANCA', null, null),
+            new CreateExerciseRequestDTO(self::ANA, 'PRESS DE BANCA', null, null, false),
         ));
 
         self::assertInstanceOf(ExerciseNameAlreadyExistsException::class, $thrown);
@@ -110,8 +122,8 @@ final class CreateExerciseTest extends TestCase
     #[Test]
     public function another_owner_can_use_the_same_name(): void
     {
-        $this->createExercise->execute(new CreateExerciseRequestDTO(self::ANA, 'Press de banca', null, null));
-        $this->createExercise->execute(new CreateExerciseRequestDTO(self::BETO, 'Press de banca', null, null));
+        $this->createExercise->execute(new CreateExerciseRequestDTO(self::ANA, 'Press de banca', null, null, false));
+        $this->createExercise->execute(new CreateExerciseRequestDTO(self::BETO, 'Press de banca', null, null, false));
 
         self::assertCount(1, $this->exercises->findAllByOwner(OwnerId::fromString(self::BETO)));
         self::assertCount(1, $this->exercises->findAllByOwner(OwnerId::fromString(self::ANA)));

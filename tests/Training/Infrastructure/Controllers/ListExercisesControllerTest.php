@@ -41,7 +41,7 @@ final class ListExercisesControllerTest extends ExerciseControllersTestCase
     public function it_answers_200_with_the_exercises_of_the_session_user_only(): void
     {
         $dominadas = $this->store(self::ANA, 'Dominadas', "Agarre prono\nSin balanceo", 'https://example.com/d.gif');
-        $press = $this->store(self::ANA, 'Press');
+        $press = $this->store(self::ANA, 'Press', unilateral: true);
         $this->store(self::BETO, 'Curl');
 
         $this->runController($this->controllerFor(self::ANA));
@@ -53,8 +53,8 @@ final class ListExercisesControllerTest extends ExerciseControllersTestCase
                 'code' => null,
                 'msg' => 'Se han recuperado los ejercicios.',
                 'data' => ['exercises' => [
-                    ['id' => $dominadas, 'name' => 'Dominadas', 'notes' => "Agarre prono\nSin balanceo", 'videoUrl' => 'https://example.com/d.gif'],
-                    ['id' => $press, 'name' => 'Press', 'notes' => null, 'videoUrl' => null],
+                    ['id' => $dominadas, 'name' => 'Dominadas', 'notes' => "Agarre prono\nSin balanceo", 'videoUrl' => 'https://example.com/d.gif', 'unilateral' => false],
+                    ['id' => $press, 'name' => 'Press', 'notes' => null, 'videoUrl' => null, 'unilateral' => true],
                 ]],
                 'metadata' => null,
             ],

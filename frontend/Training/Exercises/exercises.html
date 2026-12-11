@@ -30,6 +30,14 @@
                 <label for="videoUrl" class="form__campo--label">Enlace a un vídeo o GIF (opcional, https)</label>
                 <input type="url" name="videoUrl" id="videoUrl" maxlength="500" placeholder="https://www.youtube.com/watch?v=…" autocomplete="off">
             </div>
+            <!-- Unilateral: en la rutina se escriben las series por lado; al entrenar se marca cada lado. -->
+            <div class="form__campo exercises__check">
+                <label for="unilateral" class="exercises__check-label">
+                    <input type="checkbox" name="unilateral" id="unilateral" aria-describedby="unilateral-help">
+                    Unilateral
+                </label>
+                <span class="exercises__help" id="unilateral-help">Se hace con un lado y después con el otro, como el curl a una mano. En la rutina escribes las series por lado.</span>
+            </div>
             <div class="form__campo exercises__actions">
                 <button type="submit" class="btn form__btn--primary" id="save-btn">Guardar ejercicio</button>
                 <button type="button" class="btn exercises__cancel hidden" id="cancel-btn">Cancelar edición</button>

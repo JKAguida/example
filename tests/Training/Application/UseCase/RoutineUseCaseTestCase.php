@@ -42,10 +42,10 @@ abstract class RoutineUseCaseTestCase extends TestCase
         $this->transaction = new TransactionManagerSpy();
     }
 
-    protected function storeExercise(string $owner, string $name, ?string $videoUrl = null): string
+    protected function storeExercise(string $owner, string $name, ?string $videoUrl = null, bool $unilateral = false): string
     {
         $id = ExerciseId::generate();
-        $this->exercises->save(Exercise::create($id, OwnerId::fromString($owner), ExerciseName::create($name), null, VideoUrl::fromOptional($videoUrl)));
+        $this->exercises->save(Exercise::create($id, OwnerId::fromString($owner), ExerciseName::create($name), null, VideoUrl::fromOptional($videoUrl), $unilateral));
 
         return $id->value();
     }

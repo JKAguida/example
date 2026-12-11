@@ -144,6 +144,9 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
 - **Migración `011`** (2026-12-07): crea `training_workouts` (sesiones de entrenamiento). Va después de la `010`
   (apunta a `training_routines`). Sin ella entrenar una rutina da 500 al guardar y al pedir las últimas
   sesiones. **Sin aplicar todavía en la base de este equipo**
+- **Migración `012`** (2026-12-11): añade `unilateral` a `training_exercises` (`TINYINT(1) NOT NULL DEFAULT 0`:
+  los ejercicios que ya había quedan bilaterales). Va después de la `009`. Sin ella todas las rutas de ejercicios y
+  de rutinas dan 500 (el adaptador lee la columna). **Sin aplicar todavía en la base de este equipo**
 - `composer.json` declara PHP ≥ 8.1 y las extensiones que se usan (`mbstring`, `openssl`, `pdo_mysql`; en
   desarrollo `curl`): `composer install` avisa si falta alguna. PHPUnit corre en UTC (`phpunit.xml`), venga
   como venga el `php.ini`
@@ -537,10 +540,11 @@ pospuesto y lo hecho.
 **Orden propuesto el 2026-12-04 (sin aprobar todavía por el usuario):** pendientes del guard (cerrados el
 2026-12-05) → terminar la vista de perfil (escrita el 2026-12-05) → tests automatizados (casos de uso, repositorios y capa HTTP, el 2026-12-07) → Training.
 
-**Bounded context Training — CUATRO ENTREGAS ESCRITAS (2026-12-07), falta la revisión del usuario.**
+**Bounded context Training — CINCO ENTREGAS ESCRITAS (2026-12-07 y 2026-12-11), falta la revisión del usuario.**
 Rutinas de ejercicio con ejercicios propios de cada usuario. Las decisiones están en Decisiones → Training.
 Entregas: 1) "Mis ejercicios", backend y front; 2) rutinas, backend; 3) páginas de rutinas; 4) entrenar una
-rutina (cronómetro, series marcadas y duración guardada).
+rutina (cronómetro, series marcadas y duración guardada); 5) ejercicios unilaterales; 6) guardar las series hechas
+y sus repeticiones (planeada el 2026-12-11, sin escribir).
 
 - **Entrega 1 escrita (2026-12-07), falta la revisión del usuario.** CRUD de "Mis ejercicios": dominio,
   cuatro casos de uso, `ExerciseRepository`, migración `009`, cuatro rutas protegidas, la página
@@ -597,6 +601,18 @@ rutina (cronómetro, series marcadas y duración guardada).
   nombres de rutina en el log. La página se probó en Node con un navegador de mentira y un reloj falso
   (`tests/frontend/workout.test.mjs`, 67 comprobaciones desde el 2026-12-08). **Falta**: aplicar la `011` y recorrer la página
   en el móvil y en el ordenador (vista dividida, cronómetro fijo arriba al bajar, pantalla que no se apaga)
+- **Entrega 5 escrita (2026-12-11, en `main` sin commit), falta la revisión del usuario.** Ejercicios
+  unilaterales (ver Decisiones → Training): `Exercise` con `unilateral`, migración `012`,
+  `PayloadValidator::validateBool()`, el campo en el alta, el cambio, el listado de ejercicios y el ejercicio de
+  cada entrada de `GET /training/routines`; en el front, la casilla y la etiqueta en "Mis ejercicios", el aviso
+  "× 2 lados = N" y "por lado" en "Mis rutinas", y las casillas izquierda/derecha al entrenar. Tests primero en
+  cada pieza; mutaciones: 19 en el backend y 21 en el front, todas detectadas. Probado en una copia de la API
+  (puerto 8001, base `_wt_unilateral` con 001-012, llaves nuevas, SMTP de relleno, dos usuarios inventados y
+  confirmados con SQL; la base y la copia se borraron al terminar): crear unilateral y bilateral; sin el campo o
+  en `null` 400 `INCOMPLETE_PAYLOAD`; `"true"`, `1`, `0` o una lista 400 `INVALID_INPUT`; editar en los dos
+  sentidos; el ejercicio de otro usuario 404; la rutina guarda 4 series y su listado trae `unilateral`, que
+  cambia al editar el ejercicio. Ningún 5xx tras arrancar. **Falta**: aplicar la `012` (y antes 009-011) y
+  recorrer las tres páginas en el navegador con una cuenta de verdad
 
 ---
 
@@ -849,6 +865,9 @@ Principios que sostienen esa tabla:
   valida el lector de cada contexto (`RoutineEntriesJson`) (2026-12-07)
 - `PayloadValidator::validateOptional()` para los campos opcionales (notas y enlace de un ejercicio): pueden
   faltar o venir en `null`, y si traen algo tiene que ser texto, con el mismo 400 `INVALID_INPUT` (2026-12-07)
+- `PayloadValidator::validateBool()` para un sí/no (si un ejercicio es unilateral): falta o `null` → 400
+  `INCOMPLETE_PAYLOAD`; lo que no es un booleano JSON (`"true"`, `1`, `0`) → 400 `INVALID_INPUT`, sin
+  conversiones. `false` cuenta como presente (2026-12-11)
 - **`Request::create()` deja el User-Agent como UTF-8 válido de 500 caracteres como mucho**: `mb_scrub` cambia
   los bytes inválidos por "?" y `mb_substr` corta por caracteres, no por bytes. Es lo que cabe en
   `refresh_tokens.userAgent`, y así la entidad y cualquier uso futuro (un `json_encode` de las sesiones
@@ -1123,6 +1142,17 @@ Principios que sostienen esa tabla:
   (ExerciseDB, wger, free-exercise-db) y se descartaron para no depender de terceros
 - Un ejercicio tiene **nombre** (obligatorio), **notas de ejecución** y **enlace a un vídeo o GIF** (los dos
   opcionales). La app no guarda archivos: se descartó la subida de imágenes por su coste en seguridad
+- **Ejercicios unilaterales** (decidido por el usuario el 2026-12-11): un ejercicio lleva `unilateral` (se hace
+  con un lado y después con el otro: curl a una mano, zancada), en el alta y **editable** después. Cambiarlo
+  afecta desde ese momento a todas las rutinas que lo usan. **La rutina guarda las series por lado** (4) y en "Mis
+  rutinas" un aviso dice "× 2 lados = 8"; **al entrenar** se pintan 8 casillas en pares, "Serie 1 · izquierda",
+  "Serie 1 · derecha"… Se descartaron guardar 8 en la rutina y numerar las 8 casillas sin lado
+- Decidido por Claude (revisable), unilaterales: **izquierda primero**; `unilateral` es un booleano JSON
+  **obligatorio** al crear y editar (front y API se despliegan juntos); en MySQL `TINYINT(1)` y al leer, un valor
+  que no es 0 ni 1 es `CorruptedPersistedDataException`; en `localStorage` la clave de una casilla unilateral es
+  `"entrada-serie-lado"` (`"0-2-L"`) y la de una bilateral sigue siendo `"0-2"`; al cargar la página de entrenar
+  se quitan de la sesión en curso las marcas que ya no tienen casilla (rutina editada o ejercicio que cambió de
+  tipo)
 - **Dos agregados**: `Exercise`, reutilizable en varias rutinas, y `Routine`, dueña de sus entradas (ejercicio
   + series + rango de repeticiones + peso opcional, en orden). Las entradas se cambian editando la rutina,
   que se manda **entera** (nombre + lista completa). Se descartaron un solo agregado (el ejercicio copiado en
@@ -1188,7 +1218,12 @@ Principios que sostienen esa tabla:
     abandonada se queda abierta en la base)
   - **Qué se guarda**: el agregado `Workout`, con dueño, rutina, una **copia del nombre de la rutina**, inicio y
     fin (la duración se calcula). Las casillas no se guardan. Nace de la rutina (`Workout::record()`), que le da
-    el dueño: no puede ser de otro. No cambia después de guardarse (el repositorio solo inserta)
+    el dueño: no puede ser de otro. No cambia después de guardarse (el repositorio solo inserta).
+    **Cambia con la entrega 6** (decidido por el usuario el 2026-12-11, sin escribir todavía): se guardarán las
+    casillas marcadas con sus repeticiones (1-100, opcionales), y la sesión copiará todas las entradas de la
+    rutina tal como eran ese día (nombre del ejercicio, si era unilateral, `exerciseId` nulable, lo planeado). El
+    navegador manda `{entry, set, side, exerciseId, reps}` por casilla y el servidor comprueba que coincide con la
+    rutina (si no, 400). Historial plegable en la página. Migración `013`
   - **Borrar una rutina no borra sus sesiones**: `routineId` pasa a NULL (`ON DELETE SET NULL`) y la copia del
     nombre mantiene el historial. Borrar la cuenta sí las borra (`CASCADE`). Se descartaron `CASCADE` desde
     la rutina (se pierde el historial) y `RESTRICT` (no se podría borrar una rutina ya entrenada)

@@ -76,6 +76,44 @@ abstract class ExerciseRepositoryContractTestCase extends TestCase
     }
 
     #[Test]
+    public function a_saved_exercise_comes_back_bilateral_or_unilateral_as_it_was_saved(): void
+    {
+        $this->exercises->save(self::exercise(self::PRESS, self::ANA, 'Press'));
+        $this->exercises->save(self::exercise(self::DOMINADAS, self::ANA, 'Curl a una mano', unilateral: true));
+
+        $press = $this->exercises->findByIdAndOwner(ExerciseId::fromString(self::PRESS), OwnerId::fromString(self::ANA));
+        $curl = $this->exercises->findByIdAndOwner(ExerciseId::fromString(self::DOMINADAS), OwnerId::fromString(self::ANA));
+
+        self::assertFalse($press?->isUnilateral());
+        self::assertTrue($curl?->isUnilateral());
+    }
+
+    /** El listado y la búsqueda por ids (la que usan las rutinas) también lo traen. */
+    #[Test]
+    public function the_list_and_the_search_by_ids_bring_whether_it_is_unilateral(): void
+    {
+        $this->exercises->save(self::exercise(self::PRESS, self::ANA, 'Curl a una mano', unilateral: true));
+
+        $listed = $this->exercises->findAllByOwner(OwnerId::fromString(self::ANA));
+        $byIds = $this->exercises->findByIdsAndOwner([ExerciseId::fromString(self::PRESS)], OwnerId::fromString(self::ANA));
+
+        self::assertTrue($listed[0]->isUnilateral());
+        self::assertTrue($byIds[0]->isUnilateral());
+    }
+
+    /** Es editable: guardar el mismo id lo cambia, en los dos sentidos. */
+    #[Test]
+    public function saving_an_existing_id_changes_whether_it_is_unilateral(): void
+    {
+        $this->exercises->save(self::exercise(self::PRESS, self::ANA, 'Zancada'));
+        $this->exercises->save(self::exercise(self::PRESS, self::ANA, 'Zancada', unilateral: true));
+        self::assertTrue($this->exercises->findByIdAndOwner(ExerciseId::fromString(self::PRESS), OwnerId::fromString(self::ANA))?->isUnilateral());
+
+        $this->exercises->save(self::exercise(self::PRESS, self::ANA, 'Zancada', unilateral: false));
+        self::assertFalse($this->exercises->findByIdAndOwner(ExerciseId::fromString(self::PRESS), OwnerId::fromString(self::ANA))?->isUnilateral());
+    }
+
+    #[Test]
     public function notes_and_link_come_back_absent_when_they_were_not_given(): void
     {
         $this->exercises->save(self::exercise(self::PRESS, self::ANA, 'Press'));
@@ -235,7 +273,7 @@ abstract class ExerciseRepositoryContractTestCase extends TestCase
         self::assertSame([], $this->exercises->findByIdsAndOwner([], OwnerId::fromString(self::ANA)));
     }
 
-    protected static function exercise(string $id, string $owner, string $name, ?string $notes = null, ?string $url = null): Exercise
+    protected static function exercise(string $id, string $owner, string $name, ?string $notes = null, ?string $url = null, bool $unilateral = false): Exercise
     {
         return Exercise::reconstitute(
             ExerciseId::fromString($id),
@@ -243,6 +281,7 @@ abstract class ExerciseRepositoryContractTestCase extends TestCase
             ExerciseName::create($name),
             ExerciseNotes::fromOptional($notes),
             VideoUrl::fromOptional($url),
+            $unilateral,
         );
     }
 
