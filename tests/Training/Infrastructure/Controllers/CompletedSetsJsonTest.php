@@ -30,14 +30,16 @@ final class CompletedSetsJsonTest extends TestCase
     public function it_reads_each_set_in_order(): void
     {
         $dtos = CompletedSetsJson::read([
-            ['entry' => 0, 'set' => 1, 'side' => 'left', 'exerciseId' => self::CURL, 'reps' => 10],
-            ['entry' => 2, 'set' => 0, 'side' => null, 'exerciseId' => 'otro', 'reps' => null],
-            ['entry' => 1, 'set' => 3, 'exerciseId' => self::CURL],
+            ['entry' => 0, 'set' => 1, 'side' => 'left', 'exerciseId' => self::CURL, 'reps' => 10, 'weightKg' => 12.5],
+            ['entry' => 2, 'set' => 0, 'side' => null, 'exerciseId' => 'otro', 'reps' => null, 'weightKg' => null],
+            ['entry' => 1, 'set' => 3, 'exerciseId' => self::CURL, 'weightKg' => 60],
+            ['entry' => 1, 'set' => 2, 'exerciseId' => self::CURL],
         ]);
 
+        // El peso, un número JSON entero o con decimales; null o ausente si no se escribió.
         self::assertSame(
-            [[0, 1, 'left', self::CURL, 10], [2, 0, null, 'otro', null], [1, 3, null, self::CURL, null]],
-            array_map(static fn(CompletedSetRequestDTO $d) => [$d->entry(), $d->set(), $d->side(), $d->exerciseId(), $d->reps()], $dtos),
+            [[0, 1, 'left', self::CURL, 10, 12.5], [2, 0, null, 'otro', null, null], [1, 3, null, self::CURL, null, 60], [1, 2, null, self::CURL, null, null]],
+            array_map(static fn(CompletedSetRequestDTO $d) => [$d->entry(), $d->set(), $d->side(), $d->exerciseId(), $d->reps(), $d->weightKg()], $dtos),
         );
     }
 
@@ -51,9 +53,9 @@ final class CompletedSetsJsonTest extends TestCase
     #[Test]
     public function values_out_of_range_pass_through(): void
     {
-        $dtos = CompletedSetsJson::read([['entry' => -1, 'set' => 99, 'side' => 'arriba', 'exerciseId' => '', 'reps' => 0]]);
+        $dtos = CompletedSetsJson::read([['entry' => -1, 'set' => 99, 'side' => 'arriba', 'exerciseId' => '', 'reps' => 0, 'weightKg' => -3.333]]);
 
-        self::assertSame([-1, 99, 'arriba', '', 0], [$dtos[0]->entry(), $dtos[0]->set(), $dtos[0]->side(), $dtos[0]->exerciseId(), $dtos[0]->reps()]);
+        self::assertSame([-1, 99, 'arriba', '', 0, -3.333], [$dtos[0]->entry(), $dtos[0]->set(), $dtos[0]->side(), $dtos[0]->exerciseId(), $dtos[0]->reps(), $dtos[0]->weightKg()]);
     }
 
     /** @param array<mixed>|string|int $set */
@@ -92,6 +94,9 @@ final class CompletedSetsJsonTest extends TestCase
             'reps como texto'            => [['reps' => '10'] + $ok, 'reps'],
             'reps con decimales'         => [['reps' => 10.5] + $ok, 'reps'],
             'reps como booleano'         => [['reps' => true] + $ok, 'reps'],
+            'weightKg como texto'        => [['weightKg' => '12.5'] + $ok, 'weightKg'],
+            'weightKg como booleano'     => [['weightKg' => true] + $ok, 'weightKg'],
+            'weightKg como lista'        => [['weightKg' => [12.5]] + $ok, 'weightKg'],
             'la casilla es un texto'     => ['0-1-L', 'casilla'],
             'la casilla es un número'    => [3, 'casilla'],
             'la casilla es una lista'    => [[0, 1, 'left', self::CURL, 10], 'casilla'],

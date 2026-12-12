@@ -24,7 +24,7 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * Una entrada de una sesión: la copia de la entrada de la rutina tal como era ese día (ejercicio, si era
- * unilateral, lo planeado) y las series que se marcaron, con sus repeticiones si se escribieron.
+ * unilateral, lo planeado) y las series que se marcaron, con sus repeticiones y su peso si se escribieron.
  *
  * Reglas de las series marcadas: la serie existe (de 0 a las planeadas menos una), el lado cuadra con el ejercicio
  * (izquierdo o derecho si es unilateral, ninguno si no) y ninguna se marca dos veces. Salen ordenadas por serie y,
@@ -53,16 +53,16 @@ final class WorkoutEntryTest extends TestCase
         );
     }
 
-    private static function set(int $index, Side $side = Side::Both, ?int $reps = null): CompletedSet
+    private static function set(int $index, Side $side = Side::Both, ?int $reps = null, int|float|null $kg = null): CompletedSet
     {
-        return new CompletedSet($index, $side, $reps === null ? null : RepCount::create($reps));
+        return new CompletedSet($index, $side, $reps === null ? null : RepCount::create($reps), $kg === null ? null : Weight::fromKg($kg));
     }
 
-    /** @return list<string> "serie lado reps" de cada serie marcada, en el orden en que salen */
+    /** @return list<string> "serie lado reps peso" de cada serie marcada (el peso en centésimas), en el orden en que salen */
     private static function describe(WorkoutEntry $entry): array
     {
         return array_map(
-            static fn(CompletedSet $s) => $s->setIndex() . ' ' . $s->side()->value . ' ' . ($s->reps()?->value() ?? '-'),
+            static fn(CompletedSet $s) => $s->setIndex() . ' ' . $s->side()->value . ' ' . ($s->reps()?->value() ?? '-') . ' ' . ($s->weight()?->hundredths() ?? '-'),
             $entry->completedSets(),
         );
     }
@@ -95,24 +95,25 @@ final class WorkoutEntryTest extends TestCase
     public function the_completed_sets_come_out_by_set_and_left_before_right(): void
     {
         $entry = self::entry(true, [
-            self::set(2, Side::Right, 8), self::set(0, Side::Right, 10), self::set(2, Side::Left), self::set(0, Side::Left, 12),
+            self::set(2, Side::Right, 8, 15), self::set(0, Side::Right, 10, 12.5), self::set(2, Side::Left, null, 14), self::set(0, Side::Left, 12),
         ]);
 
-        self::assertSame(['0 left 12', '0 right 10', '2 left -', '2 right 8'], self::describe($entry));
+        // Cada serie conserva sus repeticiones y su peso al ordenarse.
+        self::assertSame(['0 left 12 -', '0 right 10 1250', '2 left - 1400', '2 right 8 1500'], self::describe($entry));
     }
 
     #[Test]
     public function a_bilateral_entry_keeps_its_sets_without_side(): void
     {
-        $entry = self::entry(false, [self::set(1, Side::Both, 9), self::set(0)]);
+        $entry = self::entry(false, [self::set(1, Side::Both, 9, 60), self::set(0)]);
 
-        self::assertSame(['0 both -', '1 both 9'], self::describe($entry));
+        self::assertSame(['0 both - -', '1 both 9 6000'], self::describe($entry));
     }
 
     #[Test]
     public function the_last_planned_set_exists(): void
     {
-        self::assertSame(['2 both -'], self::describe(self::entry(false, [self::set(2)], 3)));
+        self::assertSame(['2 both - -'], self::describe(self::entry(false, [self::set(2)], 3)));
     }
 
     #[Test]

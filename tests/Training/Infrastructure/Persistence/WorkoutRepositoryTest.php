@@ -91,11 +91,11 @@ final class WorkoutRepositoryTest extends WorkoutRepositoryContractTestCase
         ]);
     }
 
-    /** Una sesión de Ana con curl (unilateral, 12,5 kg, dos series hechas) y press (sin series hechas). */
+    /** Una sesión de Ana con curl (unilateral, 12,5 kg, dos series hechas, una con 14 kg) y press (sin series hechas). */
     private function saveWorkoutWithEntries(): void
     {
         $this->workouts->save(self::workout(self::W1, self::ANA, self::TORSO, 'Torso', '2026-12-07 16:30:00', '2026-12-07 17:22:10', [
-            self::entry(self::CURL, 'Curl', true, 3, 8, 12, 12.5, [[0, Side::Right, 9], [0, Side::Left, null]]),
+            self::entry(self::CURL, 'Curl', true, 3, 8, 12, 12.5, [[0, Side::Right, 9, 14], [0, Side::Left, null]]),
             self::entry(self::PRESS, 'Press', false, 4, 6, 6, null, []),
         ]));
     }
@@ -110,9 +110,9 @@ final class WorkoutRepositoryTest extends WorkoutRepositoryContractTestCase
             ['workoutId' => self::W1, 'position' => '1', 'exerciseId' => self::PRESS, 'exerciseName' => 'Press', 'unilateral' => '0', 'sets' => '4', 'repsMin' => '6', 'repsMax' => '6', 'weightKg' => null],
         ], Rows::read($this->pdo, 'SELECT workoutId, position, exerciseId, exerciseName, unilateral, sets, repsMin, repsMax, weightKg FROM training_workout_entries ORDER BY position'));
         self::assertSame([
-            ['workoutId' => self::W1, 'position' => '0', 'setIndex' => '0', 'side' => 'left', 'reps' => null],
-            ['workoutId' => self::W1, 'position' => '0', 'setIndex' => '0', 'side' => 'right', 'reps' => '9'],
-        ], Rows::read($this->pdo, 'SELECT workoutId, position, setIndex, side, reps FROM training_workout_sets ORDER BY setIndex, side'));
+            ['workoutId' => self::W1, 'position' => '0', 'setIndex' => '0', 'side' => 'left', 'reps' => null, 'weightKg' => null],
+            ['workoutId' => self::W1, 'position' => '0', 'setIndex' => '0', 'side' => 'right', 'reps' => '9', 'weightKg' => '14.00'],
+        ], Rows::read($this->pdo, 'SELECT workoutId, position, setIndex, side, reps, weightKg FROM training_workout_sets ORDER BY setIndex, side'));
     }
 
     #[Test]
@@ -163,6 +163,7 @@ final class WorkoutRepositoryTest extends WorkoutRepositoryContractTestCase
             'cero repeticiones hechas'          => ["UPDATE training_workout_sets SET reps = 0 WHERE side = 'right'"],
             'mínimo mayor que el máximo'        => ["UPDATE training_workout_entries SET repsMin = 20 WHERE position = 1"],
             'peso cero'                         => ["UPDATE training_workout_entries SET weightKg = 0 WHERE position = 0"],
+            'peso cero en una serie'            => ["UPDATE training_workout_sets SET weightKg = 0 WHERE side = 'right'"],
             'nombre de ejercicio vacío'         => ["UPDATE training_workout_entries SET exerciseName = '' WHERE position = 1"],
             'la serie fuera de las planeadas'   => ["UPDATE training_workout_sets SET setIndex = 3 WHERE side = 'right'"],
         ];

@@ -25,6 +25,7 @@ use App\Training\Domain\ValueObject\RoutineId;
 use App\Training\Domain\ValueObject\RoutineName;
 use App\Training\Domain\ValueObject\Sets;
 use App\Training\Domain\ValueObject\Side;
+use App\Training\Domain\ValueObject\Weight;
 use App\Training\Domain\ValueObject\VideoUrl;
 use App\Training\Domain\ValueObject\WorkoutEntry;
 use App\Training\Domain\ValueObject\WorkoutId;
@@ -40,6 +41,7 @@ use PHPUnit\Framework\Attributes\UsesClass;
 #[UsesClass(CompletedSetResponseDTO::class)]
 #[UsesClass(WorkoutEntry::class)]
 #[UsesClass(CompletedSet::class)]
+#[UsesClass(Weight::class)]
 #[UsesClass(MarkedSet::class)]
 #[UsesClass(RepCount::class)]
 #[UsesClass(Side::class)]
@@ -142,8 +144,8 @@ final class ListWorkoutsTest extends WorkoutUseCaseTestCase
         $curl = $this->storeExercise(self::ANA, 'Curl', null, true);
         $brazo = $this->storeRoutine(self::ANA, 'Brazo', [$curl]);
         $this->storeWorkout($brazo, self::ANA, '2026-12-01 10:00:00', [
-            new MarkedSet(0, ExerciseId::fromString($curl), new CompletedSet(1, Side::Right, null)),
-            new MarkedSet(0, ExerciseId::fromString($curl), new CompletedSet(0, Side::Left, RepCount::create(10))),
+            new MarkedSet(0, ExerciseId::fromString($curl), new CompletedSet(1, Side::Right, null, Weight::fromKg(12.5))),
+            new MarkedSet(0, ExerciseId::fromString($curl), new CompletedSet(0, Side::Left, RepCount::create(10), null)),
         ]);
 
         $entries = (new ListWorkouts($this->workouts))->execute(self::ANA)[0]->entries();
@@ -151,8 +153,8 @@ final class ListWorkoutsTest extends WorkoutUseCaseTestCase
         self::assertCount(1, $entries);
         self::assertSame([$curl, 'Curl', true, 3], [$entries[0]->exerciseId(), $entries[0]->exerciseName(), $entries[0]->unilateral(), $entries[0]->sets()]);
         self::assertSame(
-            [[0, 'left', 10], [1, 'right', null]],
-            array_map(static fn(CompletedSetResponseDTO $s) => [$s->set(), $s->side(), $s->reps()], $entries[0]->completedSets()),
+            [[0, 'left', 10, null], [1, 'right', null, 12.5]],
+            array_map(static fn(CompletedSetResponseDTO $s) => [$s->set(), $s->side(), $s->reps(), $s->weightKg()], $entries[0]->completedSets()),
         );
     }
 }

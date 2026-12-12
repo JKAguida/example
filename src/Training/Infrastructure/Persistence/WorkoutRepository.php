@@ -29,7 +29,7 @@ use PDO;
  *
  * @phpstan-type WorkoutRow array{workoutId:string,ownerId:string,routineId:?string,routineName:string,startedAt:string,endedAt:string}
  * @phpstan-type EntryRow array{workoutId:string,position:int|string,exerciseId:?string,exerciseName:string,unilateral:int|string,sets:int|string,repsMin:int|string,repsMax:int|string,weightKg:?string}
- * @phpstan-type SetRow array{workoutId:string,position:int|string,setIndex:int|string,side:string,reps:int|string|null}
+ * @phpstan-type SetRow array{workoutId:string,position:int|string,setIndex:int|string,side:string,reps:int|string|null,weightKg:?string}
  */
 final class WorkoutRepository implements WorkoutRepositoryInterface {
     private const DATE = 'Y-m-d H:i:s';
@@ -59,8 +59,8 @@ final class WorkoutRepository implements WorkoutRepositoryInterface {
              VALUES (:workoutId, :position, :exerciseId, :exerciseName, :unilateral, :sets, :repsMin, :repsMax, :weightKg)"
         );
         $insertSet = $this->pdo->prepare(
-            "INSERT INTO training_workout_sets (workoutId, position, setIndex, side, reps)
-             VALUES (:workoutId, :position, :setIndex, :side, :reps)"
+            "INSERT INTO training_workout_sets (workoutId, position, setIndex, side, reps, weightKg)
+             VALUES (:workoutId, :position, :setIndex, :side, :reps, :weightKg)"
         );
         foreach ($workout->entries() as $position => $entry) {
             $weight = $entry->weight();
@@ -73,8 +73,7 @@ final class WorkoutRepository implements WorkoutRepositoryInterface {
                 "sets"=>$entry->sets()->value(),
                 "repsMin"=>$entry->reps()->min(),
                 "repsMax"=>$entry->reps()->max(),
-                // Las centésimas, escritas como DECIMAL(6,2): sin pasar por la coma flotante.
-                "weightKg"=>$weight === null ? null : sprintf('%d.%02d', intdiv($weight->hundredths(), 100), $weight->hundredths() % 100),
+                "weightKg"=>self::decimal($weight),
             ]);
             foreach ($entry->completedSets() as $set) {
                 $insertSet->execute([
@@ -83,6 +82,7 @@ final class WorkoutRepository implements WorkoutRepositoryInterface {
                     "setIndex"=>$set->setIndex(),
                     "side"=>$set->side()->value,
                     "reps"=>$set->reps()?->value(),
+                    "weightKg"=>self::decimal($set->weight()),
                 ]);
             }
         }
@@ -112,7 +112,7 @@ final class WorkoutRepository implements WorkoutRepositoryInterface {
         );
         /** @var list<SetRow> $setRows */
         $setRows = $this->select(
-            "SELECT workoutId, position, setIndex, side, reps FROM training_workout_sets WHERE workoutId IN ($in)", $ids
+            "SELECT workoutId, position, setIndex, side, reps, weightKg FROM training_workout_sets WHERE workoutId IN ($in)", $ids
         );
 
         $setsByEntry = [];
@@ -121,6 +121,7 @@ final class WorkoutRepository implements WorkoutRepositoryInterface {
                 (int) $set['setIndex'],
                 Side::fromString($set['side']),
                 $set['reps'] === null ? null : RepCount::fromStored((int) $set['reps']),
+                $set['weightKg'] === null ? null : Weight::fromStored($set['weightKg']),
             );
         }
         $entriesByWorkout = [];
@@ -129,6 +130,11 @@ final class WorkoutRepository implements WorkoutRepositoryInterface {
         }
 
         return array_map(fn(array $row) => self::reconstitute($row, $entriesByWorkout[$row['workoutId']] ?? []), $rows);
+    }
+
+    /** Las centésimas, escritas como DECIMAL(6,2): sin pasar por la coma flotante. */
+    private static function decimal(?Weight $weight):?string {
+        return $weight === null ? null : sprintf('%d.%02d', intdiv($weight->hundredths(), 100), $weight->hundredths() % 100);
     }
 
     /**

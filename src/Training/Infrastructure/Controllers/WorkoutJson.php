@@ -10,7 +10,7 @@ use App\Training\Application\DTO\WorkoutResponseDTO;
  * copia de la rutina de ese día, con sus series hechas; posiciones de serie desde 0 y el lado como lo manda el
  * cliente ("left", "right" o null).
  *
- * @phpstan-type CompletedSetJson array{set:int,side:?string,reps:?int}
+ * @phpstan-type CompletedSetJson array{set:int,side:?string,reps:?int,weightKg:?float}
  * @phpstan-type EntryJson array{exerciseId:?string,exerciseName:string,unilateral:bool,sets:int,repsMin:int,repsMax:int,weightKg:?float,completedSets:list<CompletedSetJson>}
  */
 final class WorkoutJson {
@@ -40,7 +40,7 @@ final class WorkoutJson {
             "repsMax"=>$entry->repsMax(),
             "weightKg"=>$entry->weightKg(),
             "completedSets"=>array_map(
-                static fn(CompletedSetResponseDTO $set) => ["set"=>$set->set(), "side"=>$set->side(), "reps"=>$set->reps()],
+                static fn(CompletedSetResponseDTO $set) => ["set"=>$set->set(), "side"=>$set->side(), "reps"=>$set->reps(), "weightKg"=>$set->weightKg()],
                 $entry->completedSets(),
             ),
         ];

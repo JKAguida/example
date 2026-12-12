@@ -21,6 +21,7 @@ use App\Training\Domain\Entity\Routine;
 use App\Training\Domain\Entity\Workout;
 use App\Training\Domain\Exception\RoutineNotFoundException;
 use App\Training\Domain\ValueObject\CompletedSet;
+use App\Training\Domain\ValueObject\Weight;
 use App\Training\Domain\ValueObject\ExerciseId;
 use App\Training\Domain\ValueObject\ExerciseName;
 use App\Training\Domain\ValueObject\MarkedSet;
@@ -59,6 +60,7 @@ use PHPUnit\Framework\Attributes\UsesClass;
 #[UsesClass(CompletedSetsJson::class)]
 #[UsesClass(WorkoutEntry::class)]
 #[UsesClass(CompletedSet::class)]
+#[UsesClass(Weight::class)]
 #[UsesClass(MarkedSet::class)]
 #[UsesClass(RepCount::class)]
 #[UsesClass(Side::class)]
@@ -127,8 +129,8 @@ final class CreateWorkoutControllerTest extends WorkoutControllersTestCase
         $this->runController($this->controllerFor(self::ANA, [
             'routineId' => $brazo, 'startedAt' => self::iso('-50 minutes', $now), 'endedAt' => self::iso('-2 minutes', $now),
             'completedSets' => [
-                ['entry' => 0, 'set' => 0, 'side' => 'right', 'exerciseId' => $curl],
-                ['entry' => 1, 'set' => 2, 'side' => null, 'exerciseId' => $press, 'reps' => 9],
+                ['entry' => 0, 'set' => 0, 'side' => 'right', 'exerciseId' => $curl, 'weightKg' => 12.5],
+                ['entry' => 1, 'set' => 2, 'side' => null, 'exerciseId' => $press, 'reps' => 9, 'weightKg' => 60],
                 ['entry' => 0, 'set' => 0, 'side' => 'left', 'exerciseId' => $curl, 'reps' => 10],
             ],
         ]));
@@ -137,11 +139,11 @@ final class CreateWorkoutControllerTest extends WorkoutControllersTestCase
         self::assertSame([
             [
                 'exerciseId' => $curl, 'exerciseName' => 'Curl', 'unilateral' => true, 'sets' => 3, 'repsMin' => 8, 'repsMax' => 12, 'weightKg' => null,
-                'completedSets' => [['set' => 0, 'side' => 'left', 'reps' => 10], ['set' => 0, 'side' => 'right', 'reps' => null]],
+                'completedSets' => [['set' => 0, 'side' => 'left', 'reps' => 10, 'weightKg' => null], ['set' => 0, 'side' => 'right', 'reps' => null, 'weightKg' => 12.5]],
             ],
             [
                 'exerciseId' => $press, 'exerciseName' => 'Press', 'unilateral' => false, 'sets' => 3, 'repsMin' => 8, 'repsMax' => 12, 'weightKg' => null,
-                'completedSets' => [['set' => 2, 'side' => null, 'reps' => 9]],
+                'completedSets' => [['set' => 2, 'side' => null, 'reps' => 9, 'weightKg' => 60]],
             ],
         ], $this->sentJson()['data']['workout']['entries']);
     }

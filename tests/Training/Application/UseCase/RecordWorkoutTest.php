@@ -31,6 +31,7 @@ use App\Training\Domain\ValueObject\RoutineName;
 use App\Training\Domain\ValueObject\Sets;
 use App\Training\Domain\ValueObject\Side;
 use App\Training\Domain\ValueObject\VideoUrl;
+use App\Training\Domain\ValueObject\Weight;
 use App\Training\Domain\ValueObject\WorkoutEntry;
 use App\Training\Domain\ValueObject\WorkoutId;
 use App\Training\Domain\ValueObject\WorkoutPeriod;
@@ -56,6 +57,7 @@ use Tests\Doubles\Training\Domain\Repository\InMemoryWorkoutRepository;
 #[UsesClass(CompletedSet::class)]
 #[UsesClass(MarkedSet::class)]
 #[UsesClass(RepCount::class)]
+#[UsesClass(Weight::class)]
 #[UsesClass(Side::class)]
 #[UsesClass(Workout::class)]
 #[UsesClass(WorkoutId::class)]
@@ -87,9 +89,9 @@ final class RecordWorkoutTest extends WorkoutUseCaseTestCase
         return $this->useCase()->execute(new RecordWorkoutRequestDTO($owner, $routineId, self::iso($start), self::iso($end), $completedSets));
     }
 
-    private static function mark(int $entry, int $set, ?string $side, string $exerciseId, ?int $reps = null): CompletedSetRequestDTO
+    private static function mark(int $entry, int $set, ?string $side, string $exerciseId, ?int $reps = null, int|float|null $kg = null): CompletedSetRequestDTO
     {
-        return new CompletedSetRequestDTO($entry, $set, $side, $exerciseId, $reps);
+        return new CompletedSetRequestDTO($entry, $set, $side, $exerciseId, $reps, $kg);
     }
 
     /**
@@ -105,11 +107,11 @@ final class RecordWorkoutTest extends WorkoutUseCaseTestCase
         return [$this->storeRoutine(self::ANA, 'Brazo', [$curl, $press]), $curl, $press];
     }
 
-    /** @return list<string> "serie lado reps" de las series marcadas de una entrada de la respuesta */
+    /** @return list<string> "serie lado reps peso" de las series marcadas de una entrada de la respuesta */
     private static function sets(WorkoutEntryResponseDTO $entry): array
     {
         return array_map(
-            static fn(CompletedSetResponseDTO $s) => $s->set() . ' ' . ($s->side() ?? 'null') . ' ' . ($s->reps() ?? '-'),
+            static fn(CompletedSetResponseDTO $s) => $s->set() . ' ' . ($s->side() ?? 'null') . ' ' . ($s->reps() ?? '-') . ' ' . ($s->weightKg() ?? '-'),
             $entry->completedSets(),
         );
     }
@@ -220,14 +222,14 @@ final class RecordWorkoutTest extends WorkoutUseCaseTestCase
     }
 
     #[Test]
-    public function it_copies_the_entries_of_the_routine_with_the_marked_sets_and_their_reps(): void
+    public function it_copies_the_entries_of_the_routine_with_the_marked_sets_their_reps_and_weight(): void
     {
         [$brazo, $curl, $press] = $this->anasArmRoutine();
 
         $result = $this->record(self::ANA, $brazo, [
-            self::mark(0, 0, 'right', $curl, 9),
-            self::mark(1, 2, null, $press),
-            self::mark(0, 0, 'left', $curl, 10),
+            self::mark(0, 0, 'right', $curl, 9, 12.5),
+            self::mark(1, 2, null, $press, null, 60),
+            self::mark(0, 0, 'left', $curl, 10, 12.5),
             self::mark(1, 0, null, $press, 12),
         ]);
 
@@ -237,13 +239,14 @@ final class RecordWorkoutTest extends WorkoutUseCaseTestCase
             $entries[0]->exerciseId(), $entries[0]->exerciseName(), $entries[0]->unilateral(),
             $entries[0]->sets(), $entries[0]->repsMin(), $entries[0]->repsMax(), $entries[0]->weightKg(),
         ]);
-        self::assertSame(['0 left 10', '0 right 9'], self::sets($entries[0]));
+        self::assertSame(['0 left 10 12.5', '0 right 9 12.5'], self::sets($entries[0]));
         self::assertSame([$press, 'Press', false], [$entries[1]->exerciseId(), $entries[1]->exerciseName(), $entries[1]->unilateral()]);
-        self::assertSame(['0 null 12', '2 null -'], self::sets($entries[1]));
+        self::assertSame(['0 null 12 -', '2 null - 60'], self::sets($entries[1]));
 
         $stored = $this->workouts->latestByOwner(OwnerId::fromString(self::ANA), 10)[0];
         self::assertSame(['Curl', 'Press'], array_map(static fn(WorkoutEntry $e) => $e->exerciseName()->value(), $stored->entries()));
-        self::assertCount(2, $stored->entries()[0]->completedSets());
+        self::assertSame([1250, 1250], array_map(static fn(CompletedSet $s) => $s->weight()?->hundredths(), $stored->entries()[0]->completedSets()));
+        self::assertSame([null, 6000], array_map(static fn(CompletedSet $s) => $s->weight()?->hundredths(), $stored->entries()[1]->completedSets()));
         self::assertSame(['begin', 'commit'], $this->transaction->calls());
     }
 
@@ -267,6 +270,10 @@ final class RecordWorkoutTest extends WorkoutUseCaseTestCase
         foreach ([
             'cero repeticiones'       => self::mark(0, 0, 'left', $curl, 0),
             'ciento una'              => self::mark(0, 0, 'left', $curl, 101),
+            'cero kilos'              => self::mark(0, 0, 'left', $curl, 10, 0),
+            'un peso negativo'        => self::mark(0, 0, 'left', $curl, 10, -5),
+            'más de 1000 kg'          => self::mark(0, 0, 'left', $curl, 10, 1000.01),
+            'tres decimales'          => self::mark(0, 0, 'left', $curl, 10, 12.125),
             'un lado que no existe'   => self::mark(0, 0, 'izquierda', $curl),
             '"both" como lado'        => self::mark(0, 0, 'both', $curl),
             'un ejercicio mal escrito' => self::mark(0, 0, 'left', 'no-es-un-uuid'),

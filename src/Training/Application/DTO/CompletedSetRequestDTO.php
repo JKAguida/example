@@ -10,6 +10,7 @@ final class CompletedSetRequestDTO {
         private readonly ?string $side,
         private readonly string $exerciseId,
         private readonly ?int $reps,
+        private readonly int|float|null $weightKg,
     ){}
 
     /** La posición de la entrada en la rutina */
@@ -21,4 +22,6 @@ final class CompletedSetRequestDTO {
     public function exerciseId():string { return $this->exerciseId; }
     /** null si no se escribieron */
     public function reps():?int { return $this->reps; }
+    /** En kilos; null si no se escribió */
+    public function weightKg():int|float|null { return $this->weightKg; }
 }

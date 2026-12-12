@@ -19,6 +19,7 @@ use App\Training\Domain\ValueObject\OwnerId;
 use App\Training\Domain\ValueObject\RepCount;
 use App\Training\Domain\ValueObject\RoutineId;
 use App\Training\Domain\ValueObject\Side;
+use App\Training\Domain\ValueObject\Weight;
 use App\Training\Domain\ValueObject\WorkoutId;
 use App\Training\Domain\ValueObject\WorkoutPeriod;
 use DateTimeImmutable;
@@ -81,7 +82,8 @@ final class RecordWorkout {
             throw new InvalidInputException("Una casilla no dice bien de qué ejercicio es");
         }
         $reps = $set->reps() === null ? null : RepCount::create($set->reps());
+        $weight = $set->weightKg() === null ? null : Weight::fromKg($set->weightKg());
 
-        return new MarkedSet($set->entry(), ExerciseId::fromString($set->exerciseId()), new CompletedSet($set->set(), Side::fromRequest($set->side()), $reps));
+        return new MarkedSet($set->entry(), ExerciseId::fromString($set->exerciseId()), new CompletedSet($set->set(), Side::fromRequest($set->side()), $reps, $weight));
     }
 }

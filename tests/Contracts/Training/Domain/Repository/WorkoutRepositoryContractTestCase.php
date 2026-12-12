@@ -86,24 +86,26 @@ abstract class WorkoutRepositoryContractTestCase extends TestCase
         );
     }
 
-    /** @param list<array{int, Side, ?int}> $done serie, lado y repeticiones */
+    /** @param list<array{0:int, 1:Side, 2:?int, 3?:int|float|null}> $done serie, lado, repeticiones y, si se da, peso en kg */
     protected static function entry(?string $exercise, string $name, bool $unilateral, int $sets, int $min, int $max, ?float $kg, array $done = []): WorkoutEntry
     {
         return WorkoutEntry::create(
             $exercise === null ? null : ExerciseId::fromString($exercise), ExerciseName::create($name), $unilateral,
             Sets::create($sets), RepRange::create($min, $max), $kg === null ? null : Weight::fromKg($kg),
-            array_map(static fn(array $s) => new CompletedSet($s[0], $s[1], $s[2] === null ? null : RepCount::create($s[2])), $done),
+            array_map(static fn(array $s) => new CompletedSet(
+                $s[0], $s[1], $s[2] === null ? null : RepCount::create($s[2]), ($s[3] ?? null) === null ? null : Weight::fromKg($s[3]),
+            ), $done),
         );
     }
 
-    /** @return list<string> cada entrada como "ejercicio nombre uni series min-max kg | serie lado reps, …" */
+    /** @return list<string> cada entrada como "ejercicio nombre uni series min-max kg | serie lado reps kg, …" (kg en centésimas) */
     protected static function describe(Workout $workout): array
     {
         return array_map(static fn(WorkoutEntry $e) => sprintf(
             '%s %s %s %d %d-%d %s | %s',
             $e->exerciseId()?->value() ?? 'null', $e->exerciseName()->value(), $e->isUnilateral() ? 'uni' : 'bi',
             $e->sets()->value(), $e->reps()->min(), $e->reps()->max(), $e->weight()?->hundredths() ?? 'null',
-            implode(', ', array_map(static fn(CompletedSet $s) => $s->setIndex() . ' ' . $s->side()->value . ' ' . ($s->reps()?->value() ?? '-'), $e->completedSets())),
+            implode(', ', array_map(static fn(CompletedSet $s) => $s->setIndex() . ' ' . $s->side()->value . ' ' . ($s->reps()?->value() ?? '-') . ' ' . ($s->weight()?->hundredths() ?? '-'), $e->completedSets())),
         ), $workout->entries());
     }
 
@@ -144,17 +146,18 @@ abstract class WorkoutRepositoryContractTestCase extends TestCase
     public function a_saved_workout_comes_back_with_its_entries_and_sets_in_order(): void
     {
         $this->workouts->save(self::workout(self::W1, self::ANA, self::TORSO, 'Torso', '2026-12-07 16:30:00', '2026-12-07 17:22:10', [
-            self::entry(self::CURL, 'Curl', true, 3, 8, 12, 12.5, [[2, Side::Left, null], [0, Side::Right, 9], [0, Side::Left, 10]]),
+            self::entry(self::CURL, 'Curl', true, 3, 8, 12, 12.5, [[2, Side::Left, null, 15], [0, Side::Right, 9, 12.5], [0, Side::Left, 10]]),
             self::entry(self::PRESS, 'Press', false, 4, 6, 6, null, []),
-            self::entry(null, 'Remo que ya no está', false, 2, 10, 15, 40, [[1, Side::Both, 100], [0, Side::Both, 1]]),
+            self::entry(null, 'Remo que ya no está', false, 2, 10, 15, 40, [[1, Side::Both, 100, 1000], [0, Side::Both, 1, 0.01]]),
         ]));
 
         $found = $this->workouts->latestByOwner(OwnerId::fromString(self::ANA), 10);
 
+        // El peso de cada serie vuelve con su serie, también en los límites (0,01 y 1000 kg).
         self::assertSame([
-            self::CURL . ' Curl uni 3 8-12 1250 | 0 left 10, 0 right 9, 2 left -',
+            self::CURL . ' Curl uni 3 8-12 1250 | 0 left 10 -, 0 right 9 1250, 2 left - 1500',
             self::PRESS . ' Press bi 4 6-6 null | ',
-            'null Remo que ya no está bi 2 10-15 4000 | 0 both 1, 1 both 100',
+            'null Remo que ya no está bi 2 10-15 4000 | 0 both 1 1, 1 both 100 100000',
         ], self::describe($found[0]));
     }
 
@@ -173,10 +176,10 @@ abstract class WorkoutRepositoryContractTestCase extends TestCase
         $found = $this->workouts->latestByOwner(OwnerId::fromString(self::ANA), 10);
 
         self::assertSame([[], [
-            self::CURL . ' Curl uni 2 10-10 null | 1 right 7',
-            self::PRESS . ' Press bi 3 8-12 null | 2 both 9',
+            self::CURL . ' Curl uni 2 10-10 null | 1 right 7 -',
+            self::PRESS . ' Press bi 3 8-12 null | 2 both 9 -',
         ], [
-            self::PRESS . ' Press bi 3 8-12 null | 0 both 8',
+            self::PRESS . ' Press bi 3 8-12 null | 0 both 8 -',
         ]], array_map(self::describe(...), $found));
     }
 

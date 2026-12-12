@@ -96,9 +96,11 @@ final class WorkoutTest extends TestCase
         return WorkoutPeriod::fromStored('2026-12-07 16:30:00', '2026-12-07 17:22:10');
     }
 
-    private static function mark(int $entry, string $exercise, int $set, Side $side = Side::Both, ?int $reps = null): MarkedSet
+    private static function mark(int $entry, string $exercise, int $set, Side $side = Side::Both, ?int $reps = null, int|float|null $kg = null): MarkedSet
     {
-        return new MarkedSet($entry, ExerciseId::fromString($exercise), new CompletedSet($set, $side, $reps === null ? null : RepCount::create($reps)));
+        return new MarkedSet($entry, ExerciseId::fromString($exercise), new CompletedSet(
+            $set, $side, $reps === null ? null : RepCount::create($reps), $kg === null ? null : Weight::fromKg($kg),
+        ));
     }
 
     /** @param list<MarkedSet> $marks */
@@ -107,11 +109,11 @@ final class WorkoutTest extends TestCase
         return Workout::record(WorkoutId::fromString(self::WORKOUT), $routine ?? self::torso(), [$this->curl, $this->press], self::period(), $marks);
     }
 
-    /** @return list<string> "serie lado reps" de las series marcadas de una entrada */
+    /** @return list<string> "serie lado reps peso" de las series marcadas de una entrada (el peso en centésimas) */
     private static function sets(WorkoutEntry $entry): array
     {
         return array_map(
-            static fn(CompletedSet $s) => $s->setIndex() . ' ' . $s->side()->value . ' ' . ($s->reps()?->value() ?? '-'),
+            static fn(CompletedSet $s) => $s->setIndex() . ' ' . $s->side()->value . ' ' . ($s->reps()?->value() ?? '-') . ' ' . ($s->weight()?->hundredths() ?? '-'),
             $entry->completedSets(),
         );
     }
@@ -149,14 +151,15 @@ final class WorkoutTest extends TestCase
     public function each_marked_set_goes_to_its_entry(): void
     {
         $entries = $this->record([
-            self::mark(1, self::CURL, 0, Side::Right, 10),
-            self::mark(0, self::PRESS, 3),
+            self::mark(1, self::CURL, 0, Side::Right, 10, 5),
+            self::mark(0, self::PRESS, 3, Side::Both, null, 25),
             self::mark(1, self::CURL, 0, Side::Left, 9),
-            self::mark(0, self::PRESS, 0, Side::Both, 12),
+            self::mark(0, self::PRESS, 0, Side::Both, 12, 22.5),
         ])->entries();
 
-        self::assertSame(['0 both 12', '3 both -'], self::sets($entries[0]));
-        self::assertSame(['0 left 9', '0 right 10'], self::sets($entries[1]));
+        // Con su peso real, aunque no sea el de la rutina (22,5 kg el press, peso corporal el curl).
+        self::assertSame(['0 both 12 2250', '3 both - 2500'], self::sets($entries[0]));
+        self::assertSame(['0 left 9 -', '0 right 10 500'], self::sets($entries[1]));
     }
 
     #[Test]
@@ -169,7 +172,7 @@ final class WorkoutTest extends TestCase
 
         $entries = $this->record([self::mark(1, self::PRESS, 3, Side::Both, 6)], $twice)->entries();
 
-        self::assertSame([[], ['3 both 6']], [self::sets($entries[0]), self::sets($entries[1])]);
+        self::assertSame([[], ['3 both 6 -']], [self::sets($entries[0]), self::sets($entries[1])]);
     }
 
     #[Test]
@@ -237,7 +240,7 @@ final class WorkoutTest extends TestCase
     public function a_stored_workout_may_have_lost_its_routine_and_keeps_its_entries(): void
     {
         $entry = WorkoutEntry::fromStored(null, ExerciseName::fromString('Press'), false, Sets::fromStored(3), RepRange::fromStored(8, 12), null, [
-            new CompletedSet(0, Side::Both, RepCount::fromStored(10)),
+            new CompletedSet(0, Side::Both, RepCount::fromStored(10), Weight::fromStored('60.00')),
         ]);
         $workout = Workout::reconstitute(
             WorkoutId::fromString(self::WORKOUT), OwnerId::fromString(self::ANA), null, RoutineName::fromString('Torso'), self::period(), [$entry]

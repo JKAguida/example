@@ -92,16 +92,16 @@ final class ListWorkoutsControllerTest extends WorkoutControllersTestCase
         ], $this->sentJson());
     }
 
-    /** El ejercicio borrado deja la entrada sin id; el peso sale como número JSON; los lados, "left"/"right"/null. */
+    /** El ejercicio borrado deja la entrada sin id; los pesos salen como número JSON; los lados, "left"/"right"/null. */
     #[Test]
     public function each_workout_carries_its_entries_with_their_marked_sets(): void
     {
         $this->storeWorkout(self::W1, self::ANA, self::TORSO, '2026-12-01 10:00:00', '2026-12-01 10:45:00', [
             WorkoutEntry::create(null, ExerciseName::create('Curl'), true, Sets::create(2), RepRange::create(8, 12), Weight::fromKg(12.5), [
-                new CompletedSet(1, Side::Left, RepCount::create(9)), new CompletedSet(0, Side::Right, null),
+                new CompletedSet(1, Side::Left, RepCount::create(9), Weight::fromKg(15)), new CompletedSet(0, Side::Right, null, Weight::fromKg(12.5)),
             ]),
             WorkoutEntry::create(null, ExerciseName::create('Dominadas'), false, Sets::create(3), RepRange::create(5, 5), null, [
-                new CompletedSet(0, Side::Both, RepCount::create(5)),
+                new CompletedSet(0, Side::Both, RepCount::create(5), null),
             ]),
         ]);
 
@@ -110,11 +110,11 @@ final class ListWorkoutsControllerTest extends WorkoutControllersTestCase
         self::assertSame([
             [
                 'exerciseId' => null, 'exerciseName' => 'Curl', 'unilateral' => true, 'sets' => 2, 'repsMin' => 8, 'repsMax' => 12, 'weightKg' => 12.5,
-                'completedSets' => [['set' => 0, 'side' => 'right', 'reps' => null], ['set' => 1, 'side' => 'left', 'reps' => 9]],
+                'completedSets' => [['set' => 0, 'side' => 'right', 'reps' => null, 'weightKg' => 12.5], ['set' => 1, 'side' => 'left', 'reps' => 9, 'weightKg' => 15]],
             ],
             [
                 'exerciseId' => null, 'exerciseName' => 'Dominadas', 'unilateral' => false, 'sets' => 3, 'repsMin' => 5, 'repsMax' => 5, 'weightKg' => null,
-                'completedSets' => [['set' => 0, 'side' => null, 'reps' => 5]],
+                'completedSets' => [['set' => 0, 'side' => null, 'reps' => 5, 'weightKg' => null]],
             ],
         ], $this->sentJson()['data']['workouts'][0]['entries']);
     }

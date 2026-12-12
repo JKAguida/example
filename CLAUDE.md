@@ -152,6 +152,9 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   `012`. Sin ella guardar una sesión y pedir las últimas dan 500. Las sesiones guardadas antes no tienen entradas y
   la página las pinta sin desplegable. Con ella, borrar un ejercicio deja sus entradas de sesión sin `exerciseId`
   (`SET NULL`), con su nombre. **Sin aplicar todavía en la base de este equipo**
+- **Migración `014`** (2026-12-12): añade `weightKg` (`DECIMAL(6,2) NULL`) a `training_workout_sets`, el peso que se
+  levantó en cada serie. Va después de la `013`. Sin ella guardar una sesión y pedir las últimas dan 500. Las series
+  guardadas antes quedan sin peso. **Sin aplicar todavía en la base de este equipo**
 - `composer.json` declara PHP ≥ 8.1 y las extensiones que se usan (`mbstring`, `openssl`, `pdo_mysql`; en
   desarrollo `curl`): `composer install` avisa si falta alguna. PHPUnit corre en UTC (`phpunit.xml`), venga
   como venga el `php.ini`
@@ -172,7 +175,7 @@ UNION ALL SELECT 'refresh_tokens.userId', COUNT(*) FROM refresh_tokens WHERE NOT
 
 ---
 
-## Estado (último commit: 2026-12-11)
+## Estado (último commit: 2026-12-12)
 
 **Bounded Context Auth — TERMINADO.** Identidad, roles y autorización completos, con frontend funcionando end-to-end.
 
@@ -545,11 +548,11 @@ pospuesto y lo hecho.
 **Orden propuesto el 2026-12-04 (sin aprobar todavía por el usuario):** pendientes del guard (cerrados el
 2026-12-05) → terminar la vista de perfil (escrita el 2026-12-05) → tests automatizados (casos de uso, repositorios y capa HTTP, el 2026-12-07) → Training.
 
-**Bounded context Training — SEIS ENTREGAS ESCRITAS (2026-12-07, 2026-12-11 y 2026-12-12), falta la revisión del usuario.**
+**Bounded context Training — SIETE ENTREGAS ESCRITAS (2026-12-07, 2026-12-11 y 2026-12-12), falta la revisión del usuario.**
 Rutinas de ejercicio con ejercicios propios de cada usuario. Las decisiones están en Decisiones → Training.
 Entregas: 1) "Mis ejercicios", backend y front; 2) rutinas, backend; 3) páginas de rutinas; 4) entrenar una
 rutina (cronómetro, series marcadas y duración guardada); 5) ejercicios unilaterales; 6) guardar las series hechas
-y sus repeticiones.
+y sus repeticiones; 7) el peso real de cada serie.
 
 - **Entrega 1 escrita (2026-12-07), falta la revisión del usuario.** CRUD de "Mis ejercicios": dominio,
   cuatro casos de uso, `ExerciseRepository`, migración `009`, cuatro rutas protegidas, la página
@@ -618,7 +621,7 @@ y sus repeticiones.
   sentidos; el ejercicio de otro usuario 404; la rutina guarda 4 series y su listado trae `unilateral`, que
   cambia al editar el ejercicio. Ningún 5xx tras arrancar. **Falta**: aplicar la `012` (y antes 009-011) y
   recorrer las tres páginas en el navegador con una cuenta de verdad
-- **Entrega 6 escrita (2026-12-12, en `main` sin commit), falta la revisión del usuario.** Guardar las series hechas
+- **Entrega 6 escrita (2026-12-12, commit `2301e25` del usuario), falta recorrerla en el navegador.** Guardar las series hechas
   y sus repeticiones (ver Decisiones → Training → "Qué se guarda"): en el dominio `RepCount`, el enum `Side`,
   `CompletedSet`, `MarkedSet`, `WorkoutEntry` y `Workout` con sus entradas; `RecordWorkout` carga también los
   ejercicios de la rutina; migración `013`; `CompletedSetsJson` y `completedSets` obligatorio en
@@ -644,6 +647,31 @@ y sus repeticiones.
   Ningún 5xx, y ningún nombre ni email en el log. La página se probó en Node (`workout.test.mjs`, 109
   comprobaciones). **Falta**: aplicar la `013` (y antes 009-012) y recorrer la página en el móvil: marcar, escribir
   repeticiones, recargar, una repetición inválida (en rojo y no deja terminar), terminar y desplegar el historial
+- **Entrega 7 escrita (2026-12-12, en `main` sin commit), falta la revisión del usuario.** El peso que se levantó de
+  verdad en cada serie (ver Decisiones → Training → "Peso real por serie"): `CompletedSet` lleva un `?Weight` (el
+  mismo value object y la misma regla que el peso de una rutina), `weightKg` en cada casilla de `completedSets` y en
+  las series de la respuesta y del listado, migración `014`. En el front, un campo de kg junto a las repeticiones que
+  sale prellenado al marcar la serie, y el peso en el historial. Tests primero en cada pieza; mutaciones: 13 en el
+  backend y 25 en el front, todas detectadas. Una que sobrevivía (`\d{1,5}` en vez de `\d{1,4}` en la forma del peso)
+  era equivalente porque el rango ya limita la magnitud: se quitó el límite redundante de la expresión. Dos que
+  aceptaban `.5` y `12.` se cerraron con dos casos más en el test (un `type="number"` no las entrega, pero la regla
+  escrita las rechaza). Probado en una copia de la API (puerto 8001, base `_wt_workout_weight` con 001-014, llaves
+  nuevas, SMTP de relleno, dos usuarios inventados y confirmados con SQL; la base y la copia se borraron al
+  terminar), 18 casos: guardar con pesos distintos al de la rutina, enteros, con decimales, `null` y ausente (201, y
+  la respuesta y el listado traen cada uno; el peso planeado de la entrada no cambia); 0,01 y 1000 kg valen; 0, -5,
+  1000,01, 12,125, `1e300`, `"12.5"`, `true`, una lista y un objeto dan 400 `INVALID_INPUT` sin guardar nada; editar
+  después el peso de la rutina no cambia la sesión guardada; otro usuario no ve nada. En la base, `12.50`, `0.01`,
+  `1000.00` y `NULL`. Ningún 5xx, y ningún nombre ni email en el log. La página se probó en Node
+  (`workout.test.mjs`, 149 comprobaciones). **Falta**: aplicar la `014` (y antes 009-013) y recorrer la página en el
+  móvil: marcar una serie (sale con el peso de la rutina), cambiar el peso y marcar la siguiente (sale con el nuevo),
+  un peso inválido (en rojo y no deja terminar), terminar y desplegar el historial
+- **Propuesto el 2026-12-12, sin aprobar todavía por el usuario**, para usar el historial: 1) el peso real por serie
+  (hecho, entrega 7); 2) estadísticas y rachas calculadas en el backend (falta decidir qué es una racha, por días o por
+  semanas, y la zona horaria del usuario, que no se guarda: las fechas están en UTC); 3) la regla de "doble
+  progresión" en el dominio (todas las series en el máximo del rango → subir el peso); 4) sugerencias con una API de IA
+  detrás de un puerto (`TrainingAdvisor`). **Aviso**: la 4 choca con "sin API externa" de Training (que se decidió para
+  los catálogos de ejercicios); también pide consentimiento, no mandar datos personales y limitar cuántas peticiones
+  se hacen (la app no limita peticiones). Datos que ayudarían y no se guardan: el esfuerzo de cada serie (RPE o RIR)
 
 ---
 
@@ -1253,19 +1281,26 @@ Principios que sostienen esa tabla:
     fin (la duración se calcula), y desde la entrega 6 (decidido por el usuario el 2026-12-11) **una copia de
     todas las entradas de la rutina tal como eran ese día** (`WorkoutEntry`: `exerciseId` nulable, nombre del
     ejercicio, si era unilateral, series, rango y peso planeados) **con las casillas marcadas** (`CompletedSet`:
-    serie, lado y repeticiones de 1 a 100 u omitidas). Hasta entonces las casillas no se guardaban. Nace de la rutina
+    serie, lado y repeticiones de 1 a 100 u omitidas; desde la entrega 7, también el peso levantado). Hasta entonces las casillas no se guardaban. Nace de la rutina
     (`Workout::record()`), que le da el dueño: no puede ser de otro. No cambia después de guardarse (el repositorio
     solo inserta). Dos tablas nuevas (migración `013`; la `011` no se tocó); borrar el ejercicio deja la entrada sin
     `exerciseId` (`SET NULL`) y con su nombre
-  - **El navegador manda `{entry, set, side, exerciseId, reps}` por casilla marcada** (`completedSets`) y nunca
+  - **El navegador manda `{entry, set, side, exerciseId, reps, weightKg}` por casilla marcada** (`completedSets`) y nunca
     nombres. El servidor arma la copia desde la rutina y los ejercicios guardados y comprueba que en la posición
     `entry` está ese `exerciseId`, que la serie existe, el lado y que ninguna se repite: si no cuadra (la rutina o el
     ejercicio cambiaron mientras se entrenaba), 400 `INVALID_INPUT` y no se guarda nada. Se puede guardar sin
     casillas. `side` es `"left"`/`"right"` en un unilateral y `null` en un bilateral (en la base `ENUM('both',
     'left','right')`, dentro de la clave primaria). Las repeticiones se escriben solo en una casilla marcada
   - **Historial plegable** en la página: "fecha · duración · 14/16 series" (cuenta casillas: 4 series unilaterales
-    son 8) y, al desplegar, una línea por ejercicio ("Curl: izq 10, — · der 10, 8"; — es una serie marcada sin
-    repeticiones). Una sesión sin entradas (de antes de la `013`) sale solo con la línea
+    son 8) y, al desplegar, una línea por ejercicio ("Curl: izq 10 × 12,5 kg, — · der 10, 8"; — es una serie marcada
+    sin repeticiones y, sin "× kg", una sin peso). Una sesión sin entradas (de antes de la `013`) sale solo con la línea
+  - **Peso real por serie** (decidido por el usuario el 2026-12-12): cada serie marcada guarda el peso que se levantó,
+    que puede no ser el de la rutina; es opcional, como las repeticiones. Se descartó un solo peso por ejercicio en
+    cada sesión (no cubre las series de aproximación ni bajar de peso). **Al marcar una serie, el campo sale con el
+    peso de la última serie que marcaste de ese ejercicio en la sesión; si no hay ninguna, con el de la rutina**
+    (se descartaron "siempre el de la rutina" y vacío). **Vacío = sin peso** (`null`: peso corporal o sin anotar),
+    como en la rutina: se guarda lo que manda el navegador y el servidor no rellena el planeado (se descartó, porque no
+    distinguiría "con el peso de la rutina" de "no lo anoté")
   - **Borrar una rutina no borra sus sesiones**: `routineId` pasa a NULL (`ON DELETE SET NULL`) y la copia del
     nombre mantiene el historial. Borrar la cuenta sí las borra (`CASCADE`). Se descartaron `CASCADE` desde
     la rutina (se pierde el historial) y `RESTRICT` (no se podría borrar una rutina ya entrenada)
@@ -1300,8 +1335,18 @@ Principios que sostienen esa tabla:
     se avisa antes de pedir confirmación, así la sesión sigue en marcha. Vacío no es inválido. Límite conocido: en un
     `type="number"` el navegador entrega `""` si se teclean letras, así que eso cuenta como "sin repeticiones";
   - el aviso de `INVALID_INPUT` al guardar menciona que la rutina pudo cambiar mientras se entrenaba.
+- Decidido por Claude (revisable), al guardar el peso de cada serie (entrega 7, 2026-12-12):
+  - una migración nueva (`014`) en vez de cambiar la `013`, que ya estaba en un commit;
+  - `weightKg` en cada casilla es un número JSON, `null` o puede faltar, y lo valida el mismo `Weight` que el de las
+    rutinas (más de 0, hasta 1000 kg, 2 decimales), antes de abrir la transacción;
+  - "la última serie que marcaste" es por orden de marcado, no por número de serie, y si esa serie se quedó sin peso
+    la siguiente también sale vacía (copia lo que hiciste, no vuelve a la rutina); un unilateral cuenta los dos lados;
+  - en `localStorage` el peso va como texto, igual que las repeticiones (`weights: {"0-2-L": "12.5"}`); una sesión
+    guardada sin `weights` sigue valiendo. El que no vale (forma `\d+(\.\d{1,2})?`, más de 0 y hasta 1000) se pinta en
+    rojo y no deja terminar ni reintentar;
+  - historial: `10 × 60 kg` por serie, con coma decimal (`12,5 kg`); `— × 60 kg` si no hay repeticiones.
 - Decidido por Claude (revisable), en el front de entrenar:
-  - la sesión en curso (inicio, fin pendiente de guardar, descanso, series marcadas y sus repeticiones) va en `localStorage`,
+  - la sesión en curso (inicio, fin pendiente de guardar, descanso, series marcadas con sus repeticiones y su peso) va en `localStorage`,
     una clave por rutina (`workoutJKApp:<id>`), y se valida por estructura al leerla: si no vale, se
     descarta. No se borra al cerrar sesión: solo lleva fechas y posiciones de series, y otra cuenta no puede
     abrir esa rutina;

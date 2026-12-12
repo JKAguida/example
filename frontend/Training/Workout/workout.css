@@ -89,9 +89,11 @@
     gap: .8rem;
 }
 
-/* Casillas grandes: se marcan con el dedo, a veces con las manos cansadas */
+/* Casillas grandes: se marcan con el dedo, a veces con las manos cansadas. En una pantalla muy estrecha, las
+   repeticiones y el peso bajan a otra línea antes que salirse */
 .workout__set {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: .8rem;
     padding: .4rem .8rem .4rem 1.2rem;
@@ -125,8 +127,9 @@
     text-decoration: line-through;
 }
 
-/* Repeticiones hechas: cabe "100" y se toca bien con el dedo */
-.workout__reps {
+/* Repeticiones hechas y peso: cabe "100" y "1000.5", y se tocan bien con el dedo */
+.workout__reps,
+.workout__weight {
     width: 6.4rem;
     min-height: 3.6rem;
     padding: .4rem .6rem;
@@ -138,11 +141,17 @@
     font-variant-numeric: tabular-nums;
 }
 
-.workout__reps:disabled {
+.workout__weight {
+    width: 8rem;
+}
+
+.workout__reps:disabled,
+.workout__weight:disabled {
     opacity: .4;
 }
 
-.workout__reps--invalid {
+.workout__reps--invalid,
+.workout__weight--invalid {
     border-color: var(--color-red);
     outline: 2px solid var(--color-red);
 }
