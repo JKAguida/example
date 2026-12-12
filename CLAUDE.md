@@ -51,6 +51,12 @@ criterio (decidir, revisar, verificar), así que cada cambio debe poder explicar
   escrita en `main` sin worktree: commits de Claude por bloque (backend, front, CLAUDE.md) y `git push origin
   main`. El 2026-12-08 lo pidió otra vez para el arreglo del descanso (un commit y push). Tampoco cambia la
   regla general
+- Excepción del 2026-12-12, pedida por el usuario con `/batch` para las entregas 9 y 10 de Training: tres agentes,
+  cada uno en su worktree, con commit, push de su rama y un PR (#17 backend del progreso, #16 tabla, #15 gráfica).
+  Ninguna rama tocó CLAUDE.md. Los fusionó Claude en GitHub a petición del usuario ("FUSIONALOS"), con commits de
+  fusión y en ese orden. Conectar la gráfica a la tabla, el arreglo del `iat` y estas notas se hicieron después en
+  `main`; el usuario pidió a Claude su commit y el push ("haz el commit y el push"): un commit por bloque. Tampoco
+  cambia la regla general
 - Conversar en español
 
 Etapa anterior, modo tutor (Claude no escribía código): sigue en la rama `feat-to-learn`.
@@ -66,11 +72,11 @@ dominio (value objects y entidades), los quince casos de uso de Auth, `CreateUse
 repositorios de MySQL y `TransactionManager`, la capa HTTP (`Request`, `Response`, `PayloadValidator`,
 `HandlerExceptions`, `CookieManager`, `CORSMiddleware`, routers, `CheckAuthMiddleware` y los doce
 controllers), los cuatro listeners de correo, el mensaje que
-arma `SmtpMailer` y `PasswordHash`. De Training (desde el 2026-12-07): su dominio, sus once casos de uso
-(ejercicios, rutinas, sesiones y estadísticas) con `RoutineEntriesOfOwner`, `ExerciseRepository`, `RoutineRepository`,
-`WorkoutRepository`, `TrainingRouter` y sus once controllers. Del front, en Node (`composer test-frontend`): el
+arma `SmtpMailer` y `PasswordHash`. De Training (desde el 2026-12-07): su dominio, sus doce casos de uso
+(ejercicios, rutinas, sesiones, estadísticas y progreso) con `RoutineEntriesOfOwner`, `ExerciseRepository`, `RoutineRepository`,
+`WorkoutRepository`, `TrainingRouter` y sus doce controllers. Del front, en Node (`composer test-frontend`): el
 guard de `api.js`, el candado del refresh, el token de los enlaces y las páginas de confirmar cuenta,
-ejercicios, rutinas, entrenar y estadísticas. Lo demás se prueba levantando la app.
+ejercicios, rutinas, entrenar y estadísticas (con el progreso y la gráfica). Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -260,7 +266,7 @@ No se probó `/auth/me` con un access token real.
 **Con eso los trece casos de uso de Auth tienen tests** (2026-12-07; quince desde `SeedRoles` y
 `PurgeExpiredTokens`, también con tests). El mismo día, el lote de 8 ramas
 añadió tests de los repositorios de MySQL (con tests de contrato fake ↔ adaptador), de la capa HTTP y de
-los listeners de correo. Sin tests automáticos quedan: `JWTGenerate` (`JWTVerify` sí, desde el 2026-12-07), el envío
+los listeners de correo. Sin tests automáticos quedan (`JWTGenerate` y `JWTVerify` ya los tienen, desde el 2026-12-12 y el 2026-12-07): el envío
 de `SmtpMailer` (el mensaje que arma sí tiene, desde el 2026-12-07), el `EventDispatcher`, el contenedor de DI, `EnvironmentLoader`, `bin/cli.php` y el arranque real
 (`public/index.php`: probarlo pide decidir antes cómo apunta la app a la base de tests y a un correo falso,
 porque `EnvironmentLoader` siempre lee el `.env`).
@@ -548,11 +554,12 @@ pospuesto y lo hecho.
 **Orden propuesto el 2026-12-04 (sin aprobar todavía por el usuario):** pendientes del guard (cerrados el
 2026-12-05) → terminar la vista de perfil (escrita el 2026-12-05) → tests automatizados (casos de uso, repositorios y capa HTTP, el 2026-12-07) → Training.
 
-**Bounded context Training — OCHO ENTREGAS ESCRITAS (2026-12-07, 2026-12-11 y 2026-12-12), falta la revisión del usuario.**
+**Bounded context Training — DIEZ ENTREGAS ESCRITAS (2026-12-07, 2026-12-11 y 2026-12-12), falta la revisión del usuario.**
 Rutinas de ejercicio con ejercicios propios de cada usuario. Las decisiones están en Decisiones → Training.
 Entregas: 1) "Mis ejercicios", backend y front; 2) rutinas, backend; 3) páginas de rutinas; 4) entrenar una
 rutina (cronómetro, series marcadas y duración guardada); 5) ejercicios unilaterales; 6) guardar las series hechas
-y sus repeticiones; 7) el peso real de cada serie; 8) estadísticas y rachas.
+y sus repeticiones; 7) el peso real de cada serie; 8) estadísticas y rachas; 9) progreso por
+ejercicio; 10) gráficas en SVG.
 
 - **Entrega 1 escrita (2026-12-07), falta la revisión del usuario.** CRUD de "Mis ejercicios": dominio,
   cuatro casos de uso, `ExerciseRepository`, migración `009`, cuatro rutas protegidas, la página
@@ -665,7 +672,7 @@ y sus repeticiones; 7) el peso real de cada serie; 8) estadísticas y rachas.
   (`workout.test.mjs`, 149 comprobaciones). **Falta**: aplicar la `014` (y antes 009-013) y recorrer la página en el
   móvil: marcar una serie (sale con el peso de la rutina), cambiar el peso y marcar la siguiente (sale con el nuevo),
   un peso inválido (en rojo y no deja terminar), terminar y desplegar el historial
-- **Entrega 8 escrita (2026-12-12, en `main` sin commit), falta la revisión del usuario.** Estadísticas y rachas (ver
+- **Entrega 8 escrita (2026-12-12, commit `edaaf2c` del usuario), falta recorrerla en el navegador.** Estadísticas y rachas (ver
   Decisiones → Training → "Estadísticas y rachas"): en el dominio `UserTimeZone` (la zona IANA que manda el navegador y
   el número de semana de lunes a domingo en esa zona), `WeeklyStreak` (racha actual y mejor), `TrainingStats` (el
   resumen) y `WorkoutEntry::plannedSets()`; el caso de uso `GetTrainingStats`; `allByOwner()` en el puerto de sesiones
@@ -690,9 +697,42 @@ y sus repeticiones; 7) el peso real de cada serie; 8) estadísticas y rachas.
   de línea y `Asia/Calcutta` 400 `INVALID_INPUT`; por POST 404. Ningún 5xx, y ningún nombre ni email en el log. La página
   se probó en Node (`stats.test.mjs`, 40 comprobaciones). **Falta**: recorrer la página en el móvil y en el ordenador
   con una cuenta de verdad (necesita las migraciones 009-014)
+- **Entrega 9 escrita (2026-12-12, PRs #17 y #16, fusionados), falta recorrerla en el navegador.** Progreso por ejercicio
+  (ver Decisiones → Training → "Progreso por ejercicio y gráficas"):
+  - **backend (#17)**: en el dominio `ExerciseProgress`, `ExerciseProgressGroup` y `ExerciseProgressPoint`; el caso de uso
+    `GetExerciseProgress` (con `allByOwner()`, sin transacción) y sus DTO; `GET /training/exercise-progress`. Tests
+    primero; 31 mutaciones: tres destaparon tests débiles (desempate por id de sesión, prefijos `id:`/`name:` de la
+    clave del grupo, desempate final por clave) y se cerraron; quedan dos equivalentes (`>` → `>=` en el peso máximo, y
+    "los que tienen id antes", que ya da la clave porque `id:` < `name:`, dejado explícito). Probado en una copia de la
+    API (puerto 8011, base `_wt_progress` con 001-014; la base y la copia se borraron): el ejercicio renombrado sale con
+    su nombre nuevo, el borrado agrupado por nombre con `exerciseId: null`, un ejercicio repetido en la rutina da un solo
+    punto, los volúmenes con decimales cuadran, otro usuario recibe `[]`, sin token 401, por POST 404; ningún 5xx;
+  - **tabla (#16)**: `frontend/Training/Stats/progress.js` (`loadProgress()`), una sección "Progreso por ejercicio" con
+    un `<details>` por ejercicio y su tabla; `stats.js` pide estadísticas y progreso a la vez (`Promise.all`, cada uno
+    avisa de su propio fallo). 51 mutaciones; tres sobrevivieron: dos equivalentes que se simplificaron y una
+    (`exerciseId === null` → `!exerciseId`) que se cerró con un test.
+- **Entrega 10 escrita (2026-12-12, PR #15 fusionado, más la conexión en `main` sin commit), falta verla en el
+  navegador.** `frontend/Training/Stats/chart.js` (`lineChart({title, unit, points})`, SVG con `createElementNS`, sin
+  librerías) y `chart.css`; después, en `main`, cada `<details>` del progreso lleva la gráfica antes de la tabla y
+  `stats.html` enlaza `chart.css`. 38 mutaciones en la gráfica y 8 en la conexión, todas detectadas; la revisión de
+  código de la gráfica encontró cuatro fallos que se arreglaron con test primero (una fecha sola `AAAA-MM-DD` salía un día
+  antes al oeste de UTC, puntos en el mismo instante, el año cuando los puntos cruzan de año, y la línea del mismo color
+  que el fondo). Tests en Node: `chart.test.mjs` 63 comprobaciones, `progress.test.mjs` 73, `stats.test.mjs` 42. Con las
+  tres partes juntas en `main`: `composer test` 1625 tests, `composer test-frontend` y PHPStan en verde. **Falta**: ver
+  la página en el móvil y en el ordenador (SVG, tooltips, CSS y lector de pantalla no se han probado en un navegador)
+- Hecho el 2026-12-12: **el log ya no recibe un aviso por cada petición autenticada.** `JWTVerify::verify()` leía `iat` y
+  `JWTGenerate` no lo ponía en el token, así que cada una dejaba `PHP Warning: Undefined property: stdClass::$iat` (no
+  cambiaba ninguna respuesta; lo vio el agente del backend del progreso). Ahora el token lleva `iat` y el puerto devuelve
+  solo `sub` (ver Decisiones → Infraestructura). Tests primero: `JWTGenerateTest` (nuevo; `JWTGenerate` no tenía) y tres
+  casos en `JWTVerifyTest` (sin `iat` vale y sin aviso, con `iat` en el futuro 401); 8 mutaciones, todas detectadas.
+  Worktrees de los agentes borrados (también sus ramas locales; las del remoto siguen). Probado en una copia de la API
+  (puerto 8021, base `_wt_iat`, llaves nuevas, usuarios inventados; la base y la copia se borraron): el token del login
+  trae `sub`, `iat` y `exp` (15 min); `/auth/me`, `/training/stats`, `/training/exercise-progress` y
+  `/training/exercises` dan 200; un token sin `iat` (como los de antes) 200; uno con `iat` en el futuro 401
+  `TOKEN_INVALID`; el log sin ningún aviso, 5xx, nombre ni email
 - **Propuesto el 2026-12-12, sin aprobar todavía por el usuario**, para usar el historial: 1) el peso real por serie
-  (hecho, entrega 7); 2) estadísticas y rachas calculadas en el backend (hecho, entrega 8; el progreso por ejercicio,
-  entrega 9, y las gráficas en SVG, entrega 10, faltan); 3) la regla de "doble
+  (hecho, entrega 7); 2) estadísticas y rachas calculadas en el backend (hechos: entrega 8, y el progreso por ejercicio y
+  sus gráficas, entregas 9 y 10); 3) la regla de "doble
   progresión" en el dominio (todas las series en el máximo del rango → subir el peso); 4) sugerencias con una API de IA
   detrás de un puerto (`TrainingAdvisor`). **Aviso**: la 4 choca con "sin API externa" de Training (que se decidió para
   los catálogos de ejercicios); también pide consentimiento, no mandar datos personales y limitar cuántas peticiones
@@ -725,11 +765,13 @@ src/
   Training/
     Domain/           Exercise, Routine (con RoutineEntries) y Workout (con WorkoutPeriod y
                       WorkoutEntry, que lleva sus CompletedSet), TrainingStats con
-                      WeeklyStreak y UserTimeZone (estadísticas calculadas, no guardadas)
+                      WeeklyStreak y UserTimeZone, ExerciseProgress (estadísticas y
+                      progreso calculados, no guardados)
                       + sus VOs (OwnerId propio, sin importar Auth), repositorios
                       (interfaces), excepciones
     Application/      UseCase (Create/List/Update/Delete de Exercise y de Routine;
-                      RecordWorkout, ListWorkouts y GetTrainingStats), Service (RoutineEntriesOfOwner), DTO
+                      RecordWorkout, ListWorkouts, GetTrainingStats y
+                      GetExerciseProgress), Service (RoutineEntriesOfOwner), DTO
     Infrastructure/   Controllers (uno por ruta, + ExerciseJson, RoutineJson,
                       RoutineEntriesJson, CompletedSetsJson, WorkoutJson), Persistence, Router, Di
 
@@ -1427,6 +1469,33 @@ Principios que sostienen esa tabla:
   - la página pinta tarjetas (racha actual con un aviso según haya entrenado o no esta semana, mejor racha, esta semana,
     media semanal, duración media, series hechas y total), un aviso con enlace a "Mis rutinas" si no hay sesiones y una
     nota con la zona usada. Un dato que no es un número válido sale como guion.
+- **Progreso por ejercicio y gráficas** (entregas 9 y 10, decidido por el usuario el 2026-12-12): se agrupa **por
+  `exerciseId`**, y las entradas de un ejercicio borrado (sin id) **por el nombre copiado**. Los ejercicios sin peso
+  muestran **las repeticiones totales** (cada sesión lleva también las series hechas); la gráfica usa el peso máximo o,
+  si ninguna sesión lo tiene, las repeticiones.
+- Decidido por Claude o por los agentes del lote (revisable), en el progreso (2026-12-12):
+  - **endpoint propio, `GET /training/exercise-progress`**, sin query: las fechas salen en UTC y el front las pinta en
+    hora local, así que no hace falta la zona. Se descartó añadirlo a `/training/stats`. Contrato: `exercises: [{
+    exerciseId|null, name, unilateral, sessions: [{workoutId, startedAt, setsDone, totalReps, maxWeightKg|null,
+    volumeKg|null}]}]`;
+  - **un punto por sesión** en la que se marcó alguna serie del ejercicio; si sale dos veces en la rutina, se suman en
+    uno. Las sesiones de antes de la `013` no aportan nada y un ejercicio sin puntos no sale;
+  - **nombre y unilateral del grupo**: los de su sesión más reciente **en la que se marcó alguna serie** (una posterior
+    sin series marcadas no le cambia el nombre);
+  - **orden**: ejercicios por nombre sin distinguir mayúsculas (a igual nombre, con id antes que borrados, y por último
+    la clave del grupo); puntos de la sesión más vieja a la más nueva (por inicio y después por id);
+  - **volumen** = suma de repeticiones × kg de las series que tienen las dos cosas, en centésimas (se pasa a kg al
+    final), `null` si ninguna; **peso máximo** = el mayor de las series marcadas o `null`. Un unilateral suma los dos
+    lados;
+  - en la página: la sesión más nueva arriba en la tabla (`reverse()` de lo que manda el servidor, sin reordenar);
+    marcas "por lado" y "borrado" (solo con `exerciseId === null`); la sección se queda oculta hasta tener datos; fecha
+    `dd/mm/aaaa` en hora local armada a mano (sin `Intl`); si fallan estadísticas y progreso a la vez solo se ve el
+    último aviso (`toast()` sustituye al anterior);
+  - la gráfica: `viewBox` 320 × 160 y ancho fluido; X proporcional al tiempo; en el eje Y solo el mínimo y el máximo
+    (una sola etiqueta si son iguales) y en el X la primera y la última fecha (`dd/mm`, o `dd/mm/aa` si cruzan de año);
+    `role="img"` con `<title>` y `<desc>` (del primer valor al último), ids `jk-chart-N-…`; un `<title>` por punto como
+    tooltip; con un solo punto, sin línea; sin puntos, no se pinta. Va en su propia tarjeta oscura, porque el color de
+    la línea es el del fondo de la página. La tabla de debajo es su alternativa en texto.
 - **Lo ajeno sale como 404**, igual que lo que no existe: no se revela que un id es de otro (IDOR). El
   repositorio solo busca "el X de este dueño" (`findByIdAndOwner`), y `save()`/`delete()` no cambian ni
   tocan lo de otro dueño (defensa en profundidad, también en el fake). Se descartó 403
@@ -1510,6 +1579,11 @@ Principios que sostienen esa tabla:
   500) y distinguir por el texto del mensaje. Precio: si una versión futura de Firebase lanzara otra
   `DomainException` de configuración al verificar, saldría como 401; el detalle queda en el log
   (decidido por el usuario el 2026-12-07)
+- **El access token lleva `sub`, `iat` y `exp`; `TokenValidatorInterface::verify()` devuelve solo `sub`**, lo único que se
+  usa (`CheckAuthMiddleware`). `iat` sirve hoy para que Firebase rechace un token emitido en el futuro (401
+  `TOKEN_INVALID`), y más adelante para invalidar los emitidos antes de un cambio de contraseña. Un token sin `iat` (los
+  de antes del 2026-12-12) sigue valiendo hasta caducar. Se eligió hacer las dos cosas frente a solo dejar de leerlo o
+  solo ponerlo al generar (decidido por el usuario el 2026-12-12)
 - CLI en `bin/`, nunca en `public/` (raíz web). Contraseñas por entrada interactiva con eco apagado,
   no por argumento (historial de shell y `ps aux`)
 - El CLI no recorta la contraseña: le quita solo el salto de línea del Enter (`stdinLineIsCanceled()`),
