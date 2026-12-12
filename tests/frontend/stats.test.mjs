@@ -1,7 +1,8 @@
 // Recorre la página "Estadísticas" con un navegador de mentira (no es un navegador real).
 // Se ejecuta con `composer test-frontend` (todos) o `node tests/frontend/stats.test.mjs`.
 // Prueba qué petición sale (con la zona horaria del navegador), qué se pinta con cada respuesta y la vuelta a UTC
-// cuando el servidor no reconoce la zona; no prueba el CSS ni el DOM real.
+// cuando el servidor no reconoce la zona; no prueba el CSS ni el DOM real. La sección de progreso por ejercicio, que
+// se pide a la vez, tiene su propio test (progress.test.mjs): aquí solo responde una lista vacía.
 import { check, finish, importFresh, quiet } from './support/harness.mjs';
 
 let innerHtmlWrites = 0;
@@ -27,15 +28,17 @@ class FakeElement {
     setAttribute(k, v) { this.attrs[k] = String(v); }
 }
 
-const PAGE_IDS = ['stats-zone', 'empty-msg', 'stats-list'];
+const PAGE_IDS = ['stats-zone', 'empty-msg', 'stats-list', 'progress', 'progress-empty', 'progress-list'];
 const realIntl = globalThis.Intl;
 
 /**
  * Abre la página con una sesión ya guardada y esas respuestas del servidor, en orden. `zone` es lo que dice el
  * navegador (Intl); 'none' imita uno que no la da (undefined) y 'throw' uno en el que Intl falla. Sin
- * `profileCopy`, la primera respuesta es la de /auth/me.
+ * `profileCopy`, la primera respuesta es la de /auth/me. La petición del progreso no gasta respuestas de la lista
+ * ni cuenta en `fetches`: se contesta con `progress` y se anota en `progressFetches`, porque sale a la vez que la de
+ * las estadísticas y su orden respecto a ella no es parte de lo que se prueba aquí.
  */
-async function open(responses, { zone = 'America/Mexico_City', profileCopy = true } = {}) {
+async function open(responses, { zone = 'America/Mexico_City', profileCopy = true, progress = PROGRESS_EMPTY } = {}) {
     all = []; innerHtmlWrites = 0;
     const byId = {};
     for (const id of PAGE_IDS) { const el = new FakeElement('x'); el.id = id; byId[id] = el; }
@@ -43,6 +46,7 @@ async function open(responses, { zone = 'America/Mexico_City', profileCopy = tru
     byId['stats-list'].classList.add('hidden');
     const body = new FakeElement('body');
     const fetches = [];
+    const progressFetches = [];
     const store = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
     const win = {
         location: { replace(url) { this.replaced = url; } },
@@ -66,6 +70,10 @@ async function open(responses, { zone = 'America/Mexico_City', profileCopy = tru
         return { timeZone: zone === 'none' ? undefined : zone };
     } }) };
     globalThis.fetch = async (url, config) => {
+        if (url.endsWith('/training/exercise-progress')) {
+            progressFetches.push({ url, method: config.method });
+            return { ok: progress.status === 200, status: progress.status, json: async () => progress.json };
+        }
         fetches.push({ url, method: config.method, body: config.body ?? null, auth: config.headers.Authorization });
         const r = responses.shift() ?? { status: 500, json: { code: 'SERVER_ERROR', msg: 'sin respuesta preparada' } };
         if (r.network) throw new Error('Failed to fetch');
@@ -78,12 +86,13 @@ async function open(responses, { zone = 'America/Mexico_City', profileCopy = tru
         globalThis.Intl = realIntl;
     }
     const toasts = () => body.children.filter(c => !c.removed).map(t => ({ classes: ['toast--error', 'toast--warning'].filter(c => t.classList.contains(c)), text: t.children[0]?.innerText }));
-    return { el: byId, fetches, toasts };
+    return { el: byId, fetches, progressFetches, toasts };
 }
 
 async function settle() { await quiet(async () => { for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r)); }); }
 
 const ok = (stats) => ({ status: 200, json: { status: 'success', code: null, msg: 'ok', data: { stats } } });
+const PROGRESS_EMPTY = { status: 200, json: { status: 'success', code: null, msg: 'ok', data: { exercises: [] } } };
 const STATS = {
     timeZone: 'America/Mexico_City', totalWorkouts: 12, workoutsThisWeek: 2, weeklyAverage: 1.75,
     averageDurationSeconds: 3120, setsDone: 140, setsPlanned: 160, currentStreakWeeks: 3, bestStreakWeeks: 5,
@@ -101,6 +110,7 @@ console.log('== Cargar las estadísticas ==');
         p.fetches.length === 1 && p.fetches[0].method === 'GET' && p.fetches[0].auth === 'Bearer token-de-prueba'
         && p.fetches[0].url === 'http://localhost:8000/training/stats?timeZone=America%2FMexico_City', JSON.stringify(p.fetches));
     check('  sin cuerpo', p.fetches[0].body === null);
+    check('a la vez sale una sola petición del progreso por ejercicio', p.progressFetches.length === 1, JSON.stringify(p.progressFetches));
     check('se pintan las siete tarjetas, en orden', JSON.stringify(read(p).map(t => t.split(':')[0])) === JSON.stringify(
         ['Racha actual', 'Mejor racha', 'Esta semana', 'Media semanal', 'Duración media', 'Series hechas', 'Sesiones en total']), JSON.stringify(read(p)));
     check('racha actual en semanas, y ya cuenta esta semana', card(p, 'Racha actual') === 'Racha actual: 3 semanas (Esta semana ya cuenta)', card(p, 'Racha actual'));
@@ -182,6 +192,7 @@ console.log('== Zona horaria ==');
     check('una zona que el servidor no reconoce: se pide otra vez en UTC', p.fetches.length === 2 && p.fetches[0].url.endsWith('?timeZone=Asia%2FCalcutta') && p.fetches[1].url.endsWith('?timeZone=UTC'), JSON.stringify(p.fetches.map(f => f.url)));
     check('  y la nota lo dice, con la zona del navegador', p.el['stats-zone'].textContent === 'El servidor no reconoce tu zona horaria (Asia/Calcutta): las semanas se cuentan de lunes a domingo en UTC.', p.el['stats-zone'].textContent);
     check('  se pintan las tarjetas', cards(p).length === 7);
+    check('  el progreso no se pide otra vez', p.progressFetches.length === 1, JSON.stringify(p.progressFetches));
 }
 {
     const p = await open([{ status: 400, json: { code: 'INVALID_INPUT', msg: 'x' } }, { status: 400, json: { code: 'INVALID_INPUT', msg: 'x' } }], { zone: 'Asia/Calcutta' });
@@ -211,15 +222,16 @@ console.log('== Sesión ==');
 {
     const p = await open([{ status: 500, json: { code: 'SERVER_ERROR', msg: 'x' } }], { profileCopy: false });
     check('si no se puede comprobar la sesión: aviso y no se piden las estadísticas', p.fetches.length === 1 && p.fetches[0].url.endsWith('/auth/me')
+        && p.progressFetches.length === 0
         && p.toasts().some(t => t.classes.includes('toast--error')), JSON.stringify(p.fetches.map(f => f.url)));
 }
 {
     const p = await open([{ status: 401, json: { code: 'NOT_AUTHORIZED', msg: 'x' } }], { profileCopy: false });
-    check('sin sesión: no se piden las estadísticas ni se avisa (el guard lleva al login)', p.fetches.length === 1 && p.toasts().length === 0, JSON.stringify(p.fetches.map(f => f.url)));
+    check('sin sesión: no se piden las estadísticas ni se avisa (el guard lleva al login)', p.fetches.length === 1 && p.progressFetches.length === 0 && p.toasts().length === 0, JSON.stringify(p.fetches.map(f => f.url)));
 }
 {
     const p = await open([{ status: 200, json: { status: 'success', code: null, msg: 'ok', data: { userName: 'Ana', lastName: 'Ruiz', email: 'ana@example.test', roles: ['user_role'] } } }, ok(STATS)], { profileCopy: false });
-    check('con la sesión comprobada en el servidor: se piden las estadísticas', p.fetches.length === 2 && p.fetches[1].url.includes('/training/stats?') && cards(p).length === 7, JSON.stringify(p.fetches.map(f => f.url)));
+    check('con la sesión comprobada en el servidor: se piden las estadísticas', p.fetches.length === 2 && p.fetches[1].url.includes('/training/stats?') && cards(p).length === 7 && p.progressFetches.length === 1, JSON.stringify(p.fetches.map(f => f.url)));
 }
 
 console.log('== Navegación ==');
