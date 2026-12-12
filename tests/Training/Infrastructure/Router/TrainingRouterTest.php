@@ -17,6 +17,7 @@ use App\Training\Infrastructure\Controllers\ListRoutinesController;
 use App\Training\Infrastructure\Controllers\CreateWorkoutController;
 use App\Training\Infrastructure\Controllers\ListWorkoutsController;
 use App\Training\Infrastructure\Controllers\GetTrainingStatsController;
+use App\Training\Infrastructure\Controllers\GetExerciseProgressController;
 use App\Training\Infrastructure\Controllers\UpdateRoutineController;
 use App\Training\Infrastructure\Router\TrainingRouter;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -65,6 +66,7 @@ final class TrainingRouterTest extends TestCase
             'GET /training/workouts'          => ['GET', '/training/workouts', ListWorkoutsController::class, $withSession],
             'POST /training/workouts/create'  => ['POST', '/training/workouts/create', CreateWorkoutController::class, $withSession],
             'GET /training/stats'             => ['GET', '/training/stats', GetTrainingStatsController::class, $withSession],
+            'GET /training/exercise-progress' => ['GET', '/training/exercise-progress', GetExerciseProgressController::class, $withSession],
         ];
     }
 
@@ -90,6 +92,7 @@ final class TrainingRouterTest extends TestCase
             'listar sesiones por POST'  => ['POST', '/training/workouts'],
             'crear una sesión por GET'  => ['GET', '/training/workouts/create'],
             'estadísticas por POST'     => ['POST', '/training/stats'],
+            'progreso por POST'         => ['POST', '/training/exercise-progress'],
         ];
     }
 
@@ -145,7 +148,7 @@ final class TrainingRouterTest extends TestCase
                 $routes["$method $path"] = ['path' => $path, 'controller' => $entry['controller'], 'middlewares' => $entry['middlewares'] ?? []];
             }
         }
-        self::assertCount(11, $routes, 'La tabla de TrainingRouter cambió: añade la ruta nueva a routes()');
+        self::assertCount(12, $routes, 'La tabla de TrainingRouter cambió: añade la ruta nueva a routes()');
 
         return $routes;
     }
