@@ -22,6 +22,16 @@
             <a href="../Routines/routines.html">Mis rutinas</a> y aquí verás tu racha.
         </p>
         <ul class="stats__list hidden" id="stats-list"></ul>
+
+        <!-- Oculta hasta que llega el progreso: si falla, no queda un título sin nada debajo. -->
+        <section class="progress hidden" id="progress" aria-labelledby="progress-title">
+            <h2 class="progress__title" id="progress-title">Progreso por ejercicio</h2>
+            <p class="progress__empty hidden" id="progress-empty">
+                Todavía no hay series guardadas. Marca las series al entrenar una rutina y aquí verás cómo progresa
+                cada ejercicio.
+            </p>
+            <div class="progress__list" id="progress-list"></div>
+        </section>
     </main>
 
     <jk-footer></jk-footer>

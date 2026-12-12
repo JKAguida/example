@@ -54,3 +54,117 @@
     font-size: 1.3rem;
     opacity: .85;
 }
+
+/* Progreso por ejercicio: un desplegable por ejercicio con su tabla. */
+.progress {
+    margin-top: 3.2rem;
+}
+
+.progress__title {
+    font-size: 2.4rem;
+    font-weight: 400;
+}
+
+.progress__empty {
+    padding-block: 1.6rem;
+    font-size: 1.6rem;
+}
+
+.progress__list {
+    margin-top: 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.2rem;
+}
+
+/* La misma tarjeta que .stat */
+.progress__exercise {
+    padding: 1.2rem 1.6rem;
+    background-color: var(--secondary-bg);
+    border: 1.5px solid #ffffff88;
+    border-radius: .5rem;
+    color: var(--secondary-color);
+}
+
+.progress__summary {
+    cursor: pointer;
+    font-size: 1.8rem;
+}
+
+/* Un nombre largo sin espacios no ensancha la tarjeta */
+.progress__name {
+    overflow-wrap: anywhere;
+}
+
+/* Como la etiqueta "unilateral" de "Mis ejercicios" */
+.progress__tag {
+    margin-left: .8rem;
+    padding: .1rem .8rem;
+    border: 1px solid currentColor;
+    border-radius: 1rem;
+    font-size: 1.2rem;
+    vertical-align: middle;
+}
+
+.progress__note {
+    margin-top: .8rem;
+    font-size: 1.3rem;
+    opacity: .85;
+}
+
+/* Mobile-first: si la tabla no cabe en la pantalla, se desplaza en horizontal dentro de la tarjeta. */
+.progress__scroll {
+    margin-top: 1.2rem;
+    overflow-x: auto;
+}
+
+.progress__scroll:focus-visible {
+    outline: .2rem solid var(--secondary-color);
+    outline-offset: .2rem;
+}
+
+.progress__table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 1.4rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.progress__caption {
+    text-align: left;
+    padding-bottom: .6rem;
+    font-size: 1.3rem;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    opacity: .85;
+}
+
+.progress__table th,
+.progress__table td {
+    padding: .6rem 1rem;
+    border-bottom: 1px solid #ffffff44;
+}
+
+.progress__table thead th {
+    font-weight: 400;
+    opacity: .85;
+}
+
+/* La fecha, a la izquierda; las cifras, a la derecha para compararlas de un vistazo. */
+.progress__table th[scope="row"],
+.progress__table thead th:first-child {
+    text-align: left;
+    font-weight: 400;
+}
+
+.progress__table td,
+.progress__table thead th:not(:first-child) {
+    text-align: right;
+}
+
+@media (min-width: 768px) {
+    .progress__table {
+        font-size: 1.5rem;
+    }
+}

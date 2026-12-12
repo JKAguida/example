@@ -2,6 +2,7 @@ import "../../shared/jk-header/jk-header.js";
 import "../../shared/jk-footer/jk-footer.js";
 import { fetchAPI, me } from "../../shared/api.js";
 import { toast } from "../../shared/toast.js";
+import { loadProgress } from "./progress.js";
 
 const zoneNote = window.document.getElementById('stats-zone');
 const emptyMsg = window.document.getElementById('empty-msg');
@@ -18,7 +19,8 @@ async function init() {
         toast(null, 'error', 'No se pudo comprobar tu sesión. Intenta de nuevo más tarde.');
         return;
     }
-    if (session.state === 'ok') await loadStats(browserTimeZone());
+    // Las dos secciones se piden a la vez y cada una avisa de su propio fallo: si una falla, la otra se pinta igual.
+    if (session.state === 'ok') await Promise.all([loadStats(browserTimeZone()), loadProgress()]);
 }
 
 /** La zona horaria del navegador ("America/Mexico_City"), o UTC si no la da. */
