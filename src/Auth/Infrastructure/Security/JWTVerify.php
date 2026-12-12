@@ -58,13 +58,13 @@ final class JWTVerify implements TokenValidatorInterface {
         }
     }
 
-    /** @return array{sub:string,iat:int} */
+    /** @return array{sub:string} */
     public function verify(string $token):array {
         try {
             $decoded = JWT::decode($token, $this->key);
+            // Solo el usuario: es lo único que se usa. Los tokens emitidos antes del 2026-12-12 no traen `iat`.
             return [
                 "sub"=>$decoded->sub,
-                "iat"=>$decoded->iat
             ];
         } catch (DomainException $e) {
             // Firebase la lanza para una cabecera o un cuerpo que no son JSON válido (lo manda cualquiera) y

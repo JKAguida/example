@@ -20,9 +20,6 @@ class FakeTokenValidator implements TokenValidatorInterface
 {
     private const EXPIRED = 'access-token-caducado:';
 
-    /** El `iat` que devuelve siempre: 2026-12-01 10:00:00 UTC. */
-    private const ISSUED_AT = 1796119200;
-
     /**
      * Un access token de ese usuario que ya pasó de su caducidad. Va con otro prefijo, igual que
      * FakePasswordHash distingue el hash viejo del actual: así el test elige el caso sin reloj falso.
@@ -43,7 +40,7 @@ class FakeTokenValidator implements TokenValidatorInterface
             throw new InvalidTokenException('JWT malformado.');
         }
 
-        return ['sub' => $userId, 'iat' => self::ISSUED_AT];
+        return ['sub' => $userId];
     }
 
     /**

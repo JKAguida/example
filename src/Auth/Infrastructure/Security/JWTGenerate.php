@@ -16,8 +16,10 @@ final class JWTGenerate implements TokenGeneratorInterface {
     public function generate(UserId $userId):string {
         $now = new DateTimeImmutable();
         $exp = $now->modify("+15 minutes");
+        // iat (cuándo se emitió): Firebase rechaza al verificar un token emitido en el futuro.
         $payload = [
             "sub"=>$userId->value(),
+            "iat"=>$now->getTimestamp(),
             "exp"=>$exp->getTimestamp()
         ];
         $key = file_get_contents($this->privateKey);

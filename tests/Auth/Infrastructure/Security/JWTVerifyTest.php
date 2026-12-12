@@ -47,13 +47,39 @@ final class JWTVerifyTest extends TestCase
         }
     }
 
+    /** Solo devuelve el usuario: es lo único que se usa (CheckAuthMiddleware). */
     #[Test]
-    public function it_reads_the_subject_and_issue_time_of_a_token_signed_with_the_matching_key(): void
+    public function it_reads_the_subject_of_a_token_signed_with_the_matching_key(): void
     {
         $iat = time();
         $token = JWT::encode(['sub' => 'user-1', 'iat' => $iat, 'exp' => $iat + 60], $this->privateKey, 'RS256');
 
-        self::assertSame(['sub' => 'user-1', 'iat' => $iat], (new JWTVerify($this->publicKeyFile))->verify($token));
+        self::assertSame(['sub' => 'user-1'], (new JWTVerify($this->publicKeyFile))->verify($token));
+    }
+
+    /**
+     * Hasta el 2026-12-12 JWTGenerate no ponía `iat`, y verify() lo leía igual: cada petición dejaba en el log
+     * "Undefined property: stdClass::$iat". Un token así (los emitidos antes del cambio viven 15 minutos) sigue
+     * valiendo, sin avisos: la configuración de PHPUnit convierte un aviso en fallo.
+     */
+    #[Test]
+    public function a_token_without_issue_time_is_still_valid_and_raises_no_warning(): void
+    {
+        $token = JWT::encode(['sub' => 'user-1', 'exp' => time() + 60], $this->privateKey, 'RS256');
+
+        self::assertSame(['sub' => 'user-1'], (new JWTVerify($this->publicKeyFile))->verify($token));
+    }
+
+    /** Firebase rechaza un `iat` en el futuro (BeforeValidException): sale como token inválido. */
+    #[Test]
+    public function a_token_issued_in_the_future_is_an_invalid_token(): void
+    {
+        $iat = time() + 3600;
+        $token = JWT::encode(['sub' => 'user-1', 'iat' => $iat, 'exp' => $iat + 60], $this->privateKey, 'RS256');
+
+        $this->expectException(InvalidTokenException::class);
+
+        (new JWTVerify($this->publicKeyFile))->verify($token);
     }
 
     /**
