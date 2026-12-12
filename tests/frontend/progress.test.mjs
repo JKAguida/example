@@ -58,6 +58,8 @@ async function open({ progress = ok({ exercises: [] }), stats = okStats(STATS), 
             getElementById: id => all.find(e => e.id === id && !e.removed) ?? null,
             getElementsByTagName: tag => tag === 'body' ? [body] : [],
             createElement: tag => new FakeElement(tag),
+            // La gráfica (chart.js) dibuja el SVG con createElementNS: se guarda el espacio de nombres.
+            createElementNS: (ns, tag) => { const el = new FakeElement(tag); el.ns = ns; return el; },
         },
         customElements: { define() {} },
         sessionStorage: store(), localStorage: store(),
@@ -174,6 +176,45 @@ console.log('== Un desplegable por ejercicio ==');
     }));
     check('nada escribe innerHTML', innerHtmlWrites === 0, String(innerHtmlWrites));
     check('ningún aviso', p.toasts().length === 0, JSON.stringify(p.toasts()));
+}
+
+console.log('== Gráfica ==');
+{
+    const p = await open({ progress: ok({ exercises: [CURL, SENTADILLA] }) });
+    const curl = named(p, 'Curl');
+    const figures = find(curl, 'figure');
+    check('cada ejercicio con peso lleva una gráfica del peso máximo', figures.length === 1 && figures[0].attrs.class === 'chart'
+        && find(figures[0], 'figcaption')[0]?.textContent === 'Peso máximo de Curl', JSON.stringify(figures.map(f => f.attrs)));
+    check('  un punto por sesión, en SVG', find(figures[0], 'circle').length === 2 && find(figures[0], 'svg')[0]?.ns === 'http://www.w3.org/2000/svg');
+    check('  en kg', /kg/.test(find(figures[0], 'desc')[0]?.textContent ?? ''), find(figures[0], 'desc')[0]?.textContent);
+    check('  va dentro del <details>, antes de la tabla (que queda como alternativa en texto)',
+        curl.children.findIndex(c => c.tagName === 'figure') >= 0
+        && curl.children.findIndex(c => c.tagName === 'figure') < curl.children.findIndex(c => c.classList.contains('progress__scroll')),
+        JSON.stringify(curl.children.map(c => c.tagName)));
+    const sentadilla = find(named(p, 'Sentadilla'), 'figure');
+    check('sin peso: la gráfica es de las repeticiones totales', sentadilla.length === 1
+        && find(sentadilla[0], 'figcaption')[0]?.textContent === 'Repeticiones de Sentadilla' && /reps/.test(find(sentadilla[0], 'desc')[0]?.textContent ?? ''),
+        JSON.stringify(sentadilla.map(f => find(f, 'figcaption')[0]?.textContent)));
+    check('nada escribe innerHTML', innerHtmlWrites === 0, String(innerHtmlWrites));
+}
+{
+    // Una sesión con peso y otra sin él: se grafica el peso, y la que no lo tiene se salta.
+    const mixed = { ...CURL, name: 'Remo', sessions: [{ ...CURL.sessions[0], maxWeightKg: null }, CURL.sessions[1]] };
+    const p = await open({ progress: ok({ exercises: [mixed] }) });
+    const figure = find(named(p, 'Remo'), 'figure')[0];
+    check('con peso en alguna sesión, la gráfica es del peso y salta las que no lo tienen',
+        find(figure, 'figcaption')[0]?.textContent === 'Peso máximo de Remo' && find(figure, 'circle').length === 1);
+}
+{
+    const nothing = { ...SENTADILLA, name: 'Plancha', sessions: [{ ...SENTADILLA.sessions[0], totalReps: null }] };
+    const p = await open({ progress: ok({ exercises: [nothing] }) });
+    check('sin nada que dibujar no hay gráfica, pero sí la tabla', find(named(p, 'Plancha'), 'figure').length === 0 && find(named(p, 'Plancha'), 'table').length === 1);
+}
+{
+    const { readFileSync } = await import('node:fs');
+    const { ROOT } = await import('./support/harness.mjs');
+    const html = readFileSync(`${ROOT}/frontend/Training/Stats/stats.html`, 'utf8');
+    check('la página enlaza el CSS de la gráfica', html.includes('href="chart.css"'));
 }
 
 console.log('== Filas y formatos ==');

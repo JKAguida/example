@@ -3,6 +3,7 @@
 // escribe el usuario.
 import { fetchAPI } from "../../shared/api.js";
 import { toast } from "../../shared/toast.js";
+import { lineChart } from "./chart.js";
 
 const NO_DATA = '—';
 const COLUMNS = ['Fecha', 'Series', 'Repeticiones', 'Peso máx.', 'Volumen'];
@@ -61,8 +62,23 @@ function exerciseDetails(exercise) {
     if (unilateral) {
         details.append(element('p', 'progress__note', 'Se hace con un lado y después con el otro: las series cuentan cada lado.'));
     }
+    const figure = chart(name, sessions);
+    if (figure !== null) details.append(figure);
     details.append(table(`Progreso de ${name}`, sessions));
     return details;
+}
+
+/**
+ * La gráfica del ejercicio: el peso máximo de cada sesión o, si ninguna lo tiene (peso corporal), las repeticiones
+ * totales. La tabla de debajo es la alternativa en texto. null si no hay nada que dibujar.
+ */
+function chart(name, sessions) {
+    const withWeight = sessions.some(s => Number.isFinite(s.maxWeightKg));
+    return lineChart({
+        title: withWeight ? `Peso máximo de ${name}` : `Repeticiones de ${name}`,
+        unit: withWeight ? 'kg' : 'reps',
+        points: sessions.map(s => ({ date: s.startedAt, value: withWeight ? s.maxWeightKg : s.totalReps })),
+    });
 }
 
 /** La tabla va en un contenedor que se desplaza en horizontal si no cabe; con tabindex, también con el teclado. */
