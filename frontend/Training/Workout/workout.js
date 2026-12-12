@@ -10,15 +10,19 @@ import { toast } from "../../shared/toast.js";
  * Los relojes se calculan con Date.now() menos la hora de inicio, no sumando segundos: el navegador frena los
  * temporizadores de una pestaña en segundo plano o con el móvil bloqueado, y así no se pierde tiempo.
  *
- * La sesión en curso (inicio, fin pendiente de guardar, descanso y series marcadas) se guarda en localStorage,
- * una clave por rutina: una recarga o salir de la app no la pierde. Se borra al guardarla o al descartarla.
- * Las fechas las mide el navegador y se mandan en un solo POST al terminar (puede no haber red en el gimnasio).
+ * La sesión en curso (inicio, fin pendiente de guardar, descanso, series marcadas y sus repeticiones) se guarda en
+ * localStorage, una clave por rutina: una recarga o salir de la app no la pierde. Se borra al guardarla o al
+ * descartarla. Las fechas las mide el navegador y se mandan, con las series marcadas, en un solo POST al terminar
+ * (puede no haber red en el gimnasio).
  */
 
 const STORAGE_PREFIX = 'workoutJKApp:';
 const TICK_MS = 250;
 const HISTORY_SIZE = 5;
 const LONG_TOAST_MS = 6000;
+const REPS_MIN = 1;
+const REPS_MAX = 100;
+const SIDE_REQUEST = { L: 'left', R: 'right' };
 
 const notFoundMsg = window.document.getElementById('not-found-msg');
 const workoutBox = window.document.getElementById('workout');
@@ -38,7 +42,8 @@ let routine = null;
  * startedAt: ms o null (sin empezar); endedAt: ms o null (si lo hay, está terminada y falta guardarla);
  * restStartedAt: ms desde el que cuenta el descanso, o null (parado hasta que se pulsa su botón o se marca una
  * serie); done: casillas marcadas, "entrada-serie" ("0-2") o, en un ejercicio unilateral, "entrada-serie-lado"
- * ("0-2-L", "0-2-R").
+ * ("0-2-L", "0-2-R"); reps: las repeticiones escritas en cada casilla marcada, como texto tal cual se escribió
+ * ({ "0-2": "10" }), para no perder en una recarga lo que todavía no vale. Una casilla sin repeticiones no está.
  */
 let session = null;
 let wakeLock = null;
@@ -94,7 +99,7 @@ async function init() {
 // ---- Estado guardado ----
 
 function emptySession() {
-    return { startedAt: null, endedAt: null, restStartedAt: null, done: [] };
+    return { startedAt: null, endedAt: null, restStartedAt: null, done: [], reps: {} };
 }
 
 /** Lee la sesión guardada; si no tiene la forma esperada (otra versión, editada a mano) se descarta. */
@@ -107,8 +112,11 @@ function readSession(routineId) {
             && (s.startedAt === null || time(s.startedAt))
             && (s.endedAt === null || (time(s.endedAt) && s.startedAt !== null))
             && (s.restStartedAt === null || time(s.restStartedAt))
-            && Array.isArray(s.done) && s.done.every(d => typeof d === 'string');
-        if (valid) return { startedAt: s.startedAt, endedAt: s.endedAt, restStartedAt: s.restStartedAt, done: s.done };
+            && Array.isArray(s.done) && s.done.every(d => typeof d === 'string')
+            // Una sesión guardada antes de las repeticiones no las tiene: vale igual.
+            && (s.reps === undefined || (s.reps !== null && typeof s.reps === 'object' && !Array.isArray(s.reps)
+                && Object.values(s.reps).every(r => typeof r === 'string')));
+        if (valid) return { startedAt: s.startedAt, endedAt: s.endedAt, restStartedAt: s.restStartedAt, done: s.done, reps: s.reps ?? {} };
     } catch {
         // JSON ilegible: igual que una sesión que no vale.
     }
@@ -117,14 +125,16 @@ function readSession(routineId) {
 }
 
 /**
- * Quita de la sesión las marcas que ya no tienen casilla: la rutina o el ejercicio cambiaron desde que se marcaron
- * (una serie menos, o un ejercicio que pasó a unilateral). Solo escribe si quitó alguna.
+ * Quita de la sesión las marcas que ya no tienen casilla, con sus repeticiones: la rutina o el ejercicio cambiaron
+ * desde que se marcaron (una serie menos, o un ejercicio que pasó a unilateral). Solo escribe si quitó alguna.
  */
 function forgetMissingSets() {
     const keys = new Set(routineEntries().flatMap((entry, index) => setsOf(entry).map(({ s, side }) => setKey(index, s, side))));
     const kept = session.done.filter(key => keys.has(key));
-    if (kept.length === session.done.length) return;
+    const reps = Object.fromEntries(Object.entries(session.reps).filter(([key]) => kept.includes(key)));
+    if (kept.length === session.done.length && Object.keys(reps).length === Object.keys(session.reps).length) return;
     session.done = kept;
+    session.reps = reps;
     saveSession();
 }
 
@@ -190,6 +200,11 @@ async function onSessionButton() {
         keepScreenOn();
         return;
     }
+    // Antes de preguntar: con unas repeticiones que no valen, la sesión sigue en marcha para corregirlas.
+    if (session.done.some(key => parseReps(session.reps[key]) === undefined)) {
+        toast(LONG_TOAST_MS, 'warning', `Revisa las repeticiones marcadas en rojo: van de ${REPS_MIN} a ${REPS_MAX}, sin decimales, o déjalas vacías.`);
+        return;
+    }
     if (session.endedAt === null) {
         if (!window.confirm('¿Terminar la rutina y guardar cuánto duró?')) return;
         // El fin se fija ahora: si guardar falla, reintentar manda la misma sesión, no una más larga.
@@ -209,6 +224,7 @@ async function saveWorkout() {
             routineId: routine.id,
             startedAt: new Date(session.startedAt).toISOString(),
             endedAt: new Date(session.endedAt).toISOString(),
+            completedSets: completedSets(),
         }, 'POST');
 
         if (response.status === 201) {
@@ -225,7 +241,7 @@ async function saveWorkout() {
         if (response.status === null) {
             toast(LONG_TOAST_MS, 'error', 'No se pudo conectar con el servidor. La sesión sigue en este dispositivo: pulsa "Guardar de nuevo".');
         } else if (code === 'INVALID_INPUT') {
-            toast(LONG_TOAST_MS, 'error', 'El servidor no aceptó la sesión: dura más de 6 horas o la hora de este dispositivo no es correcta. Puedes descartarla.');
+            toast(LONG_TOAST_MS, 'error', 'El servidor no aceptó la sesión: la rutina cambió mientras entrenabas, dura más de 6 horas o la hora de este dispositivo no es correcta. Puedes descartarla.');
         } else if (code === 'NOT_FOUND') {
             toast(LONG_TOAST_MS, 'warning', 'Esta rutina ya no existe, así que la sesión no se puede guardar. Puedes descartarla.');
         } else {
@@ -234,6 +250,31 @@ async function saveWorkout() {
     } finally {
         sessionBtn.disabled = false;
     }
+}
+
+/**
+ * Las casillas marcadas como las pide el servidor, en el orden de la rutina: entrada y serie desde 0, el lado
+ * ("left", "right" o null), el ejercicio que hay en esa entrada (el servidor comprueba que la rutina no cambió) y las
+ * repeticiones (null si no se escribieron).
+ */
+function completedSets() {
+    return routineEntries().flatMap((entry, index) => setsOf(entry)
+        .filter(({ s, side }) => session.done.includes(setKey(index, s, side)))
+        .map(({ s, side }) => ({
+            entry: index,
+            set: s,
+            side: side === null ? null : SIDE_REQUEST[side],
+            exerciseId: entry.exercise?.id ?? '',
+            reps: parseReps(session.reps[setKey(index, s, side)]) ?? null,
+        })));
+}
+
+/** Lo escrito en unas repeticiones: un entero de 1 a 100, null si está vacío y undefined si no vale. */
+function parseReps(text) {
+    if (text === undefined || text === '') return null;
+    if (!/^\d{1,3}$/.test(text)) return undefined;
+    const reps = Number(text);
+    return reps >= REPS_MIN && reps <= REPS_MAX ? reps : undefined;
 }
 
 function discard() {
@@ -324,19 +365,37 @@ function entryCard(entry, index) {
 
 const SIDE_NAMES = { L: ['izquierda', 'izquierdo'], R: ['derecha', 'derecho'] };
 
+/** Una serie: la casilla (con su texto, dentro del label) y, al lado, las repeticiones que se hicieron. */
 function setCheckbox(entry, index, s, side) {
     const key = setKey(index, s, side);
+    const row = window.document.createElement('div');
+    row.classList.add('workout__set');
     const label = window.document.createElement('label');
-    label.classList.add('workout__set');
+    label.classList.add('workout__set-check');
     const box = window.document.createElement('input');
     box.type = 'checkbox';
     box.checked = session.done.includes(key);
     const sideLabel = side === null ? '' : `, lado ${SIDE_NAMES[side][1]},`;
-    box.setAttribute('aria-label', `Serie ${s + 1}${sideLabel} de ${entry.exercise?.name ?? 'este ejercicio'}`);
+    const exerciseName = entry.exercise?.name ?? 'este ejercicio';
+    box.setAttribute('aria-label', `Serie ${s + 1}${sideLabel} de ${exerciseName}`);
     const text = window.document.createElement('span');
     text.textContent = side === null ? `Serie ${s + 1}` : `Serie ${s + 1} · ${SIDE_NAMES[side][0]}`;
-    label.classList.toggle('workout__set--done', box.checked);
     label.append(box, text);
+
+    // Opcionales, y solo en una serie marcada: desmarcarla las borra.
+    const reps = window.document.createElement('input');
+    reps.type = 'number';
+    reps.inputMode = 'numeric';
+    reps.min = String(REPS_MIN);
+    reps.max = String(REPS_MAX);
+    reps.step = '1';
+    reps.placeholder = 'reps';
+    reps.classList.add('workout__reps');
+    reps.setAttribute('aria-label', `Repeticiones de la serie ${s + 1}${sideLabel} de ${exerciseName}`);
+    reps.value = session.reps[key] ?? '';
+    row.classList.toggle('workout__set--done', box.checked);
+    row.append(label, reps);
+    renderRepsInput(reps, box.checked);
 
     box.addEventListener('change', () => {
         if (box.checked) {
@@ -345,13 +404,31 @@ function setCheckbox(entry, index, s, side) {
             session.restStartedAt = Date.now();
         } else {
             session.done = session.done.filter(d => d !== key);
+            delete session.reps[key];
+            reps.value = '';
         }
-        label.classList.toggle('workout__set--done', box.checked);
+        row.classList.toggle('workout__set--done', box.checked);
+        renderRepsInput(reps, box.checked);
         saveSession();
         renderSession();
         renderClocks();
     });
-    return label;
+    reps.addEventListener('input', () => {
+        if (reps.value === '') delete session.reps[key];
+        else session.reps[key] = reps.value;
+        renderRepsInput(reps, box.checked);
+        saveSession();
+    });
+    return row;
+}
+
+/** Activas solo en una serie marcada; en rojo (y anunciadas como inválidas) si lo escrito no vale. */
+function renderRepsInput(input, marked) {
+    input.disabled = !marked;
+    const invalid = parseReps(input.value) === undefined;
+    input.classList.toggle('workout__reps--invalid', invalid);
+    if (invalid) input.setAttribute('aria-invalid', 'true');
+    else input.removeAttribute('aria-invalid');
 }
 
 // ---- Últimas sesiones ----
@@ -371,7 +448,11 @@ async function loadHistory() {
     historyEmpty.classList.toggle('hidden', mine.length > 0);
 }
 
-/** "3 dic, 18:30 · 52:10" en la hora de este dispositivo. */
+/**
+ * "3 dic, 18:30 · 52:10 · 14/16 series" en la hora de este dispositivo, plegable con las repeticiones de cada
+ * ejercicio. Las series se cuentan por casillas (un unilateral de 4 series son 8). Una sesión guardada antes de
+ * guardar las series no tiene entradas: solo se pinta la línea.
+ */
 function historyLine(workout) {
     const line = window.document.createElement('li');
     const started = new Date(workout.startedAt);
@@ -379,6 +460,44 @@ function historyLine(workout) {
         ? '—'
         : new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(started);
     const seconds = typeof workout.durationSeconds === 'number' ? workout.durationSeconds : 0;
-    line.textContent = `${when} · ${formatDuration(seconds * 1000)}`;
+    const text = `${when} · ${formatDuration(seconds * 1000)}`;
+    const entries = Array.isArray(workout.entries) ? workout.entries : [];
+    if (entries.length === 0) {
+        line.textContent = text;
+        return line;
+    }
+
+    const planned = entries.reduce((sum, e) => sum + (Number.isInteger(e?.sets) ? e.sets : 0) * (e?.unilateral === true ? 2 : 1), 0);
+    const done = entries.reduce((sum, e) => sum + doneSetsOf(e).length, 0);
+    const details = window.document.createElement('details');
+    details.classList.add('workout__history-details');
+    const summary = window.document.createElement('summary');
+    summary.textContent = `${text} · ${done}/${planned} series`;
+    const list = window.document.createElement('ul');
+    list.classList.add('workout__history-entries');
+    list.append(...entries.map(entry => {
+        const item = window.document.createElement('li');
+        item.textContent = `${entry?.exerciseName ?? '—'}: ${describeDoneSets(entry)}`;
+        return item;
+    }));
+    details.append(summary, list);
+    line.append(details);
     return line;
+}
+
+function doneSetsOf(entry) {
+    return Array.isArray(entry?.completedSets) ? entry.completedSets : [];
+}
+
+/** "10, 9, —" o, en un unilateral, "izq 10, — · der 9". — es una serie marcada sin repeticiones. */
+function describeDoneSets(entry) {
+    const sets = doneSetsOf(entry);
+    if (sets.length === 0) return 'ninguna serie';
+    const reps = list => list.map(set => typeof set?.reps === 'number' ? String(set.reps) : '—').join(', ');
+    if (entry.unilateral !== true) return reps(sets);
+    return [['izq', 'left'], ['der', 'right']]
+        .map(([name, side]) => [name, sets.filter(set => set?.side === side)])
+        .filter(([, list]) => list.length > 0)
+        .map(([name, list]) => `${name} ${reps(list)}`)
+        .join(' · ');
 }

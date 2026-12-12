@@ -12,8 +12,8 @@ use App\Training\Domain\ValueObject\OwnerId;
  * Fake: un repositorio de sesiones que funciona de verdad, en memoria. Guarda y devuelve copias rehechas con
  * reconstitute() y rechaza un id repetido, como la clave primaria: una sesión guardada no se reescribe.
  *
- * No copia las claves foráneas (que la rutina exista, que se quede en null al borrarla): eso lo prueba
- * WorkoutRepositoryTest contra MySQL.
+ * No copia las claves foráneas (que la rutina o el ejercicio existan, que se queden en null al borrarlos): eso lo
+ * prueba WorkoutRepositoryTest contra MySQL.
  *
  * No es final para que un test pueda provocar un fallo con una subclase anónima.
  */
@@ -50,6 +50,7 @@ class InMemoryWorkoutRepository implements WorkoutRepositoryInterface
 
     private static function copy(Workout $workout): Workout
     {
-        return Workout::reconstitute($workout->id(), $workout->ownerId(), $workout->routineId(), $workout->routineName(), $workout->period());
+        // Las entradas son value objects que no cambian: la lista se puede compartir.
+        return Workout::reconstitute($workout->id(), $workout->ownerId(), $workout->routineId(), $workout->routineName(), $workout->period(), $workout->entries());
     }
 }

@@ -30,4 +30,9 @@ final class InMemoryWorkoutRepositoryTest extends WorkoutRepositoryContractTestC
     protected function registerRoutine(string $routineId, string $ownerId, string $name): void
     {
     }
+
+    /** Ni de ejercicios: la entrada copia el id y el nombre. */
+    protected function registerExercise(string $exerciseId, string $ownerId, string $name): void
+    {
+    }
 }

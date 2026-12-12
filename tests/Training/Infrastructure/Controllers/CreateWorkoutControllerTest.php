@@ -10,37 +10,59 @@ use App\Shared\Infrastructure\Http\Exception\IncompletePayloadException;
 use App\Shared\Infrastructure\Http\PayloadValidator;
 use App\Shared\Infrastructure\Http\Request;
 use App\Shared\Infrastructure\Http\Response;
+use App\Training\Application\DTO\CompletedSetRequestDTO;
+use App\Training\Application\DTO\CompletedSetResponseDTO;
 use App\Training\Application\DTO\RecordWorkoutRequestDTO;
+use App\Training\Application\DTO\WorkoutEntryResponseDTO;
 use App\Training\Application\DTO\WorkoutResponseDTO;
 use App\Training\Application\UseCase\RecordWorkout;
 use App\Training\Domain\Entity\Exercise;
 use App\Training\Domain\Entity\Routine;
 use App\Training\Domain\Entity\Workout;
 use App\Training\Domain\Exception\RoutineNotFoundException;
+use App\Training\Domain\ValueObject\CompletedSet;
 use App\Training\Domain\ValueObject\ExerciseId;
 use App\Training\Domain\ValueObject\ExerciseName;
+use App\Training\Domain\ValueObject\MarkedSet;
 use App\Training\Domain\ValueObject\OwnerId;
+use App\Training\Domain\ValueObject\RepCount;
 use App\Training\Domain\ValueObject\RepRange;
 use App\Training\Domain\ValueObject\RoutineEntries;
 use App\Training\Domain\ValueObject\RoutineEntry;
 use App\Training\Domain\ValueObject\RoutineId;
 use App\Training\Domain\ValueObject\RoutineName;
 use App\Training\Domain\ValueObject\Sets;
+use App\Training\Domain\ValueObject\Side;
 use App\Training\Domain\ValueObject\VideoUrl;
+use App\Training\Domain\ValueObject\WorkoutEntry;
 use App\Training\Domain\ValueObject\WorkoutId;
 use App\Training\Domain\ValueObject\WorkoutPeriod;
+use App\Training\Infrastructure\Controllers\CompletedSetsJson;
 use App\Training\Infrastructure\Controllers\CreateWorkoutController;
 use App\Training\Infrastructure\Controllers\WorkoutJson;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 
-/** POST /training/workouts/create con `routineId`, `startedAt` y `endedAt` (ISO 8601 UTC) en el cuerpo. */
+/**
+ * POST /training/workouts/create con `routineId`, `startedAt` y `endedAt` (ISO 8601 UTC) y `completedSets` (la lista
+ * de casillas marcadas, que puede ir vacía) en el cuerpo.
+ */
 #[CoversClass(CreateWorkoutController::class)]
 #[CoversClass(WorkoutJson::class)]
 #[UsesClass(RecordWorkout::class)]
 #[UsesClass(RecordWorkoutRequestDTO::class)]
+#[UsesClass(CompletedSetRequestDTO::class)]
 #[UsesClass(WorkoutResponseDTO::class)]
+#[UsesClass(WorkoutEntryResponseDTO::class)]
+#[UsesClass(CompletedSetResponseDTO::class)]
+#[UsesClass(CompletedSetsJson::class)]
+#[UsesClass(WorkoutEntry::class)]
+#[UsesClass(CompletedSet::class)]
+#[UsesClass(MarkedSet::class)]
+#[UsesClass(RepCount::class)]
+#[UsesClass(Side::class)]
+#[UsesClass(InvalidInputException::class)]
 #[UsesClass(Request::class)]
 #[UsesClass(Response::class)]
 #[UsesClass(PayloadValidator::class)]
@@ -71,7 +93,7 @@ final class CreateWorkoutControllerTest extends WorkoutControllersTestCase
         $now = self::now();
 
         $this->runController($this->controllerFor(self::ANA, [
-            'routineId' => $torso, 'startedAt' => self::iso('-50 minutes', $now), 'endedAt' => self::iso('-2 minutes', $now),
+            'routineId' => $torso, 'startedAt' => self::iso('-50 minutes', $now), 'endedAt' => self::iso('-2 minutes', $now), 'completedSets' => [],
         ]));
 
         self::assertSame(201, http_response_code());
@@ -86,7 +108,60 @@ final class CreateWorkoutControllerTest extends WorkoutControllersTestCase
             'startedAt' => $now->modify('-50 minutes')->format('Y-m-d\TH:i:s\Z'),
             'endedAt' => $now->modify('-2 minutes')->format('Y-m-d\TH:i:s\Z'),
             'durationSeconds' => 48 * 60,
+            'entries' => [[
+                'exerciseId' => $stored[0]->entries()[0]->exerciseId()?->value(),
+                'exerciseName' => 'Press', 'unilateral' => false, 'sets' => 3, 'repsMin' => 8, 'repsMax' => 12, 'weightKg' => null,
+                'completedSets' => [],
+            ]],
         ]], $sent['data']);
+    }
+
+    #[Test]
+    public function it_reads_the_marked_sets_and_answers_them_inside_their_entries(): void
+    {
+        $curl = $this->storeExercise(self::ANA, 'Curl', null, true);
+        $press = $this->storeExercise(self::ANA, 'Press');
+        $brazo = $this->storeRoutine(self::ANA, 'Brazo', [$curl, $press]);
+        $now = self::now();
+
+        $this->runController($this->controllerFor(self::ANA, [
+            'routineId' => $brazo, 'startedAt' => self::iso('-50 minutes', $now), 'endedAt' => self::iso('-2 minutes', $now),
+            'completedSets' => [
+                ['entry' => 0, 'set' => 0, 'side' => 'right', 'exerciseId' => $curl],
+                ['entry' => 1, 'set' => 2, 'side' => null, 'exerciseId' => $press, 'reps' => 9],
+                ['entry' => 0, 'set' => 0, 'side' => 'left', 'exerciseId' => $curl, 'reps' => 10],
+            ],
+        ]));
+
+        self::assertSame(201, http_response_code());
+        self::assertSame([
+            [
+                'exerciseId' => $curl, 'exerciseName' => 'Curl', 'unilateral' => true, 'sets' => 3, 'repsMin' => 8, 'repsMax' => 12, 'weightKg' => null,
+                'completedSets' => [['set' => 0, 'side' => 'left', 'reps' => 10], ['set' => 0, 'side' => 'right', 'reps' => null]],
+            ],
+            [
+                'exerciseId' => $press, 'exerciseName' => 'Press', 'unilateral' => false, 'sets' => 3, 'repsMin' => 8, 'repsMax' => 12, 'weightKg' => null,
+                'completedSets' => [['set' => 2, 'side' => null, 'reps' => 9]],
+            ],
+        ], $this->sentJson()['data']['workout']['entries']);
+    }
+
+    #[Test]
+    public function the_marked_sets_are_required_as_a_list(): void
+    {
+        $now = self::now();
+        $fields = ['routineId' => 'x', 'startedAt' => self::iso('-50 minutes', $now), 'endedAt' => self::iso('-2 minutes', $now)];
+
+        $missing = $this->failureOfController($this->controllerFor(self::ANA, $fields));
+        $asObject = $this->failureOfController($this->controllerFor(self::ANA, $fields + ['completedSets' => ['0' => 1, 'a' => 2]]));
+        $wrongSet = $this->failureOfController($this->controllerFor(self::ANA, $fields + ['completedSets' => [['entry' => '0', 'set' => 0, 'exerciseId' => 'x']]]));
+
+        self::assertInstanceOf(IncompletePayloadException::class, $missing);
+        self::assertSame(['missingFields' => ['completedSets']], $missing->context());
+        self::assertInstanceOf(InvalidInputException::class, $asObject);
+        self::assertInstanceOf(InvalidInputException::class, $wrongSet);
+        self::assertSame(0, $this->workouts->count());
+        $this->assertNothingWasSent();
     }
 
     #[Test]
@@ -109,7 +184,7 @@ final class CreateWorkoutControllerTest extends WorkoutControllersTestCase
         $now = self::now();
 
         $error = $this->failureOfController($this->controllerFor(self::BETO, [
-            'routineId' => $torso, 'startedAt' => self::iso('-50 minutes', $now), 'endedAt' => self::iso('-2 minutes', $now),
+            'routineId' => $torso, 'startedAt' => self::iso('-50 minutes', $now), 'endedAt' => self::iso('-2 minutes', $now), 'completedSets' => [],
         ]));
 
         self::assertInstanceOf(RoutineNotFoundException::class, $error);
@@ -121,7 +196,7 @@ final class CreateWorkoutControllerTest extends WorkoutControllersTestCase
     private function controllerFor(string $owner, ?array $body): CreateWorkoutController
     {
         return new CreateWorkoutController(
-            new RecordWorkout($this->routines, $this->workouts, $this->transaction),
+            new RecordWorkout($this->routines, $this->exercises, $this->workouts, $this->transaction),
             self::requestOf($owner, 'POST', '/training/workouts/create', $body),
         );
     }

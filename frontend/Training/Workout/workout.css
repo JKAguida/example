@@ -93,17 +93,24 @@
 .workout__set {
     display: flex;
     align-items: center;
-    gap: .6rem;
-    padding: .8rem 1.2rem;
+    gap: .8rem;
+    padding: .4rem .8rem .4rem 1.2rem;
     min-height: 4.4rem;
     border: 1px solid var(--secondary-color);
     border-radius: .5rem;
     font-size: 1.5rem;
+}
+
+/* El texto de la serie también marca la casilla: es el label */
+.workout__set-check {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
     cursor: pointer;
     user-select: none;
 }
 
-.workout__set input {
+.workout__set-check input {
     width: 2.4rem;
     height: 2.4rem;
     accent-color: var(--primary-bg);
@@ -112,7 +119,32 @@
 
 .workout__set--done {
     background-color: #ffffff21;
+}
+
+.workout__set--done .workout__set-check span {
     text-decoration: line-through;
+}
+
+/* Repeticiones hechas: cabe "100" y se toca bien con el dedo */
+.workout__reps {
+    width: 6.4rem;
+    min-height: 3.6rem;
+    padding: .4rem .6rem;
+    border: 1px solid var(--secondary-color);
+    border-radius: .4rem;
+    background-color: transparent;
+    color: inherit;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+}
+
+.workout__reps:disabled {
+    opacity: .4;
+}
+
+.workout__reps--invalid {
+    border-color: var(--color-red);
+    outline: 2px solid var(--color-red);
 }
 
 .workout__history-title {
@@ -128,6 +160,19 @@
     gap: .4rem;
     font-size: 1.5rem;
     font-variant-numeric: tabular-nums;
+}
+
+.workout__history-details summary {
+    cursor: pointer;
+}
+
+.workout__history-entries {
+    margin: .4rem 0 .8rem;
+    padding-left: 2rem;
+    display: flex;
+    flex-direction: column;
+    gap: .2rem;
+    opacity: .85;
 }
 
 .workout__back {

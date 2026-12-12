@@ -5,21 +5,28 @@ declare(strict_types=1);
 namespace Tests\Training\Application\UseCase;
 
 use App\Shared\Domain\ValueObject\UUIDv7;
+use App\Training\Application\DTO\CompletedSetResponseDTO;
+use App\Training\Application\DTO\WorkoutEntryResponseDTO;
 use App\Training\Application\DTO\WorkoutResponseDTO;
 use App\Training\Application\UseCase\ListWorkouts;
 use App\Training\Domain\Entity\Exercise;
 use App\Training\Domain\Entity\Routine;
 use App\Training\Domain\Entity\Workout;
+use App\Training\Domain\ValueObject\CompletedSet;
 use App\Training\Domain\ValueObject\ExerciseId;
 use App\Training\Domain\ValueObject\ExerciseName;
+use App\Training\Domain\ValueObject\MarkedSet;
 use App\Training\Domain\ValueObject\OwnerId;
+use App\Training\Domain\ValueObject\RepCount;
 use App\Training\Domain\ValueObject\RepRange;
 use App\Training\Domain\ValueObject\RoutineEntries;
 use App\Training\Domain\ValueObject\RoutineEntry;
 use App\Training\Domain\ValueObject\RoutineId;
 use App\Training\Domain\ValueObject\RoutineName;
 use App\Training\Domain\ValueObject\Sets;
+use App\Training\Domain\ValueObject\Side;
 use App\Training\Domain\ValueObject\VideoUrl;
+use App\Training\Domain\ValueObject\WorkoutEntry;
 use App\Training\Domain\ValueObject\WorkoutId;
 use App\Training\Domain\ValueObject\WorkoutPeriod;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -29,6 +36,13 @@ use PHPUnit\Framework\Attributes\UsesClass;
 /** Las últimas sesiones de quien pregunta, de la más reciente a la más antigua, 50 como mucho. */
 #[CoversClass(ListWorkouts::class)]
 #[UsesClass(WorkoutResponseDTO::class)]
+#[UsesClass(WorkoutEntryResponseDTO::class)]
+#[UsesClass(CompletedSetResponseDTO::class)]
+#[UsesClass(WorkoutEntry::class)]
+#[UsesClass(CompletedSet::class)]
+#[UsesClass(MarkedSet::class)]
+#[UsesClass(RepCount::class)]
+#[UsesClass(Side::class)]
 #[UsesClass(Workout::class)]
 #[UsesClass(WorkoutId::class)]
 #[UsesClass(WorkoutPeriod::class)]
@@ -47,13 +61,18 @@ use PHPUnit\Framework\Attributes\UsesClass;
 #[UsesClass(UUIDv7::class)]
 final class ListWorkoutsTest extends WorkoutUseCaseTestCase
 {
-    /** Guarda una sesión de esa rutina que empezó el día y la hora dados (formato de la base) y duró una hora. */
-    private function storeWorkout(string $routineId, string $owner, string $startedAt): void
+    /**
+     * Guarda una sesión de esa rutina que empezó el día y la hora dados (formato de la base) y duró una hora.
+     *
+     * @param list<MarkedSet> $marked
+     */
+    private function storeWorkout(string $routineId, string $owner, string $startedAt, array $marked = []): void
     {
         $routine = $this->routines->findByIdAndOwner(RoutineId::fromString($routineId), OwnerId::fromString($owner));
         self::assertNotNull($routine);
+        $exercises = $this->exercises->findByIdsAndOwner($routine->entries()->exerciseIds(), OwnerId::fromString($owner));
         $end = (new \DateTimeImmutable($startedAt))->modify('+1 hour')->format('Y-m-d H:i:s');
-        $this->workouts->save(Workout::record(WorkoutId::generate(), $routine, WorkoutPeriod::fromStored($startedAt, $end)));
+        $this->workouts->save(Workout::record(WorkoutId::generate(), $routine, $exercises, WorkoutPeriod::fromStored($startedAt, $end), $marked));
     }
 
     #[Test]
@@ -106,7 +125,7 @@ final class ListWorkoutsTest extends WorkoutUseCaseTestCase
     public function a_workout_whose_routine_was_deleted_keeps_its_name_without_routine(): void
     {
         $period = WorkoutPeriod::fromStored('2026-12-01 10:00:00', '2026-12-01 10:45:00');
-        $this->workouts->save(Workout::reconstitute(WorkoutId::generate(), OwnerId::fromString(self::ANA), null, RoutineName::fromString('Vieja'), $period));
+        $this->workouts->save(Workout::reconstitute(WorkoutId::generate(), OwnerId::fromString(self::ANA), null, RoutineName::fromString('Vieja'), $period, []));
 
         $list = (new ListWorkouts($this->workouts))->execute(self::ANA);
 
@@ -114,5 +133,26 @@ final class ListWorkoutsTest extends WorkoutUseCaseTestCase
         self::assertNull($list[0]->routineId());
         self::assertSame('Vieja', $list[0]->routineName());
         self::assertSame(45 * 60, $list[0]->durationSeconds());
+        self::assertSame([], $list[0]->entries());
+    }
+
+    #[Test]
+    public function each_workout_comes_with_its_entries_and_marked_sets(): void
+    {
+        $curl = $this->storeExercise(self::ANA, 'Curl', null, true);
+        $brazo = $this->storeRoutine(self::ANA, 'Brazo', [$curl]);
+        $this->storeWorkout($brazo, self::ANA, '2026-12-01 10:00:00', [
+            new MarkedSet(0, ExerciseId::fromString($curl), new CompletedSet(1, Side::Right, null)),
+            new MarkedSet(0, ExerciseId::fromString($curl), new CompletedSet(0, Side::Left, RepCount::create(10))),
+        ]);
+
+        $entries = (new ListWorkouts($this->workouts))->execute(self::ANA)[0]->entries();
+
+        self::assertCount(1, $entries);
+        self::assertSame([$curl, 'Curl', true, 3], [$entries[0]->exerciseId(), $entries[0]->exerciseName(), $entries[0]->unilateral(), $entries[0]->sets()]);
+        self::assertSame(
+            [[0, 'left', 10], [1, 'right', null]],
+            array_map(static fn(CompletedSetResponseDTO $s) => [$s->set(), $s->side(), $s->reps()], $entries[0]->completedSets()),
+        );
     }
 }

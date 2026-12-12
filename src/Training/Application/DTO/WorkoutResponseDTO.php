@@ -14,6 +14,8 @@ final class WorkoutResponseDTO {
         private readonly string $startedAt,
         private readonly string $endedAt,
         private readonly int $durationSeconds,
+        /** @var list<WorkoutEntryResponseDTO> */
+        private readonly array $entries,
     ){}
 
     public static function of(Workout $workout):self {
@@ -25,6 +27,7 @@ final class WorkoutResponseDTO {
             $period->startedAt()->format(self::ISO_UTC),
             $period->endedAt()->format(self::ISO_UTC),
             $period->durationSeconds(),
+            array_map(WorkoutEntryResponseDTO::of(...), $workout->entries()),
         );
     }
 
@@ -35,4 +38,6 @@ final class WorkoutResponseDTO {
     public function startedAt():string { return $this->startedAt; }
     public function endedAt():string { return $this->endedAt; }
     public function durationSeconds():int { return $this->durationSeconds; }
+    /** @return list<WorkoutEntryResponseDTO> vacía en las sesiones de antes de guardar las series */
+    public function entries():array { return $this->entries; }
 }

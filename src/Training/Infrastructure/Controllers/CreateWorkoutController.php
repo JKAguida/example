@@ -18,12 +18,14 @@ final class CreateWorkoutController implements RequiresAuthenticationInterface,H
     public function execute(): void {
         $data = $this->req->body();
         PayloadValidator::validate($data,['routineId','startedAt','endedAt']);
+        PayloadValidator::validateList($data,['completedSets']);
 
         $workout = $this->recordWorkout->execute(new RecordWorkoutRequestDTO(
             $this->req->userId(),
             $data['routineId'],
             $data['startedAt'],
             $data['endedAt'],
+            CompletedSetsJson::read($data['completedSets']),
         ));
         $response = new Response(
             msg: "Sesión guardada.",

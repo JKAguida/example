@@ -6,9 +6,18 @@ namespace Tests\Contracts\Training\Domain\Repository;
 
 use App\Training\Domain\Entity\Workout;
 use App\Training\Domain\Repository\WorkoutRepositoryInterface;
+use App\Training\Domain\ValueObject\CompletedSet;
+use App\Training\Domain\ValueObject\ExerciseId;
+use App\Training\Domain\ValueObject\ExerciseName;
 use App\Training\Domain\ValueObject\OwnerId;
+use App\Training\Domain\ValueObject\RepCount;
+use App\Training\Domain\ValueObject\RepRange;
 use App\Training\Domain\ValueObject\RoutineId;
 use App\Training\Domain\ValueObject\RoutineName;
+use App\Training\Domain\ValueObject\Sets;
+use App\Training\Domain\ValueObject\Side;
+use App\Training\Domain\ValueObject\Weight;
+use App\Training\Domain\ValueObject\WorkoutEntry;
 use App\Training\Domain\ValueObject\WorkoutId;
 use App\Training\Domain\ValueObject\WorkoutPeriod;
 use PHPUnit\Framework\Attributes\Test;
@@ -19,9 +28,10 @@ use Tests\Contracts\CatchesWhatIsThrown;
  * Contrato de WorkoutRepositoryInterface: los mismos casos contra el adaptador de MySQL (WorkoutRepositoryTest)
  * y contra el fake (InMemoryWorkoutRepositoryTest).
  *
- * Lo que se fija: una sesión vuelve entera (también sin rutina); el listado es solo del dueño, de la más reciente
- * a la más antigua por inicio (a igual inicio, el id mayor primero) y respeta el límite; y una sesión guardada no
- * se reescribe (guardar dos veces el mismo id falla).
+ * Lo que se fija: una sesión vuelve entera (también sin rutina, y con sus entradas y series hechas en orden); el
+ * listado es solo del dueño, de la más reciente a la más antigua por inicio (a igual inicio, el id mayor primero),
+ * cada sesión con sus propias entradas, y respeta el límite; y una sesión guardada no se reescribe (guardar dos veces
+ * el mismo id falla).
  */
 abstract class WorkoutRepositoryContractTestCase extends TestCase
 {
@@ -35,6 +45,8 @@ abstract class WorkoutRepositoryContractTestCase extends TestCase
     protected const W2 = '019aff3e-7c3d-7e4f-8a51-0000000000c2';
     protected const W3 = '019aff3e-7c3d-7e4f-8a51-0000000000c3';
     protected const W4 = '019aff3e-7c3d-7e4f-8a51-0000000000c4';
+    protected const PRESS = '019aff3e-7c3d-7e4f-8a51-000000000001';
+    protected const CURL = '019aff3e-7c3d-7e4f-8a51-000000000003';
 
     protected WorkoutRepositoryInterface $workouts;
 
@@ -45,6 +57,8 @@ abstract class WorkoutRepositoryContractTestCase extends TestCase
         $this->registerOwner(self::BETO);
         $this->registerRoutine(self::TORSO, self::ANA, 'Torso');
         $this->registerRoutine(self::DE_BETO, self::BETO, 'Pierna');
+        $this->registerExercise(self::PRESS, self::ANA, 'Press');
+        $this->registerExercise(self::CURL, self::ANA, 'Curl');
     }
 
     /** Un repositorio sin ninguna sesión guardada. */
@@ -56,7 +70,11 @@ abstract class WorkoutRepositoryContractTestCase extends TestCase
     /** Que la rutina exista donde haga falta (en MySQL, la clave foránea de la sesión). */
     abstract protected function registerRoutine(string $routineId, string $ownerId, string $name): void;
 
-    protected static function workout(string $id, string $owner, ?string $routine, string $name, string $start, string $end): Workout
+    /** Que el ejercicio exista donde haga falta (en MySQL, la clave foránea de las entradas de la sesión). */
+    abstract protected function registerExercise(string $exerciseId, string $ownerId, string $name): void;
+
+    /** @param list<WorkoutEntry> $entries */
+    protected static function workout(string $id, string $owner, ?string $routine, string $name, string $start, string $end, array $entries = []): Workout
     {
         return Workout::reconstitute(
             WorkoutId::fromString($id),
@@ -64,7 +82,29 @@ abstract class WorkoutRepositoryContractTestCase extends TestCase
             $routine === null ? null : RoutineId::fromString($routine),
             RoutineName::create($name),
             WorkoutPeriod::fromStored($start, $end),
+            $entries,
         );
+    }
+
+    /** @param list<array{int, Side, ?int}> $done serie, lado y repeticiones */
+    protected static function entry(?string $exercise, string $name, bool $unilateral, int $sets, int $min, int $max, ?float $kg, array $done = []): WorkoutEntry
+    {
+        return WorkoutEntry::create(
+            $exercise === null ? null : ExerciseId::fromString($exercise), ExerciseName::create($name), $unilateral,
+            Sets::create($sets), RepRange::create($min, $max), $kg === null ? null : Weight::fromKg($kg),
+            array_map(static fn(array $s) => new CompletedSet($s[0], $s[1], $s[2] === null ? null : RepCount::create($s[2])), $done),
+        );
+    }
+
+    /** @return list<string> cada entrada como "ejercicio nombre uni series min-max kg | serie lado reps, …" */
+    protected static function describe(Workout $workout): array
+    {
+        return array_map(static fn(WorkoutEntry $e) => sprintf(
+            '%s %s %s %d %d-%d %s | %s',
+            $e->exerciseId()?->value() ?? 'null', $e->exerciseName()->value(), $e->isUnilateral() ? 'uni' : 'bi',
+            $e->sets()->value(), $e->reps()->min(), $e->reps()->max(), $e->weight()?->hundredths() ?? 'null',
+            implode(', ', array_map(static fn(CompletedSet $s) => $s->setIndex() . ' ' . $s->side()->value . ' ' . ($s->reps()?->value() ?? '-'), $e->completedSets())),
+        ), $workout->entries());
     }
 
     /** @return list<string> "id inicio" de cada sesión del listado, en orden */
@@ -97,6 +137,47 @@ abstract class WorkoutRepositoryContractTestCase extends TestCase
         self::assertSame('2026-12-07 16:30:00', $found[0]->period()->startedAt()->format('Y-m-d H:i:s'));
         self::assertSame('2026-12-07 17:22:10', $found[0]->period()->endedAt()->format('Y-m-d H:i:s'));
         self::assertSame('UTC', $found[0]->period()->startedAt()->getTimezone()->getName());
+        self::assertSame([], $found[0]->entries());
+    }
+
+    #[Test]
+    public function a_saved_workout_comes_back_with_its_entries_and_sets_in_order(): void
+    {
+        $this->workouts->save(self::workout(self::W1, self::ANA, self::TORSO, 'Torso', '2026-12-07 16:30:00', '2026-12-07 17:22:10', [
+            self::entry(self::CURL, 'Curl', true, 3, 8, 12, 12.5, [[2, Side::Left, null], [0, Side::Right, 9], [0, Side::Left, 10]]),
+            self::entry(self::PRESS, 'Press', false, 4, 6, 6, null, []),
+            self::entry(null, 'Remo que ya no está', false, 2, 10, 15, 40, [[1, Side::Both, 100], [0, Side::Both, 1]]),
+        ]));
+
+        $found = $this->workouts->latestByOwner(OwnerId::fromString(self::ANA), 10);
+
+        self::assertSame([
+            self::CURL . ' Curl uni 3 8-12 1250 | 0 left 10, 0 right 9, 2 left -',
+            self::PRESS . ' Press bi 4 6-6 null | ',
+            'null Remo que ya no está bi 2 10-15 4000 | 0 both 1, 1 both 100',
+        ], self::describe($found[0]));
+    }
+
+    #[Test]
+    public function each_listed_workout_comes_with_its_own_entries(): void
+    {
+        $this->workouts->save(self::workout(self::W1, self::ANA, self::TORSO, 'Torso', '2026-12-01 10:00:00', '2026-12-01 11:00:00', [
+            self::entry(self::PRESS, 'Press', false, 3, 8, 12, null, [[0, Side::Both, 8]]),
+        ]));
+        $this->workouts->save(self::workout(self::W2, self::ANA, self::TORSO, 'Torso', '2026-12-02 10:00:00', '2026-12-02 11:00:00', [
+            self::entry(self::CURL, 'Curl', true, 2, 10, 10, null, [[1, Side::Right, 7]]),
+            self::entry(self::PRESS, 'Press', false, 3, 8, 12, null, [[2, Side::Both, 9]]),
+        ]));
+        $this->workouts->save(self::workout(self::W3, self::ANA, self::TORSO, 'Torso', '2026-12-03 10:00:00', '2026-12-03 11:00:00'));
+
+        $found = $this->workouts->latestByOwner(OwnerId::fromString(self::ANA), 10);
+
+        self::assertSame([[], [
+            self::CURL . ' Curl uni 2 10-10 null | 1 right 7',
+            self::PRESS . ' Press bi 3 8-12 null | 2 both 9',
+        ], [
+            self::PRESS . ' Press bi 3 8-12 null | 0 both 8',
+        ]], array_map(self::describe(...), $found));
     }
 
     #[Test]

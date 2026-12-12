@@ -147,6 +147,11 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
 - **Migración `012`** (2026-12-11): añade `unilateral` a `training_exercises` (`TINYINT(1) NOT NULL DEFAULT 0`:
   los ejercicios que ya había quedan bilaterales). Va después de la `009`. Sin ella todas las rutas de ejercicios y
   de rutinas dan 500 (el adaptador lee la columna). **Sin aplicar todavía en la base de este equipo**
+- **Migración `013`** (2026-12-12): crea `training_workout_entries` (la copia de cada entrada de la rutina en una
+  sesión) y `training_workout_sets` (las series hechas, con su lado y sus repeticiones). Va después de la `011` y la
+  `012`. Sin ella guardar una sesión y pedir las últimas dan 500. Las sesiones guardadas antes no tienen entradas y
+  la página las pinta sin desplegable. Con ella, borrar un ejercicio deja sus entradas de sesión sin `exerciseId`
+  (`SET NULL`), con su nombre. **Sin aplicar todavía en la base de este equipo**
 - `composer.json` declara PHP ≥ 8.1 y las extensiones que se usan (`mbstring`, `openssl`, `pdo_mysql`; en
   desarrollo `curl`): `composer install` avisa si falta alguna. PHPUnit corre en UTC (`phpunit.xml`), venga
   como venga el `php.ini`
@@ -167,7 +172,7 @@ UNION ALL SELECT 'refresh_tokens.userId', COUNT(*) FROM refresh_tokens WHERE NOT
 
 ---
 
-## Estado (último commit: 2026-12-07)
+## Estado (último commit: 2026-12-11)
 
 **Bounded Context Auth — TERMINADO.** Identidad, roles y autorización completos, con frontend funcionando end-to-end.
 
@@ -540,11 +545,11 @@ pospuesto y lo hecho.
 **Orden propuesto el 2026-12-04 (sin aprobar todavía por el usuario):** pendientes del guard (cerrados el
 2026-12-05) → terminar la vista de perfil (escrita el 2026-12-05) → tests automatizados (casos de uso, repositorios y capa HTTP, el 2026-12-07) → Training.
 
-**Bounded context Training — CINCO ENTREGAS ESCRITAS (2026-12-07 y 2026-12-11), falta la revisión del usuario.**
+**Bounded context Training — SEIS ENTREGAS ESCRITAS (2026-12-07, 2026-12-11 y 2026-12-12), falta la revisión del usuario.**
 Rutinas de ejercicio con ejercicios propios de cada usuario. Las decisiones están en Decisiones → Training.
 Entregas: 1) "Mis ejercicios", backend y front; 2) rutinas, backend; 3) páginas de rutinas; 4) entrenar una
 rutina (cronómetro, series marcadas y duración guardada); 5) ejercicios unilaterales; 6) guardar las series hechas
-y sus repeticiones (planeada el 2026-12-11, sin escribir).
+y sus repeticiones.
 
 - **Entrega 1 escrita (2026-12-07), falta la revisión del usuario.** CRUD de "Mis ejercicios": dominio,
   cuatro casos de uso, `ExerciseRepository`, migración `009`, cuatro rutas protegidas, la página
@@ -601,7 +606,7 @@ y sus repeticiones (planeada el 2026-12-11, sin escribir).
   nombres de rutina en el log. La página se probó en Node con un navegador de mentira y un reloj falso
   (`tests/frontend/workout.test.mjs`, 67 comprobaciones desde el 2026-12-08). **Falta**: aplicar la `011` y recorrer la página
   en el móvil y en el ordenador (vista dividida, cronómetro fijo arriba al bajar, pantalla que no se apaga)
-- **Entrega 5 escrita (2026-12-11, en `main` sin commit), falta la revisión del usuario.** Ejercicios
+- **Entrega 5 escrita (2026-12-11, commit `44ece94` del usuario), falta recorrerla en el navegador.** Ejercicios
   unilaterales (ver Decisiones → Training): `Exercise` con `unilateral`, migración `012`,
   `PayloadValidator::validateBool()`, el campo en el alta, el cambio, el listado de ejercicios y el ejercicio de
   cada entrada de `GET /training/routines`; en el front, la casilla y la etiqueta en "Mis ejercicios", el aviso
@@ -613,6 +618,32 @@ y sus repeticiones (planeada el 2026-12-11, sin escribir).
   sentidos; el ejercicio de otro usuario 404; la rutina guarda 4 series y su listado trae `unilateral`, que
   cambia al editar el ejercicio. Ningún 5xx tras arrancar. **Falta**: aplicar la `012` (y antes 009-011) y
   recorrer las tres páginas en el navegador con una cuenta de verdad
+- **Entrega 6 escrita (2026-12-12, en `main` sin commit), falta la revisión del usuario.** Guardar las series hechas
+  y sus repeticiones (ver Decisiones → Training → "Qué se guarda"): en el dominio `RepCount`, el enum `Side`,
+  `CompletedSet`, `MarkedSet`, `WorkoutEntry` y `Workout` con sus entradas; `RecordWorkout` carga también los
+  ejercicios de la rutina; migración `013`; `CompletedSetsJson` y `completedSets` obligatorio en
+  `POST /training/workouts/create`; las entradas en la respuesta y en `GET /training/workouts`. En el front, un campo
+  de repeticiones junto a cada casilla, `completedSets` al guardar y el historial plegable. Tests primero en cada
+  pieza; mutaciones: 46 en el backend y 32 en el front. Las que sobrevivieron al principio destaparon tests débiles
+  (dos casillas que fallaban por el lado y no por lo que querían probar, y dos comprobaciones que faltaban en el
+  front) y se arreglaron. Queda una equivalente: quitar el `ORDER BY` de las entradas, porque InnoDB ya las da en el
+  orden de la clave primaria; se deja porque SQL no lo garantiza. Probado en una copia de la API (puerto 8001, base
+  `_wt_workout_sets` con 001-013, llaves nuevas, SMTP de relleno, dos usuarios inventados y confirmados con SQL; la
+  base y la copia se borraron al terminar), 31 casos:
+  - guardar con series y repeticiones (unilateral y bilateral) da 201 y la respuesta y el listado traen las
+    entradas copiadas con las series ordenadas; sin casillas, 201 con las entradas y ninguna serie;
+  - dan 400 `INVALID_INPUT`: lado en un bilateral, sin lado en un unilateral, entrada 2 o -1, serie 3, otro
+    ejercicio en esa entrada, id mal escrito, casilla repetida, reps 0, 101, `"10"` o 10.5, lado `"both"`, `entry`
+    como texto, una casilla que es un texto y `completedSets` como objeto; sin `completedSets`, 400
+    `INCOMPLETE_PAYLOAD`; ninguno guarda nada;
+  - cambiar después el ejercicio (nombre y a bilateral) y la rutina no cambia la sesión guardada; una pestaña con
+    la rutina vieja da 400 y con la nueva 201;
+  - otro usuario no ve las sesiones y con la rutina ajena recibe 404; borrar la rutina y el ejercicio deja la
+    sesión sin rutina y la entrada sin ejercicio, con sus nombres y series.
+
+  Ningún 5xx, y ningún nombre ni email en el log. La página se probó en Node (`workout.test.mjs`, 109
+  comprobaciones). **Falta**: aplicar la `013` (y antes 009-012) y recorrer la página en el móvil: marcar, escribir
+  repeticiones, recargar, una repetición inválida (en rojo y no deja terminar), terminar y desplegar el historial
 
 ---
 
@@ -639,13 +670,14 @@ src/
     Infrastructure/   Controllers (uno por ruta), Persistence, Security (JWT, Argon2id),
                       EventListener, Router, Middleware, Di
   Training/
-    Domain/           Exercise, Routine (con RoutineEntries) y Workout (con WorkoutPeriod)
+    Domain/           Exercise, Routine (con RoutineEntries) y Workout (con WorkoutPeriod y
+                      WorkoutEntry, que lleva sus CompletedSet)
                       + sus VOs (OwnerId propio, sin importar Auth), repositorios
                       (interfaces), excepciones
     Application/      UseCase (Create/List/Update/Delete de Exercise y de Routine;
                       RecordWorkout y ListWorkouts), Service (RoutineEntriesOfOwner), DTO
     Infrastructure/   Controllers (uno por ruta, + ExerciseJson, RoutineJson,
-                      RoutineEntriesJson, WorkoutJson), Persistence, Router, Di
+                      RoutineEntriesJson, CompletedSetsJson, WorkoutJson), Persistence, Router, Di
 
 public/index.php      bootstrap HTTP
 bin/cli.php           bootstrap CLI (seed-roles, create-admin, purge-expired-tokens)
@@ -814,6 +846,7 @@ distintas determinó cuántas excepciones crear.
 | nombre de rutina que el usuario ya usa (Training) | 409 | UNIQUE_EXCEPTION |
 | ejercicio de una entrada que no existe o es ajeno (Training) | 400 | INVALID_INPUT (colapsados) |
 | sesión con fechas mal escritas o que no tienen sentido (Training) | 400 | INVALID_INPUT |
+| casilla de una sesión con un valor que no vale o que no cuadra con la rutina guardada (Training) | 400 | INVALID_INPUT |
 | borrar un ejercicio que está en rutinas (Training) | 409 | EXERCISE_IN_USE (+ nombres en `data.routines`) |
 | no autorizado | 403 | NOT_AUTHORIZED |
 | dato corrupto / config / inesperado | 500 | CORRUPTED_DATA / BAD_CONFIGURATION / SERVER_ERROR (msg genérico + log) |
@@ -1217,13 +1250,22 @@ Principios que sostienen esa tabla:
     descartó que el servidor marque inicio y fin con dos peticiones (hace falta red al empezar y una sesión
     abandonada se queda abierta en la base)
   - **Qué se guarda**: el agregado `Workout`, con dueño, rutina, una **copia del nombre de la rutina**, inicio y
-    fin (la duración se calcula). Las casillas no se guardan. Nace de la rutina (`Workout::record()`), que le da
-    el dueño: no puede ser de otro. No cambia después de guardarse (el repositorio solo inserta).
-    **Cambia con la entrega 6** (decidido por el usuario el 2026-12-11, sin escribir todavía): se guardarán las
-    casillas marcadas con sus repeticiones (1-100, opcionales), y la sesión copiará todas las entradas de la
-    rutina tal como eran ese día (nombre del ejercicio, si era unilateral, `exerciseId` nulable, lo planeado). El
-    navegador manda `{entry, set, side, exerciseId, reps}` por casilla y el servidor comprueba que coincide con la
-    rutina (si no, 400). Historial plegable en la página. Migración `013`
+    fin (la duración se calcula), y desde la entrega 6 (decidido por el usuario el 2026-12-11) **una copia de
+    todas las entradas de la rutina tal como eran ese día** (`WorkoutEntry`: `exerciseId` nulable, nombre del
+    ejercicio, si era unilateral, series, rango y peso planeados) **con las casillas marcadas** (`CompletedSet`:
+    serie, lado y repeticiones de 1 a 100 u omitidas). Hasta entonces las casillas no se guardaban. Nace de la rutina
+    (`Workout::record()`), que le da el dueño: no puede ser de otro. No cambia después de guardarse (el repositorio
+    solo inserta). Dos tablas nuevas (migración `013`; la `011` no se tocó); borrar el ejercicio deja la entrada sin
+    `exerciseId` (`SET NULL`) y con su nombre
+  - **El navegador manda `{entry, set, side, exerciseId, reps}` por casilla marcada** (`completedSets`) y nunca
+    nombres. El servidor arma la copia desde la rutina y los ejercicios guardados y comprueba que en la posición
+    `entry` está ese `exerciseId`, que la serie existe, el lado y que ninguna se repite: si no cuadra (la rutina o el
+    ejercicio cambiaron mientras se entrenaba), 400 `INVALID_INPUT` y no se guarda nada. Se puede guardar sin
+    casillas. `side` es `"left"`/`"right"` en un unilateral y `null` en un bilateral (en la base `ENUM('both',
+    'left','right')`, dentro de la clave primaria). Las repeticiones se escriben solo en una casilla marcada
+  - **Historial plegable** en la página: "fecha · duración · 14/16 series" (cuenta casillas: 4 series unilaterales
+    son 8) y, al desplegar, una línea por ejercicio ("Curl: izq 10, — · der 10, 8"; — es una serie marcada sin
+    repeticiones). Una sesión sin entradas (de antes de la `013`) sale solo con la línea
   - **Borrar una rutina no borra sus sesiones**: `routineId` pasa a NULL (`ON DELETE SET NULL`) y la copia del
     nombre mantiene el historial. Borrar la cuenta sí las borra (`CASCADE`). Se descartaron `CASCADE` desde
     la rutina (se pierde el historial) y `RESTRICT` (no se podría borrar una rutina ya entrenada)
@@ -1243,8 +1285,23 @@ Principios que sostienen esa tabla:
   exigido: el de `Date.prototype.toISOString()`, con segundos y `Z` (sin desfase); la fracción de segundo se
   descarta, porque se guarda al segundo. Las fechas imposibles (30 de febrero, 24:00) se rechazan
   comprobando que al volver a escribir la fecha sale lo mismo
+- Decidido por Claude (revisable), al guardar las series (entrega 6, 2026-12-12):
+  - posiciones de entrada y de serie **desde 0** en el JSON y en la base; la página muestra +1. `completedSets` es
+    **obligatorio** (puede ser `[]`), como `unilateral`, porque front y API se despliegan juntos; dentro de cada
+    casilla, `side` y `reps` pueden faltar (cuentan como `null`), como `weightKg` en las entradas de una rutina;
+  - los tipos y rangos de las casillas se miran **antes de abrir la transacción**, como las fechas; que cuadren con
+    la rutina, ya dentro, en `Workout::record()`. Un ejercicio de la rutina que no se puede cargar como del dueño
+    (no debería: la clave foránea lo impide) es `CorruptedPersistedDataException` en el caso de uso; si quien llama
+    a `Workout::record()` no le pasa todos los ejercicios, `LogicException` (error de programación);
+  - `GET /training/workouts` trae las entradas de las 50 sesiones con dos consultas más (`IN`), no dos por sesión;
+  - en `localStorage` las repeticiones se guardan **como texto, tal como se escribieron** (`reps: {"0-2-L": "10"}`),
+    para que una recarga no pierda lo que todavía no vale; una sesión guardada sin `reps` sigue valiendo. Las que no
+    valen (fuera de 1-100, con decimales) se pintan en rojo con `aria-invalid` y **no dejan terminar ni reintentar**:
+    se avisa antes de pedir confirmación, así la sesión sigue en marcha. Vacío no es inválido. Límite conocido: en un
+    `type="number"` el navegador entrega `""` si se teclean letras, así que eso cuenta como "sin repeticiones";
+  - el aviso de `INVALID_INPUT` al guardar menciona que la rutina pudo cambiar mientras se entrenaba.
 - Decidido por Claude (revisable), en el front de entrenar:
-  - la sesión en curso (inicio, fin pendiente de guardar, descanso y series marcadas) va en `localStorage`,
+  - la sesión en curso (inicio, fin pendiente de guardar, descanso, series marcadas y sus repeticiones) va en `localStorage`,
     una clave por rutina (`workoutJKApp:<id>`), y se valida por estructura al leerla: si no vale, se
     descarta. No se borra al cerrar sesión: solo lleva fechas y posiciones de series, y otra cuenta no puede
     abrir esa rutina;

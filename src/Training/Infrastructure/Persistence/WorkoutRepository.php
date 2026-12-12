@@ -1,27 +1,45 @@
 <?php
 
 namespace App\Training\Infrastructure\Persistence;
+use App\Shared\Domain\Exception\CorruptedPersistedDataException;
 use App\Training\Domain\Entity\Workout;
 use App\Training\Domain\Repository\WorkoutRepositoryInterface;
+use App\Training\Domain\ValueObject\CompletedSet;
+use App\Training\Domain\ValueObject\ExerciseId;
+use App\Training\Domain\ValueObject\ExerciseName;
 use App\Training\Domain\ValueObject\OwnerId;
+use App\Training\Domain\ValueObject\RepCount;
+use App\Training\Domain\ValueObject\RepRange;
 use App\Training\Domain\ValueObject\RoutineId;
 use App\Training\Domain\ValueObject\RoutineName;
+use App\Training\Domain\ValueObject\Sets;
+use App\Training\Domain\ValueObject\Side;
+use App\Training\Domain\ValueObject\Weight;
+use App\Training\Domain\ValueObject\WorkoutEntry;
 use App\Training\Domain\ValueObject\WorkoutId;
 use App\Training\Domain\ValueObject\WorkoutPeriod;
 use PDO;
 
 /**
- * Las sesiones en training_workouts. Las fechas van como texto sin zona ("Y-m-d H:i:s"): la conexión está en UTC
+ * Las sesiones en training_workouts, sus entradas en training_workout_entries y las series hechas en
+ * training_workout_sets. Las fechas van como texto sin zona ("Y-m-d H:i:s"): la conexión está en UTC
  * (MySqlConnection), así que se guarda el instante que dice la app.
  *
+ * Con las emulated prepares de PDO los números llegan como texto ("3"), y DECIMAL siempre ("22.50").
+ *
  * @phpstan-type WorkoutRow array{workoutId:string,ownerId:string,routineId:?string,routineName:string,startedAt:string,endedAt:string}
+ * @phpstan-type EntryRow array{workoutId:string,position:int|string,exerciseId:?string,exerciseName:string,unilateral:int|string,sets:int|string,repsMin:int|string,repsMax:int|string,weightKg:?string}
+ * @phpstan-type SetRow array{workoutId:string,position:int|string,setIndex:int|string,side:string,reps:int|string|null}
  */
 final class WorkoutRepository implements WorkoutRepositoryInterface {
     private const DATE = 'Y-m-d H:i:s';
 
     public function __construct(private readonly PDO $pdo){}
 
-    /** Solo inserta: una sesión guardada no cambia, y la clave primaria rechaza un id repetido. */
+    /**
+     * Solo inserta: una sesión guardada no cambia, y la clave primaria rechaza un id repetido (antes de escribir
+     * ninguna entrada). Va dentro de la transacción de quien llama: si falla a medias, se deshace entera.
+     */
     public function save(Workout $workout):void {
         $period = $workout->period();
         $this->pdo->prepare(
@@ -35,6 +53,39 @@ final class WorkoutRepository implements WorkoutRepositoryInterface {
             "startedAt"=>$period->startedAt()->format(self::DATE),
             "endedAt"=>$period->endedAt()->format(self::DATE),
         ]);
+
+        $insertEntry = $this->pdo->prepare(
+            "INSERT INTO training_workout_entries (workoutId, position, exerciseId, exerciseName, unilateral, sets, repsMin, repsMax, weightKg)
+             VALUES (:workoutId, :position, :exerciseId, :exerciseName, :unilateral, :sets, :repsMin, :repsMax, :weightKg)"
+        );
+        $insertSet = $this->pdo->prepare(
+            "INSERT INTO training_workout_sets (workoutId, position, setIndex, side, reps)
+             VALUES (:workoutId, :position, :setIndex, :side, :reps)"
+        );
+        foreach ($workout->entries() as $position => $entry) {
+            $weight = $entry->weight();
+            $insertEntry->execute([
+                "workoutId"=>$workout->id()->value(),
+                "position"=>$position,
+                "exerciseId"=>$entry->exerciseId()?->value(),
+                "exerciseName"=>$entry->exerciseName()->value(),
+                "unilateral"=>$entry->isUnilateral() ? 1 : 0,
+                "sets"=>$entry->sets()->value(),
+                "repsMin"=>$entry->reps()->min(),
+                "repsMax"=>$entry->reps()->max(),
+                // Las centésimas, escritas como DECIMAL(6,2): sin pasar por la coma flotante.
+                "weightKg"=>$weight === null ? null : sprintf('%d.%02d', intdiv($weight->hundredths(), 100), $weight->hundredths() % 100),
+            ]);
+            foreach ($entry->completedSets() as $set) {
+                $insertSet->execute([
+                    "workoutId"=>$workout->id()->value(),
+                    "position"=>$position,
+                    "setIndex"=>$set->setIndex(),
+                    "side"=>$set->side()->value,
+                    "reps"=>$set->reps()?->value(),
+                ]);
+            }
+        }
     }
 
     public function latestByOwner(OwnerId $ownerId, int $limit):array {
@@ -49,21 +100,83 @@ final class WorkoutRepository implements WorkoutRepositoryInterface {
         $stmt->execute();
         /** @var list<WorkoutRow> $rows */
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+        if ($rows === []) return [];
 
-        return array_map(self::reconstitute(...), $rows);
+        // Dos consultas más para todas las sesiones a la vez, no dos por sesión.
+        $ids = array_column($rows, 'workoutId');
+        $in = implode(', ', array_fill(0, count($ids), '?'));
+        /** @var list<EntryRow> $entryRows */
+        $entryRows = $this->select(
+            "SELECT workoutId, position, exerciseId, exerciseName, unilateral, sets, repsMin, repsMax, weightKg
+             FROM training_workout_entries WHERE workoutId IN ($in) ORDER BY workoutId, position", $ids
+        );
+        /** @var list<SetRow> $setRows */
+        $setRows = $this->select(
+            "SELECT workoutId, position, setIndex, side, reps FROM training_workout_sets WHERE workoutId IN ($in)", $ids
+        );
+
+        $setsByEntry = [];
+        foreach ($setRows as $set) {
+            $setsByEntry[$set['workoutId'] . '#' . $set['position']][] = new CompletedSet(
+                (int) $set['setIndex'],
+                Side::fromString($set['side']),
+                $set['reps'] === null ? null : RepCount::fromStored((int) $set['reps']),
+            );
+        }
+        $entriesByWorkout = [];
+        foreach ($entryRows as $entry) {
+            $entriesByWorkout[$entry['workoutId']][] = self::entry($entry, $setsByEntry[$entry['workoutId'] . '#' . $entry['position']] ?? []);
+        }
+
+        return array_map(fn(array $row) => self::reconstitute($row, $entriesByWorkout[$row['workoutId']] ?? []), $rows);
+    }
+
+    /**
+     * @param list<string> $params
+     * @return list<array<string, mixed>>
+     */
+    private function select(string $sql, array $params):array {
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        /** @var list<array<string, mixed>> */
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    }
+
+    /**
+     * @param EntryRow $row
+     * @param list<CompletedSet> $sets
+     * @throws CorruptedPersistedDataException si la fila no cumple las reglas
+     */
+    private static function entry(array $row, array $sets):WorkoutEntry {
+        $unilateral = match ((string) $row['unilateral']) {
+            '0' => false,
+            '1' => true,
+            default => throw new CorruptedPersistedDataException("Una entrada de sesión guardada tiene en unilateral un valor que no es 0 ni 1"),
+        };
+        return WorkoutEntry::fromStored(
+            $row['exerciseId'] === null ? null : ExerciseId::fromString($row['exerciseId']),
+            ExerciseName::fromString($row['exerciseName']),
+            $unilateral,
+            Sets::fromStored((int) $row['sets']),
+            RepRange::fromStored((int) $row['repsMin'], (int) $row['repsMax']),
+            $row['weightKg'] === null ? null : Weight::fromStored($row['weightKg']),
+            $sets,
+        );
     }
 
     /**
      * @param WorkoutRow $row
-     * @throws \App\Shared\Domain\Exception\CorruptedPersistedDataException si la fila no cumple las reglas
+     * @param list<WorkoutEntry> $entries
+     * @throws CorruptedPersistedDataException si la fila no cumple las reglas
      */
-    private static function reconstitute(array $row):Workout {
+    private static function reconstitute(array $row, array $entries):Workout {
         return Workout::reconstitute(
             WorkoutId::fromString($row['workoutId']),
             OwnerId::fromString($row['ownerId']),
             $row['routineId'] === null ? null : RoutineId::fromString($row['routineId']),
             RoutineName::fromString($row['routineName']),
             WorkoutPeriod::fromStored($row['startedAt'], $row['endedAt']),
+            $entries,
         );
     }
 }

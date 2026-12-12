@@ -8,6 +8,8 @@ final class RecordWorkoutRequestDTO {
         private readonly string $routineId,
         private readonly string $startedAt,
         private readonly string $endedAt,
+        /** @var list<CompletedSetRequestDTO> */
+        private readonly array $completedSets,
     ){}
 
     public function ownerId():string { return $this->ownerId; }
@@ -15,4 +17,6 @@ final class RecordWorkoutRequestDTO {
     /** ISO 8601 en UTC, como lo manda el navegador */
     public function startedAt():string { return $this->startedAt; }
     public function endedAt():string { return $this->endedAt; }
+    /** @return list<CompletedSetRequestDTO> las casillas marcadas, en cualquier orden */
+    public function completedSets():array { return $this->completedSets; }
 }
