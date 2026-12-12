@@ -14,10 +14,12 @@ use App\Training\Infrastructure\Controllers\ListRoutinesController;
 use App\Training\Infrastructure\Controllers\UpdateRoutineController;
 use App\Training\Infrastructure\Controllers\CreateWorkoutController;
 use App\Training\Infrastructure\Controllers\ListWorkoutsController;
+use App\Training\Infrastructure\Controllers\GetTrainingStatsController;
 
 /**
  * Todo en Training es de un usuario: todas las rutas llevan CheckAuthMiddleware. Las rutas son fijas; el id
- * de un ejercicio o de una rutina va en el cuerpo del POST, no en la URL.
+ * de un ejercicio o de una rutina va en el cuerpo del POST, no en la URL. La única con query es la de las
+ * estadísticas, que lleva la zona horaria (un GET no tiene cuerpo).
  *
  * Usa el middleware de Auth: la infraestructura de un contexto puede apoyarse en la de otro (el dominio de
  * Training no sabe nada de Auth).
@@ -39,6 +41,11 @@ final class TrainingRouter {
             ],
             "/training/workouts" => [
                 "controller" => ListWorkoutsController::class,
+                "middlewares" => [CheckAuthMiddleware::class]
+            ],
+            // La zona horaria va en la query (?timeZone=…): el Router compara la ruta sin ella.
+            "/training/stats" => [
+                "controller" => GetTrainingStatsController::class,
                 "middlewares" => [CheckAuthMiddleware::class]
             ],
         ],

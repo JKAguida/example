@@ -8,8 +8,8 @@ export const PATHS_NAVIGATION = [
         title:'Mis rutinas',
     },
     {
-        path:'#',
-        title:'Link 3',
+        path:'/Training/Stats/stats.html',
+        title:'Estadísticas',
     }
 ]
 export class Navigation extends HTMLElement {

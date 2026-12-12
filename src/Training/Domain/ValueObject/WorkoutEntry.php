@@ -72,6 +72,8 @@ final class WorkoutEntry {
     /** Si lo era ese día: entonces las series eran por lado */
     public function isUnilateral() : bool { return $this->unilateral; }
     public function sets() : Sets { return $this->sets; }
+    /** Las casillas que tenía ese día: las series planeadas, por dos si era unilateral (una por lado) */
+    public function plannedSets() : int { return $this->sets->value() * ($this->unilateral ? 2 : 1); }
     public function reps() : RepRange { return $this->reps; }
     public function weight() : ?Weight { return $this->weight; }
     /** @return list<CompletedSet> por serie, y la izquierda antes que la derecha */

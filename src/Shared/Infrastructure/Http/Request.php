@@ -8,7 +8,7 @@ final class Request{
     
     /**
      * @param ?array<string,mixed> $body
-     * @param ?array<string,string> $query
+     * @param ?array<string,mixed> $query lo de $_GET: con ?a[]=x, un valor es una lista
      */
     private function __construct(
         private readonly string $method,
@@ -48,7 +48,7 @@ final class Request{
 
     /**
      * @param ?array<string,mixed> $body
-     * @param ?array<string,string> $query
+     * @param ?array<string,mixed> $query lo de $_GET: con ?a[]=x, un valor es una lista
      */
     public static function reconstitute(
         string $method,
@@ -82,7 +82,7 @@ final class Request{
      */
     public function body():?array {return $this->body; }
     /**
-     * @return ?array<string,string> 
+     * @return ?array<string,mixed> no siempre texto: con ?a[]=x, PHP da una lista (lo comprueba PayloadValidator)
      */
     public function query():?array {return $this->query; }
     public function ip():string {return $this->ip; }

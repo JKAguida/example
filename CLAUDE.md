@@ -66,11 +66,11 @@ dominio (value objects y entidades), los quince casos de uso de Auth, `CreateUse
 repositorios de MySQL y `TransactionManager`, la capa HTTP (`Request`, `Response`, `PayloadValidator`,
 `HandlerExceptions`, `CookieManager`, `CORSMiddleware`, routers, `CheckAuthMiddleware` y los doce
 controllers), los cuatro listeners de correo, el mensaje que
-arma `SmtpMailer` y `PasswordHash`. De Training (desde el 2026-12-07): su dominio, sus diez casos de uso
-(ejercicios, rutinas y sesiones) con `RoutineEntriesOfOwner`, `ExerciseRepository`, `RoutineRepository`,
-`WorkoutRepository`, `TrainingRouter` y sus diez controllers. Del front, en Node (`composer test-frontend`): el
+arma `SmtpMailer` y `PasswordHash`. De Training (desde el 2026-12-07): su dominio, sus once casos de uso
+(ejercicios, rutinas, sesiones y estadísticas) con `RoutineEntriesOfOwner`, `ExerciseRepository`, `RoutineRepository`,
+`WorkoutRepository`, `TrainingRouter` y sus once controllers. Del front, en Node (`composer test-frontend`): el
 guard de `api.js`, el candado del refresh, el token de los enlaces y las páginas de confirmar cuenta,
-ejercicios, rutinas y entrenar. Lo demás se prueba levantando la app.
+ejercicios, rutinas, entrenar y estadísticas. Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -198,7 +198,7 @@ PHPStan nivel 7 sin errores                      ✓
 - Hecho: componentes `jk-header`, `jk-footer` y `jk-navigation`, y el guard `me()` en `frontend/shared/api.js`
 - Falta: que el usuario recorra el ciclo con su cuenta contra la API real. Todo lo que depende de una
   sesión iniciada solo se probó contra una API falsa, porque Claude no tiene cuenta. `jk-navigation` enlaza
-  "Mis ejercicios" y "Mis rutinas"; el tercer enlace sigue siendo de relleno (`#`)
+  "Mis ejercicios", "Mis rutinas" y, desde el 2026-12-12, "Estadísticas" (era un enlace de relleno, `#`)
 - Hecho el 2026-12-05: estilos del header, footer y perfil, con menú de hamburguesa por debajo de 768px
 - Hecho el 2026-12-05: `me.js` pinta nombre, apellidos, email y roles en `<main>`
 - Hecho el 2026-12-05: tras un login correcto se va a `/Auth/Me/me.html` (constante `HOME_PAGE` en
@@ -548,11 +548,11 @@ pospuesto y lo hecho.
 **Orden propuesto el 2026-12-04 (sin aprobar todavía por el usuario):** pendientes del guard (cerrados el
 2026-12-05) → terminar la vista de perfil (escrita el 2026-12-05) → tests automatizados (casos de uso, repositorios y capa HTTP, el 2026-12-07) → Training.
 
-**Bounded context Training — SIETE ENTREGAS ESCRITAS (2026-12-07, 2026-12-11 y 2026-12-12), falta la revisión del usuario.**
+**Bounded context Training — OCHO ENTREGAS ESCRITAS (2026-12-07, 2026-12-11 y 2026-12-12), falta la revisión del usuario.**
 Rutinas de ejercicio con ejercicios propios de cada usuario. Las decisiones están en Decisiones → Training.
 Entregas: 1) "Mis ejercicios", backend y front; 2) rutinas, backend; 3) páginas de rutinas; 4) entrenar una
 rutina (cronómetro, series marcadas y duración guardada); 5) ejercicios unilaterales; 6) guardar las series hechas
-y sus repeticiones; 7) el peso real de cada serie.
+y sus repeticiones; 7) el peso real de cada serie; 8) estadísticas y rachas.
 
 - **Entrega 1 escrita (2026-12-07), falta la revisión del usuario.** CRUD de "Mis ejercicios": dominio,
   cuatro casos de uso, `ExerciseRepository`, migración `009`, cuatro rutas protegidas, la página
@@ -647,7 +647,7 @@ y sus repeticiones; 7) el peso real de cada serie.
   Ningún 5xx, y ningún nombre ni email en el log. La página se probó en Node (`workout.test.mjs`, 109
   comprobaciones). **Falta**: aplicar la `013` (y antes 009-012) y recorrer la página en el móvil: marcar, escribir
   repeticiones, recargar, una repetición inválida (en rojo y no deja terminar), terminar y desplegar el historial
-- **Entrega 7 escrita (2026-12-12, en `main` sin commit), falta la revisión del usuario.** El peso que se levantó de
+- **Entrega 7 escrita (2026-12-12, commit `e02bf92` del usuario), falta recorrerla en el navegador.** El peso que se levantó de
   verdad en cada serie (ver Decisiones → Training → "Peso real por serie"): `CompletedSet` lleva un `?Weight` (el
   mismo value object y la misma regla que el peso de una rutina), `weightKg` en cada casilla de `completedSets` y en
   las series de la respuesta y del listado, migración `014`. En el front, un campo de kg junto a las repeticiones que
@@ -665,9 +665,34 @@ y sus repeticiones; 7) el peso real de cada serie.
   (`workout.test.mjs`, 149 comprobaciones). **Falta**: aplicar la `014` (y antes 009-013) y recorrer la página en el
   móvil: marcar una serie (sale con el peso de la rutina), cambiar el peso y marcar la siguiente (sale con el nuevo),
   un peso inválido (en rojo y no deja terminar), terminar y desplegar el historial
+- **Entrega 8 escrita (2026-12-12, en `main` sin commit), falta la revisión del usuario.** Estadísticas y rachas (ver
+  Decisiones → Training → "Estadísticas y rachas"): en el dominio `UserTimeZone` (la zona IANA que manda el navegador y
+  el número de semana de lunes a domingo en esa zona), `WeeklyStreak` (racha actual y mejor), `TrainingStats` (el
+  resumen) y `WorkoutEntry::plannedSets()`; el caso de uso `GetTrainingStats`; `allByOwner()` en el puerto de sesiones
+  (fake y MySQL, con contrato); `GET /training/stats?timeZone=…`; la página `frontend/Training/Stats/` y "Estadísticas"
+  en `jk-navigation`. Sin migración. `Request::query()` pasa a declarar `array<string,mixed>` (lo que de verdad da
+  `$_GET`). Tests primero en cada pieza; mutaciones: 50 en el backend y 35 en el front. Las que sobrevivieron:
+  - destaparon un caso sin decidir (una sesión que por el margen de 5 minutos ya cae en la semana siguiente: ahora
+    cuenta como de esta, igual que en la racha), un caso de uso que habría servido con las 50 últimas sesiones (test con
+    51), y en el front la sesión sin comprobar, el redondeo de los minutos y un total que no es número (tests nuevos);
+  - una equivalente se simplificó: el día local se calcula con el desfase (`getTimestamp() + getOffset()`) en vez de
+    volver a leer la fecha; y el front decide la vuelta a UTC solo por el `code`, sin mirar el 400;
+  - quedan tres equivalentes: `in_array` sin modo estricto (ningún nombre de zona es numérico), `$previous !== null`
+    en `WeeklyStreak` (sin semanas la racha ya es 0) y `status !== 200` en el front (el servidor no manda `stats` con
+    un error).
+
+  Probado en una copia de la API (puerto 8001, base `_wt_stats` con 001-014, llaves nuevas, SMTP de relleno, dos
+  usuarios inventados y confirmados con SQL; la base y la copia se borraron al terminar), 16 casos: una sesión guardada
+  por la API y seis metidas con SQL (más viejas que los 30 días que deja la API) dan en `America/Mexico_City` esta
+  semana 1, media 0,5, racha 3 y mejor 4, 3 de 10 series y la duración media esperada; en `UTC` la del domingo a las
+  23:30 de México pasa a esta semana (2) y rompe la racha (1); otro usuario ve todo a cero y la duración en `null`;
+  sin token 401; sin la zona 400 `INCOMPLETE_PAYLOAD`; vacía, inexistente, en minúsculas, `+05:00`, como lista, con salto
+  de línea y `Asia/Calcutta` 400 `INVALID_INPUT`; por POST 404. Ningún 5xx, y ningún nombre ni email en el log. La página
+  se probó en Node (`stats.test.mjs`, 40 comprobaciones). **Falta**: recorrer la página en el móvil y en el ordenador
+  con una cuenta de verdad (necesita las migraciones 009-014)
 - **Propuesto el 2026-12-12, sin aprobar todavía por el usuario**, para usar el historial: 1) el peso real por serie
-  (hecho, entrega 7); 2) estadísticas y rachas calculadas en el backend (falta decidir qué es una racha, por días o por
-  semanas, y la zona horaria del usuario, que no se guarda: las fechas están en UTC); 3) la regla de "doble
+  (hecho, entrega 7); 2) estadísticas y rachas calculadas en el backend (hecho, entrega 8; el progreso por ejercicio,
+  entrega 9, y las gráficas en SVG, entrega 10, faltan); 3) la regla de "doble
   progresión" en el dominio (todas las series en el máximo del rango → subir el peso); 4) sugerencias con una API de IA
   detrás de un puerto (`TrainingAdvisor`). **Aviso**: la 4 choca con "sin API externa" de Training (que se decidió para
   los catálogos de ejercicios); también pide consentimiento, no mandar datos personales y limitar cuántas peticiones
@@ -699,11 +724,12 @@ src/
                       EventListener, Router, Middleware, Di
   Training/
     Domain/           Exercise, Routine (con RoutineEntries) y Workout (con WorkoutPeriod y
-                      WorkoutEntry, que lleva sus CompletedSet)
+                      WorkoutEntry, que lleva sus CompletedSet), TrainingStats con
+                      WeeklyStreak y UserTimeZone (estadísticas calculadas, no guardadas)
                       + sus VOs (OwnerId propio, sin importar Auth), repositorios
                       (interfaces), excepciones
     Application/      UseCase (Create/List/Update/Delete de Exercise y de Routine;
-                      RecordWorkout y ListWorkouts), Service (RoutineEntriesOfOwner), DTO
+                      RecordWorkout, ListWorkouts y GetTrainingStats), Service (RoutineEntriesOfOwner), DTO
     Infrastructure/   Controllers (uno por ruta, + ExerciseJson, RoutineJson,
                       RoutineEntriesJson, CompletedSetsJson, WorkoutJson), Persistence, Router, Di
 
@@ -711,7 +737,7 @@ public/index.php      bootstrap HTTP
 bin/cli.php           bootstrap CLI (seed-roles, create-admin, purge-expired-tokens)
 config/auth.php       rutas de las llaves RSA
 database/migrations/  SQL numerado (MySQL)
-frontend/             Auth/{Register,Login,Me,...} + Training/{Exercises,Routines,Workout}
+frontend/             Auth/{Register,Login,Me,...} + Training/{Exercises,Routines,Workout,Stats}
                       + shared/{api,toast,form-validations,logout,link-token}
 tests/frontend/       tests del front en Node (run.mjs + un .test.mjs por pieza)
 ```
@@ -1087,7 +1113,10 @@ Principios que sostienen esa tabla:
   para probar los límites exactos (5 minutos, 30 días). El caso de uso le pasa el reloj real, y su test
   comprueba con fechas lejos del límite que no le pasa otro. Dos fechas que se comparan salen de una misma
   lectura del reloj (`iso($relative, $from)`): si no, entre una lectura y otra puede cambiar el segundo y el
-  test falla a veces. En el front no hay otra forma: `workout.test.mjs` sustituye `Date.now` y `setInterval`
+  test falla a veces. En el front no hay otra forma: `workout.test.mjs` sustituye `Date.now` y `setInterval`.
+  Lo mismo con `TrainingStats::of()` (2026-12-12): su test pasa un "ahora" fijo, y el de `GetTrainingStats` usa
+  fechas que caen siempre en el mismo sitio sea cual sea el día (hace 10 días está siempre en las 4 semanas de la
+  media; hace 8 semanas, nunca)
 - **Casos de uso con dobles escritos a mano, sin mocks** (decidido el 2026-12-07). Se comprueba el
   resultado ("el usuario quedó verificado"), no las llamadas ("se llamó a `save()`"), para que los tests
   no se rompan al reorganizar el código. Es la escuela "clásica" (Fowler, *Mocks Aren't Stubs*) y lo que
@@ -1360,6 +1389,44 @@ Principios que sostienen esa tabla:
   - diseño mobile-first con el corte de 768px: en el móvil el cronómetro va arriba y se queda fijo
     (`position: sticky`) al bajar por la rutina; desde 768px, vista dividida (rutina a la izquierda,
     cronómetro a la derecha, también fijo)
+- **Estadísticas y rachas** (entrega 8, decidido por el usuario el 2026-12-12):
+  - **racha = semanas seguidas, de lunes a domingo, con al menos una sesión**; los días de descanso no la rompen. Se
+    enseñan la actual y la mejor. Se descartaron los días seguidos (castiga el descanso);
+  - **alcance**: un resumen (racha actual y mejor, sesiones en total y esta semana, media semanal, duración media y %
+    de series hechas), el progreso de cada ejercicio (peso máximo y volumen por sesión, en tabla) y gráficas en SVG
+    hechas a mano, sin librerías. Se hace en tres entregas: 8) el resumen y la racha, 9) el progreso por ejercicio, 10)
+    las gráficas;
+  - **la zona horaria la manda el navegador** en cada petición (`Intl…resolvedOptions().timeZone`) y el servidor la
+    valida; no se guarda nada nuevo, y si la persona viaja las semanas se cuentan donde esté. Se descartaron guardarla
+    en la cuenta y contar en UTC;
+  - **una página nueva**, "Estadísticas", en el tercer enlace de `jk-navigation`.
+- Decidido por Claude (revisable), en las estadísticas (entrega 8, 2026-12-12):
+  - **`GET /training/stats?timeZone=America/Mexico_City`**: la zona va en la query porque un GET no lleva cuerpo. Es
+    una excepción a "rutas fijas, sin parámetros en la URL", que va de no poner ids en la ruta; la zona no es un id ni
+    un dato que haya que esconder del registro del servidor. Sin la zona, 400 `INCOMPLETE_PAYLOAD`; una que no vale
+    (también vacía o como lista), 400 `INVALID_INPUT`. Se descartó una cabecera (menos visible);
+  - **la zona vale si está en `DateTimeZone::listIdentifiers(ALL_WITH_BC)`, escrita exactamente así**: sin
+    desfases (`+05:00`), abreviaturas, minúsculas ni espacios, que `DateTimeZone` sí acepta. Límite conocido: la
+    lista depende de la base de zonas del equipo; aquí (PHP 8.3 con la del sistema) no están los alias viejos como
+    `Asia/Calcutta`, que Chrome todavía da para la India. Por eso **el front, si recibe `INVALID_INPUT`, pide otra vez
+    en UTC una sola vez y lo dice** en la página;
+  - **se calcula en PHP cargando todas las sesiones** (`allByOwner()`, sin límite, mismo orden que el listado): unos
+    cientos al año por persona. Se descartó sumar en SQL, que es más rápido pero deja la regla de las semanas por zona
+    en consultas difíciles de probar. Solo lee: sin transacción;
+  - **las semanas empiezan el lunes** (ISO 8601) y se numeran por días desde 1970, así la semana que cruza el año (la
+    53 de 2026) es una sola y semanas seguidas dan números seguidos. Una sesión cuenta en la semana de su **inicio**;
+  - **la racha actual no se rompe hasta que acaba la semana**: si esta todavía no tiene sesión, es la que llega hasta la
+    pasada. Una sesión que, por el margen de 5 minutos de `WorkoutPeriod`, ya cae en la semana siguiente cuenta como de
+    esta (en la racha y en "esta semana");
+  - **media semanal = sesiones de las 4 últimas semanas completas ÷ 4** (sin la de ahora), aunque se empezara hace
+    menos; sale exacta (de 0,25 en 0,25) y el front la escribe con coma;
+  - **duración media de todas las sesiones**, redondeada al segundo; `null` sin sesiones. El front la pinta al minuto;
+  - **% de series**: las casillas marcadas frente a las planeadas (cada lado de un unilateral cuenta,
+    `WorkoutEntry::plannedSets()`), solo de las sesiones que guardaron sus series (las de antes de la `013` no tienen
+    entradas y no cuentan en ninguna de las dos). El porcentaje lo calcula el front; sin series planeadas, un guion;
+  - la página pinta tarjetas (racha actual con un aviso según haya entrenado o no esta semana, mejor racha, esta semana,
+    media semanal, duración media, series hechas y total), un aviso con enlace a "Mis rutinas" si no hay sesiones y una
+    nota con la zona usada. Un dato que no es un número válido sale como guion.
 - **Lo ajeno sale como 404**, igual que lo que no existe: no se revela que un id es de otro (IDOR). El
   repositorio solo busca "el X de este dueño" (`findByIdAndOwner`), y `save()`/`delete()` no cambian ni
   tocan lo de otro dueño (defensa en profundidad, también en el fake). Se descartó 403
@@ -1367,7 +1434,8 @@ Principios que sostienen esa tabla:
   sí usa `CheckAuthMiddleware` de Auth. Se descartaron importar `UserId` y moverlo a Shared
 - **Rutas fijas, sin parámetros en la URL**: el id va en el cuerpo de un POST (`/training/exercises/update`,
   `/delete`) y el listado es `GET /training/exercises`. El usuario lo cambió al revisar el plan, que proponía
-  `/{id}` en la ruta. El `Router` no cambia
+  `/{id}` en la ruta. El `Router` no cambia. Única ruta con query: `GET /training/stats?timeZone=…` (ver "Decidido por
+  Claude, en las estadísticas")
 - Detalles propuestos por Claude en el plan y aprobados con él: nombre de 1 a 60 caracteres sin los
   espacios de los extremos y sin caracteres de control (ni U+2028/2029); notas de hasta 1000, con saltos de
   línea (`\r\n` se guarda como `\n`); enlace solo `https://` en minúsculas, con host, sin usuario ni

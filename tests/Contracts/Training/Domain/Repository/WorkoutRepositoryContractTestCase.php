@@ -30,8 +30,8 @@ use Tests\Contracts\CatchesWhatIsThrown;
  *
  * Lo que se fija: una sesión vuelve entera (también sin rutina, y con sus entradas y series hechas en orden); el
  * listado es solo del dueño, de la más reciente a la más antigua por inicio (a igual inicio, el id mayor primero),
- * cada sesión con sus propias entradas, y respeta el límite; y una sesión guardada no se reescribe (guardar dos veces
- * el mismo id falla).
+ * cada sesión con sus propias entradas, y respeta el límite; todas las del dueño (allByOwner) salen igual, sin
+ * límite; y una sesión guardada no se reescribe (guardar dos veces el mismo id falla).
  */
 abstract class WorkoutRepositoryContractTestCase extends TestCase
 {
@@ -218,6 +218,46 @@ abstract class WorkoutRepositoryContractTestCase extends TestCase
         $this->workouts->save(self::workout(self::W3, self::ANA, self::TORSO, 'Torso', '2026-12-03 10:00:00', '2026-12-03 11:00:00'));
 
         self::assertSame([self::W3 . ' 2026-12-03 10:00:00', self::W2 . ' 2026-12-02 10:00:00'], $this->listed(self::ANA, 2));
+    }
+
+    /** Para las estadísticas: todas, sin límite, en el mismo orden que el listado y cada una con sus entradas. */
+    #[Test]
+    public function all_of_the_owners_workouts_come_back_newest_first_with_their_entries(): void
+    {
+        $this->workouts->save(self::workout(self::W1, self::ANA, self::TORSO, 'Torso', '2026-12-01 10:00:00', '2026-12-01 11:00:00', [
+            self::entry(self::CURL, 'Curl', true, 2, 10, 10, null, [[1, Side::Right, 7, 12.5]]),
+        ]));
+        $this->workouts->save(self::workout(self::W3, self::ANA, null, 'Vieja', '2026-12-03 10:00:00', '2026-12-03 11:00:00'));
+        $this->workouts->save(self::workout(self::W2, self::ANA, self::TORSO, 'Torso', '2026-12-02 10:00:00', '2026-12-02 11:00:00'));
+        $this->workouts->save(self::workout(self::W4, self::BETO, self::DE_BETO, 'Pierna', '2026-12-04 10:00:00', '2026-12-04 11:00:00'));
+
+        $all = $this->workouts->allByOwner(OwnerId::fromString(self::ANA));
+
+        self::assertSame([self::W3, self::W2, self::W1], array_map(static fn(Workout $w) => $w->id()->value(), $all));
+        self::assertSame([[], [], [self::CURL . ' Curl uni 2 10-10 null | 1 right 7 1250']], array_map(self::describe(...), $all));
+        self::assertSame([self::W4], array_map(static fn(Workout $w) => $w->id()->value(), $this->workouts->allByOwner(OwnerId::fromString(self::BETO))));
+    }
+
+    /** Más que las 50 del listado de la página de entrenar: las estadísticas cuentan todo el historial. */
+    #[Test]
+    public function all_of_them_has_no_limit(): void
+    {
+        $first = new \DateTimeImmutable('2026-10-01 08:00:00');
+        for ($day = 0; $day < 51; $day++) {
+            $start = $first->modify("+$day days");
+            $this->workouts->save(self::workout(
+                WorkoutId::generate()->value(), self::ANA, self::TORSO, 'Torso',
+                $start->format('Y-m-d H:i:s'), $start->modify('+1 hour')->format('Y-m-d H:i:s'),
+            ));
+        }
+
+        self::assertCount(51, $this->workouts->allByOwner(OwnerId::fromString(self::ANA)));
+    }
+
+    #[Test]
+    public function without_workouts_all_of_them_is_an_empty_list(): void
+    {
+        self::assertSame([], $this->workouts->allByOwner(OwnerId::fromString(self::ANA)));
     }
 
     #[Test]

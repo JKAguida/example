@@ -138,6 +138,14 @@ final class WorkoutEntryTest extends TestCase
         ];
     }
 
+    /** Lo que se cuenta en "14/16 series": cada lado de un unilateral es una casilla. */
+    #[Test]
+    public function the_planned_sets_count_each_side_of_a_unilateral_entry(): void
+    {
+        self::assertSame(3, self::entry(false, [], 3)->plannedSets());
+        self::assertSame(8, self::entry(true, [], 4)->plannedSets());
+    }
+
     #[Test]
     public function a_stored_entry_that_breaks_the_rules_is_corrupted_data(): void
     {

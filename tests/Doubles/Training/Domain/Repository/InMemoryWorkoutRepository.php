@@ -33,13 +33,18 @@ class InMemoryWorkoutRepository implements WorkoutRepositoryInterface
 
     public function latestByOwner(OwnerId $ownerId, int $limit): array
     {
+        return array_slice($this->allByOwner($ownerId), 0, $limit);
+    }
+
+    public function allByOwner(OwnerId $ownerId): array
+    {
         $mine = array_values(array_filter($this->workouts, static fn(Workout $w) => $w->ownerId()->equals($ownerId)));
         // Como el ORDER BY del adaptador: el inicio más reciente primero; a igual inicio, el id mayor (UUIDv7
         // crece con el tiempo, así que es el que se guardó después).
         usort($mine, static fn(Workout $a, Workout $b): int =>
             [$b->period()->startedAt(), $b->id()->value()] <=> [$a->period()->startedAt(), $a->id()->value()]);
 
-        return array_map(self::copy(...), array_slice($mine, 0, $limit));
+        return array_map(self::copy(...), $mine);
     }
 
     /** Solo para los tests: cuántas sesiones hay guardadas, de cualquier dueño. */

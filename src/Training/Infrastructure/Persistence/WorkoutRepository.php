@@ -89,14 +89,26 @@ final class WorkoutRepository implements WorkoutRepositoryInterface {
     }
 
     public function latestByOwner(OwnerId $ownerId, int $limit):array {
+        return $this->byOwner($ownerId, $limit);
+    }
+
+    public function allByOwner(OwnerId $ownerId):array {
+        return $this->byOwner($ownerId, null);
+    }
+
+    /**
+     * @param ?positive-int $limit null para todas
+     * @return list<Workout>
+     */
+    private function byOwner(OwnerId $ownerId, ?int $limit):array {
         // El índice (ownerId, startedAt) sirve para el filtro y el orden. A igual inicio, el id mayor primero:
         // con UUIDv7, el que se guardó después.
         $stmt = $this->pdo->prepare(
             "SELECT workoutId, ownerId, routineId, routineName, startedAt, endedAt FROM training_workouts
-             WHERE ownerId = :ownerId ORDER BY startedAt DESC, workoutId DESC LIMIT :limit"
+             WHERE ownerId = :ownerId ORDER BY startedAt DESC, workoutId DESC" . ($limit === null ? "" : " LIMIT :limit")
         );
         $stmt->bindValue("ownerId", $ownerId->value());
-        $stmt->bindValue("limit", $limit, PDO::PARAM_INT);
+        if ($limit !== null) $stmt->bindValue("limit", $limit, PDO::PARAM_INT);
         $stmt->execute();
         /** @var list<WorkoutRow> $rows */
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);

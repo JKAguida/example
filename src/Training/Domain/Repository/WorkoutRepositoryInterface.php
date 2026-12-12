@@ -16,4 +16,12 @@ interface WorkoutRepositoryInterface {
      * @return list<Workout>
      */
     public function latestByOwner(OwnerId $ownerId, int $limit):array;
+
+    /**
+     * Todas las sesiones del dueño, en el mismo orden que latestByOwner(): para las estadísticas, que cuentan todo el
+     * historial. Una persona guarda unos cientos al año, así que caben en memoria.
+     *
+     * @return list<Workout>
+     */
+    public function allByOwner(OwnerId $ownerId):array;
 }

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JKApp - Estadísticas</title>
+    <link rel="stylesheet" href="../../shared/app.css">
+    <link rel="stylesheet" href="stats.css">
+</head>
+
+<body class="layout">
+    <jk-header></jk-header>
+
+    <main class="layout__main stats">
+        <h1 class="heading">Estadísticas</h1>
+        <!-- En qué zona horaria se contaron las semanas: la manda el navegador en cada petición. -->
+        <p class="stats__zone" id="stats-zone"></p>
+
+        <p class="stats__empty hidden" id="empty-msg">
+            Todavía no has guardado ninguna sesión. Entrena una rutina desde
+            <a href="../Routines/routines.html">Mis rutinas</a> y aquí verás tu racha.
+        </p>
+        <ul class="stats__list hidden" id="stats-list"></ul>
+    </main>
+
+    <jk-footer></jk-footer>
+    <script src="stats.js" type="module"></script>
+</body>
+
+</html>
