@@ -32,7 +32,8 @@ class FakeElement {
 }
 
 const PAGE_IDS = ['not-found-msg', 'workout', 'rest-time', 'rest-reset-btn', 'session-time', 'session-btn', 'discard-btn',
-    'routine-name', 'entry-list', 'history-list', 'history-empty'];
+    'routine-name', 'entry-list', 'history-list', 'history-empty', 'sync-status', 'other-session', 'other-session-text',
+    'other-session-link', 'other-session-discard'];
 const KEY = 'workoutJKApp:id-torso';
 /** La regla del servidor para el id de una sesión (UUIDv7::fromString). */
 const V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -43,10 +44,55 @@ let clock = T0;
 Date.now = () => clock;
 
 /**
+ * Los ids de setTimeout no vuelven a empezar en cada página: toast.js se carga una vez para todo el archivo y recuerda el
+ * id de su último aviso; si se repitiera, su clearTimeout cancelaría un temporizador de otra página.
+ */
+let timerIds = 0;
+
+/** Los nombres que el servidor falso pone a la sesión en curso, como hace la API con la rutina guardada. */
+const ROUTINE_NAMES = { 'id-torso': 'Torso <b>pesado</b>', 'id-otra': 'Pierna' };
+
+/**
+ * Las rutas de la sesión en curso (/training/workouts/in-progress…) no van en la cola de respuestas: las contesta este
+ * servidor falso, con las reglas de versión de la API (SaveWorkoutInProgress). `inProgress` es la sesión guardada en
+ * la cuenta; `offline`, que no hay red; `finished`, los ids de las sesiones ya terminadas; `failNext`, una respuesta
+ * que se da una vez en vez de la suya.
+ */
+function fakeInProgressServer(initial) {
+    const server = { inProgress: null, offline: false, finished: new Set(), failNext: null, ...initial };
+    const reply = (status, json) => ({ status, json });
+    const conflict = () => reply(409, { code: 'WORKOUT_CONFLICT', msg: 'La sesión en curso cambió en otro dispositivo.', data: null });
+    server.handle = (method, path, body) => {
+        if (server.offline) return { network: true };
+        if (server.failNext) { const r = server.failNext; server.failNext = null; return r; }
+        if (method === 'GET') return reply(200, { code: null, msg: 'ok', data: { inProgress: server.inProgress } });
+        if (path.endsWith('/discard')) {
+            if (server.inProgress?.id === body.id) server.inProgress = null;
+            return reply(200, { code: null, msg: 'Sesión en curso descartada.', data: null });
+        }
+        if (server.finished.has(body.id)) return reply(409, { code: 'WORKOUT_FINISHED', msg: 'Esta sesión ya se terminó.', data: null });
+        const saved = server.inProgress;
+        if (saved === null && body.version !== null) return conflict();
+        if (saved !== null && (saved.id !== body.id || body.version !== saved.version)) return saved.id === body.id && saved.routineId !== body.routineId ? reply(400, { code: 'INVALID_INPUT' }) : conflict();
+        server.inProgress = {
+            id: body.id, routineId: body.routineId, routineName: ROUTINE_NAMES[body.routineId],
+            startedAt: saved?.startedAt ?? body.startedAt.replace(/\.\d{3}Z$/, 'Z'), version: (saved?.version ?? 0) + 1,
+            completedSets: body.completedSets.map(c => ({ entry: c.entry, set: c.set, side: c.side ?? null, exerciseId: c.exerciseId, reps: c.reps ?? null, weightKg: c.weightKg ?? null })),
+        };
+        return reply(200, { code: null, msg: 'Sesión en curso guardada.', data: { inProgress: server.inProgress } });
+    };
+    return server;
+}
+
+/**
  * Abre la página con una sesión de la app ya guardada, el hash dado y esas respuestas del servidor, en orden.
  * `stored`: lo que ya había en localStorage para la rutina (una sesión de antes de recargar).
+ * `server`: el estado inicial del servidor falso de la sesión en curso (por defecto, sin ninguna).
  */
-async function open(responses, { hash = '#id-torso', stored, confirmAnswer = true, wakeLock = true } = {}) {
+async function open(responses, { hash = '#id-torso', stored, confirmAnswer = true, wakeLock = true, server: initial } = {}) {
+    const server = fakeInProgressServer(initial);
+    const syncFetches = [];
+    const timers = new Map();
     all = []; innerHtmlWrites = 0; clock = T0;
     const byId = {};
     for (const id of PAGE_IDS) { const el = new FakeElement('x'); el.id = id; byId[id] = el; }
@@ -76,7 +122,8 @@ async function open(responses, { hash = '#id-torso', stored, confirmAnswer = tru
     globalThis.window = win; globalThis.document = doc;
     globalThis.sessionStorage = win.sessionStorage; globalThis.localStorage = win.localStorage;
     globalThis.HTMLElement ??= class {};
-    globalThis.setTimeout = () => 0; globalThis.clearTimeout = () => {};
+    globalThis.setTimeout = (fn, ms = 0) => { timers.set(++timerIds, { fn, ms }); return timerIds; };
+    globalThis.clearTimeout = id => { timers.delete(id); };
     globalThis.setInterval = fn => { intervals.push(fn); return intervals.length; };
     const fakeLock = {
         request: async () => {
@@ -86,8 +133,20 @@ async function open(responses, { hash = '#id-torso', stored, confirmAnswer = tru
     };
     Object.defineProperty(globalThis, 'navigator', { value: wakeLock ? { wakeLock: fakeLock } : {}, configurable: true, writable: true });
     globalThis.fetch = async (url, config) => {
-        fetches.push({ url, method: config.method, body: config.body ? JSON.parse(config.body) : null, auth: config.headers.Authorization });
+        const call = { url, method: config.method, body: config.body ? JSON.parse(config.body) : null, auth: config.headers.Authorization };
+        const path = url.replace('http://localhost:8000', '');
+        if (path.startsWith('/training/workouts/in-progress')) {
+            syncFetches.push(call);
+            const r = server.handle(config.method, path, call.body);
+            // Una respuesta que tarda: el servidor ya la atendió, pero el test decide cuándo llega.
+            if (server.gate) await server.gate;
+            if (r.network) throw new Error('Failed to fetch');
+            return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => r.json };
+        }
+        fetches.push(call);
         const r = responses.shift() ?? { status: 500, json: { code: 'SERVER_ERROR', msg: 'sin respuesta preparada' } };
+        // Como la API: terminar con éxito borra la sesión en curso de ese id.
+        if (path === '/training/workouts/create' && r.status === 201 && server.inProgress?.id === call.body?.id) server.inProgress = null;
         if (r.network) throw new Error('Failed to fetch');
         return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => r.json };
     };
@@ -99,7 +158,20 @@ async function open(responses, { hash = '#id-torso', stored, confirmAnswer = tru
     /** Avanza el reloj y ejecuta los setInterval una vez (como si el navegador despertara la pestaña). */
     const tick = (ms = 0) => { clock += ms; intervals.forEach(fn => fn()); };
     const saved = () => JSON.parse(win.localStorage.getItem(KEY) ?? 'null');
-    return { el: byId, win, doc, fetches, confirms, toasts, tick, saved, lock, intervals, now: () => clock };
+    /**
+     * Ejecuta los setTimeout pendientes de hasta `maxMs` (por defecto, la espera de la subida y no los avisos, que
+     * duran 3 s o más), también los que programen ellos, y espera a que terminen sus peticiones.
+     */
+    const runTimers = async (maxMs = 2000) => {
+        for (let round = 0; round < 10; round++) {
+            const due = [...timers].filter(([, t]) => t.ms <= maxMs);
+            if (due.length === 0) return;
+            for (const [id, t] of due) { timers.delete(id); await quiet(async () => t.fn()); }
+            await quiet(settle);
+        }
+    };
+    const saves = () => syncFetches.filter(f => f.url.endsWith('/in-progress/save'));
+    return { el: byId, win, doc, fetches, confirms, toasts, tick, saved, lock, intervals, now: () => clock, server, syncFetches, saves, runTimers, timers };
 }
 
 async function settle() { for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r)); }
@@ -327,13 +399,16 @@ console.log('== Recargar ==');
         V7.test(id ?? '') && p.saved()?.startedAt === T0 - 600_000 && boxes(p)[0].checked, JSON.stringify(p.saved()));
 }
 {
-    const p = await open([routines, history()], { stored: { id: 'no-es-un-uuid', startedAt: T0 - 600_000, endedAt: null, restStartedAt: null, done: [] } });
-    check('  un id guardado que no es un UUIDv7 se cambia por uno nuevo', V7.test(p.saved()?.id ?? '') && p.saved()?.startedAt === T0 - 600_000, JSON.stringify(p.saved()));
+    const p = await open([routines, history()], { stored: { id: 'no-es-un-uuid', startedAt: T0 - 600_000, endedAt: null, restStartedAt: null, done: [], version: 4, dirty: false } });
+    check('  un id guardado que no es un UUIDv7 se cambia por uno nuevo, que nunca se subió (sin versión y pendiente)',
+        V7.test(p.saved()?.id ?? '') && p.saved()?.startedAt === T0 - 600_000 && p.saved()?.version === null && p.saved()?.dirty === true, JSON.stringify(p.saved()));
 }
 {
     const id = '019b1c2e-0000-7000-8000-000000000001';
     const p = await open([routines, history()], { stored: { id, startedAt: T0 - 600_000, endedAt: null, restStartedAt: null, done: [] } });
     check('  uno válido se conserva', p.saved()?.id === id, JSON.stringify(p.saved()));
+    await p.runTimers();
+    check('  y sin la marca de cambios (de antes de subirse a la cuenta) se sube con ese id', p.saves().length === 1 && p.saves()[0].body.id === id && p.saves()[0].body.version === null);
 }
 {
     const p = await open([routines, history()], { stored: { startedAt: null, endedAt: null, restStartedAt: null, done: ['0-0'] } });
@@ -617,5 +692,432 @@ console.log('== Descartar y pantalla ==');
     await fire(p.el['session-btn'], 'click');
     check('sin Wake Lock en el navegador, iniciar funciona igual', p.el['session-btn'].textContent === 'Terminar rutina' && p.saved()?.startedAt === T0);
 }
+
+console.log('== Sesión en curso en tu cuenta ==');
+/** Una sesión en curso guardada en la cuenta (empezada en otro dispositivo a las 16:50, 10 min antes de T0). */
+const OTHER_ID = '019b1c2e-0000-7000-8000-0000000000aa';
+const serverSession = (o = {}) => ({
+    id: OTHER_ID, routineId: 'id-torso', routineName: TORSO.name, startedAt: '2026-12-07T16:50:00Z', version: 3,
+    completedSets: [
+        { entry: 0, set: 1, side: null, exerciseId: 'e1', reps: 9, weightKg: 25 },
+        { entry: 1, set: 0, side: null, exerciseId: 'e2', reps: null, weightKg: null },
+    ], ...o,
+});
+const statusText = p => p.el['sync-status'].classList.contains('hidden') ? null : p.el['sync-status'].textContent;
+const SAVED_TEXT = 'Guardada en tu cuenta: puedes seguirla en otro dispositivo.';
+{
+    const p = await open([routines, history()]);
+    check('al cargar se pide la sesión en curso de la cuenta, con el access token',
+        p.syncFetches.length === 1 && p.syncFetches[0].method === 'GET' && p.syncFetches[0].url === 'http://localhost:8000/training/workouts/in-progress' && p.syncFetches[0].auth === 'Bearer token-de-prueba',
+        JSON.stringify(p.syncFetches));
+    check('  sin sesión empezada no hay estado de la sincronización ni se sube nada', statusText(p) === null && p.saves().length === 0);
+    await toggle(boxes(p)[0], true);
+    await p.runTimers();
+    check('  marcar series sin "Iniciar rutina" tampoco sube nada (todavía no hay id)', p.saves().length === 0);
+
+    await fire(p.el['session-btn'], 'click');
+    check('"Iniciar rutina": "Guardando en tu cuenta…" y todavía no sale nada (espera un poco por si hay más cambios)',
+        statusText(p) === 'Guardando en tu cuenta…' && p.saves().length === 0, statusText(p));
+    await p.runTimers();
+    const id = p.saved()?.id;
+    check('  al rato sale POST …/in-progress/save con el id, la rutina, el inicio, sin versión y las series marcadas',
+        p.saves().length === 1 && p.saves()[0].method === 'POST' && JSON.stringify(p.saves()[0].body) === JSON.stringify({
+            id, routineId: 'id-torso', startedAt: '2026-12-07T17:00:00.000Z', version: null,
+            completedSets: [{ entry: 0, set: 0, side: null, exerciseId: 'e1', reps: null, weightKg: 22.5 }],
+        }), JSON.stringify(p.saves()[0]?.body));
+    check('  se guarda la versión que dio el servidor (1), sin cambios pendientes, y lo dice',
+        p.saved()?.version === 1 && p.saved()?.dirty === false && statusText(p) === SAVED_TEXT, `${JSON.stringify(p.saved())} ${statusText(p)}`);
+    await typeReps(repsInputs(p)[0], '1');
+    await typeReps(repsInputs(p)[0], '10');
+    await toggle(boxes(p)[1], true);
+    check('  cada cambio queda pendiente', p.saved()?.dirty === true && statusText(p) === 'Guardando en tu cuenta…' && p.saves().length === 1);
+    await p.runTimers();
+    check('  varios cambios seguidos salen en una sola subida, desde la versión 1',
+        p.saves().length === 2 && p.saves()[1].body.version === 1
+        && JSON.stringify(p.saves()[1].body.completedSets.map(c => [c.set, c.reps, c.weightKg])) === '[[0,10,22.5],[1,null,22.5]]', JSON.stringify(p.saves()[1]?.body));
+    check('  y queda la versión 2', p.saved()?.version === 2 && p.server.inProgress?.version === 2 && statusText(p) === SAVED_TEXT);
+    await fire(p.el['rest-reset-btn'], 'click');
+    await p.runTimers();
+    check('el descanso no se sube: reiniciarlo no deja nada pendiente', p.saves().length === 2 && p.saved()?.dirty === false);
+    await fire(p.win, 'online');
+    check('sin nada pendiente, volver la red no sube nada', p.saves().length === 2);
+    check('"Guardada" no se pinta como aviso', !p.el['sync-status'].classList.contains('workout__sync--warning'));
+}
+{
+    const p = await open([routines, history()]);
+    await fire(p.el['session-btn'], 'click');
+    await p.runTimers();
+    await toggle(boxes(p)[0], true);
+    await typeReps(repsInputs(p)[0], '200');
+    await p.runTimers();
+    check('con unas repeticiones en rojo no se sube nada y lo dice, como aviso',
+        p.saves().length === 1 && statusText(p) === 'Sin sincronizar: corrige lo marcado en rojo.' && p.el['sync-status'].classList.contains('workout__sync--warning'), statusText(p));
+    check('  "Guardando…" no es un aviso', (await typeReps(repsInputs(p)[0], ''), statusText(p) === 'Guardando en tu cuenta…' && !p.el['sync-status'].classList.contains('workout__sync--warning')));
+    await typeReps(repsInputs(p)[0], '200');
+    await typeReps(repsInputs(p)[0], '12');
+    check('  corregidas, vuelve a "Guardando…"', statusText(p) === 'Guardando en tu cuenta…');
+    await p.runTimers();
+    check('  y se suben', p.saves().length === 2 && p.saves()[1].body.completedSets[0].reps === 12 && statusText(p) === SAVED_TEXT);
+    await typeWeight(weightInputs(p)[0], '0');
+    await p.runTimers();
+    check('  un peso en rojo tampoco deja subir', p.saves().length === 2 && statusText(p) === 'Sin sincronizar: corrige lo marcado en rojo.');
+}
+{
+    const p = await open([routines, history()]);
+    await fire(p.el['session-btn'], 'click');
+    await p.runTimers();
+    p.server.offline = true;
+    await toggle(boxes(p)[0], true);
+    await p.runTimers();
+    check('sin red: lo dice y el cambio sigue pendiente en el dispositivo',
+        p.saves().length === 2 && statusText(p) === 'Sin conexión: se guardará en tu cuenta cuando vuelva.' && p.saved()?.dirty === true, statusText(p));
+    check('  y programa otro intento más tarde (30 s)', [...p.timers.values()].some(t => t.ms === 30_000));
+    p.server.offline = false;
+    await p.runTimers(30_000);
+    check('  cuando vuelve la red, el intento lo sube', p.server.inProgress?.version === 2 && p.saved()?.dirty === false && statusText(p) === SAVED_TEXT, statusText(p));
+}
+{
+    const p = await open([routines, history()]);
+    await fire(p.el['session-btn'], 'click');
+    p.server.offline = true;
+    await p.runTimers();
+    p.server.offline = false;
+    await fire(p.win, 'online');
+    check('el evento "online" del navegador sube lo pendiente sin esperar', p.server.inProgress?.version === 1 && p.saved()?.dirty === false);
+}
+{
+    const p = await open([routines, history()]);
+    await fire(p.el['session-btn'], 'click');
+    p.server.failNext = { status: 500, json: { code: 'SERVER_ERROR', msg: 'x' } };
+    await p.runTimers();
+    check('un 500 al subir: "el servidor no aceptó la sesión" y se reintenta más tarde',
+        statusText(p) === 'Sin sincronizar: el servidor no aceptó la sesión.' && [...p.timers.values()].some(t => t.ms === 30_000), statusText(p));
+}
+{
+    const p = await open([routines, history()]);
+    await fire(p.el['session-btn'], 'click');
+    p.server.failNext = { status: 400, json: { code: 'INVALID_INPUT', msg: 'x' } };
+    await p.runTimers();
+    check('un 400 al subir no se reintenta solo (no cambiará): espera al siguiente cambio',
+        statusText(p) === 'Sin sincronizar: el servidor no aceptó la sesión.' && ![...p.timers.values()].some(t => t.ms === 30_000), statusText(p));
+}
+{
+    const stored = { id: OTHER_ID, startedAt: T0 - 600_000, endedAt: null, restStartedAt: null, done: ['0-0'], version: 2, dirty: true };
+    const p = await open([routines, history()], { stored, server: { offline: true } });
+    check('sin red al abrir, con cambios pendientes: lo dice y lo intenta más tarde',
+        statusText(p) === 'Sin conexión: se guardará en tu cuenta cuando vuelva.' && [...p.timers.values()].some(t => t.ms === 30_000) && p.saved()?.startedAt === T0 - 600_000, statusText(p));
+}
+{
+    const p = await open([routines, history()]);
+    await fire(p.el['session-btn'], 'click');
+    await p.runTimers();
+    let arrive;
+    p.server.gate = new Promise(resolve => { arrive = resolve; });
+    await toggle(boxes(p)[0], true);
+    const [[, upload]] = [...p.timers].filter(([, t]) => t.ms === 1500);
+    await quiet(async () => {
+        upload.fn();
+        await settle();
+        await toggle(boxes(p)[1], true);
+        // La red vuelve mientras sube: no sale otra a la vez.
+        for (const fn of p.win.listeners.online ?? []) fn();
+        await settle();
+    });
+    check('mientras una subida va en camino no sale otra', p.saves().length === 2, String(p.saves().length));
+    p.server.gate = null;
+    arrive();
+    await quiet(settle);
+    check('  lo cambiado mientras subía sigue pendiente', p.saved()?.dirty === true && p.saved()?.version === 2);
+    await p.runTimers();
+    check('  y se sube después, desde la versión que dio la anterior', p.saves().length === 3 && p.saves()[2].body.version === 2 && p.saves()[2].body.completedSets.length === 2 && p.saved()?.dirty === false);
+}
+
+console.log('== Retomar en otro dispositivo ==');
+{
+    const p = await open([routines, history()], { server: { inProgress: serverSession() } });
+    check('sin nada en este dispositivo, se retoma la de la cuenta: inicio, series, repeticiones y peso',
+        p.el['session-btn'].textContent === 'Terminar rutina' && p.el['session-time'].textContent === '10:00'
+        && boxes(p).map(b => b.checked ? 1 : 0).join('') === '0100100' && repsInputs(p)[1].value === '9' && weightInputs(p)[1].value === '25'
+        && weightInputs(p)[4].value === '', `${p.el['session-time'].textContent} ${boxes(p).map(b => b.checked ? 1 : 0).join('')}`);
+    check('  se queda con su id y su versión, sin nada pendiente y sin subir nada',
+        p.saved()?.id === OTHER_ID && p.saved()?.version === 3 && p.saved()?.dirty === false && p.saves().length === 0 && statusText(p) === SAVED_TEXT);
+    check('  avisa de que la retomas y pide que la pantalla no se apague', p.toasts().some(t => t.classes.includes('toast--success') && /Retomas/.test(t.text)) && p.lock.requests === 1);
+    await toggle(boxes(p)[0], true);
+    await p.runTimers();
+    check('  al seguir, sube desde la versión 3', p.saves().length === 1 && p.saves()[0].body.version === 3 && p.saves()[0].body.id === OTHER_ID && p.server.inProgress.version === 4);
+}
+{
+    const stored = { id: OTHER_ID, startedAt: Date.parse('2026-12-07T16:50:00Z'), endedAt: null, restStartedAt: T0 - 20_000, done: ['0-1', '1-0'], reps: { '0-1': '9' }, weights: { '0-1': '25' }, version: 3, dirty: false };
+    const p = await open([routines, history()], { stored, server: { inProgress: serverSession() } });
+    check('la misma sesión y la misma versión, sin cambios: ni aviso ni subida', p.toasts().length === 0 && p.saves().length === 0 && p.el['rest-time'].textContent === '0:20');
+}
+{
+    const stored = { id: OTHER_ID, startedAt: Date.parse('2026-12-07T16:50:00Z'), endedAt: null, restStartedAt: null, done: ['0-1', '1-0', '0-2'], reps: {}, weights: {}, version: 3, dirty: true };
+    const p = await open([routines, history()], { stored, server: { inProgress: serverSession() } });
+    await p.runTimers();
+    check('la misma versión con cambios sin subir (se cerró sin red): se suben', p.saves().length === 1 && p.saves()[0].body.version === 3 && p.saves()[0].body.completedSets.length === 3 && p.toasts().length === 0);
+}
+{
+    const stored = { id: OTHER_ID, startedAt: Date.parse('2026-12-07T16:50:00Z'), endedAt: null, restStartedAt: T0 - 20_000, done: ['0-0'], reps: { '0-0': '7' }, weights: {}, version: 2, dirty: true };
+    const p = await open([routines, history()], { stored, server: { inProgress: serverSession() } });
+    check('otro dispositivo la siguió (versión 3 frente a 2): manda la de la cuenta, aunque aquí hubiera cambios, y avisa',
+        boxes(p).map(b => b.checked ? 1 : 0).join('') === '0100100' && p.saved()?.version === 3 && p.saved()?.dirty === false && !('0-0' in p.saved().reps)
+        && p.toasts().some(t => t.classes.includes('toast--warning') && /otro dispositivo/.test(t.text)), JSON.stringify(p.saved()));
+    check('  el descanso es de este dispositivo: sigue corriendo', p.el['rest-time'].textContent === '0:20');
+    await p.runTimers();
+    check('  y no se sube nada', p.saves().length === 0);
+}
+{
+    const p = await open([routines, history()]);
+    await fire(p.el['session-btn'], 'click');
+    await p.runTimers();
+    // Otro dispositivo la sigue: en la cuenta queda la versión 2 con otra serie marcada.
+    p.server.inProgress = { ...p.server.inProgress, version: 2, completedSets: [{ entry: 0, set: 3, side: null, exerciseId: 'e1', reps: 6, weightKg: 30 }] };
+    await toggle(boxes(p)[0], true);
+    await p.runTimers();
+    check('al subir desde una versión vieja (409 WORKOUT_CONFLICT): se pide la de la cuenta y se carga',
+        p.saves().length === 2 && p.syncFetches.at(-1).method === 'GET' && boxes(p).map(b => b.checked ? 1 : 0).join('') === '0001000'
+        && weightInputs(p)[3].value === '30' && p.saved()?.version === 2 && p.saved()?.dirty === false, boxes(p).map(b => b.checked ? 1 : 0).join(''));
+    check('  avisa de que cambió en otro dispositivo', p.toasts().some(t => t.classes.includes('toast--warning') && /otro dispositivo/.test(t.text)));
+}
+{
+    const p = await open([routines, history(), history([W('id-torso', 600)])]);
+    await fire(p.el['session-btn'], 'click');
+    await p.runTimers();
+    p.server.finished.add(p.saved().id);
+    p.server.inProgress = null;
+    await toggle(boxes(p)[0], true);
+    await p.runTimers();
+    check('si ya se terminó en otro dispositivo (409 WORKOUT_FINISHED): se borra de aquí, avisa y recarga las últimas sesiones',
+        p.saved() === null && p.el['session-btn'].textContent === 'Iniciar rutina' && boxes(p).every(b => !b.checked)
+        && p.toasts().some(t => /ya se terminó en otro dispositivo/.test(t.text)) && p.el['history-list'].children.length === 1 && statusText(p) === null);
+}
+{
+    const stored = { id: OTHER_ID, startedAt: T0 - 600_000, endedAt: null, restStartedAt: null, done: ['0-0'], version: 2, dirty: false };
+    const p = await open([routines, history()], { stored });
+    check('subida antes y ya no está en la cuenta: se terminó o se descartó en otro dispositivo; se borra de aquí y avisa',
+        p.saved() === null && p.el['session-btn'].textContent === 'Iniciar rutina' && p.toasts().some(t => /se terminó o se descartó en otro dispositivo/.test(t.text)));
+}
+{
+    const stored = { startedAt: T0 - 600_000, endedAt: null, restStartedAt: null, done: ['0-0'] };
+    const p = await open([routines, history()], { stored });
+    await p.runTimers();
+    check('una empezada antes de la sincronización (sin versión) y nada en la cuenta: se sube como nueva',
+        p.saves().length === 1 && p.saves()[0].body.version === null && p.saves()[0].body.id === p.saved()?.id && p.saved()?.version === 1);
+}
+{
+    const stored = { id: OTHER_ID, startedAt: T0 - 600_000, endedAt: T0 - 60_000, restStartedAt: null, done: ['0-0'], version: 2, dirty: false };
+    const p = await open([routines, history()], { stored, server: { inProgress: serverSession({ version: 5 }) } });
+    check('una terminada aquí que falta guardar no se toca al cargar: la decide "Guardar de nuevo"',
+        p.saved()?.endedAt === T0 - 60_000 && p.el['session-btn'].textContent === 'Guardar de nuevo' && p.saved()?.version === 2 && statusText(p) === null);
+}
+
+{
+    const p = await open([routines, history()], { server: { inProgress: serverSession({ version: '3' }) } });
+    check('una sesión en curso que no tiene la forma esperada no se toca', p.saved() === null && p.el['session-btn'].textContent === 'Iniciar rutina' && p.toasts().length === 0);
+}
+{
+    const stored = { id: OTHER_ID, startedAt: T0 - 600_000, endedAt: T0 - 60_000, restStartedAt: null, done: ['0-0'], version: 2, dirty: false };
+    const p = await open([routines, history()], { stored });
+    check('una terminada aquí y pendiente de guardar tampoco se borra porque no esté en la cuenta', p.saved()?.endedAt === T0 - 60_000 && p.el['session-btn'].textContent === 'Guardar de nuevo');
+}
+{
+    const unilateral = serverSession({ completedSets: [
+        { entry: 0, set: 0, side: 'left', exerciseId: 'e3', reps: 10, weightKg: 12 },
+        { entry: 0, set: 0, side: 'right', exerciseId: 'e3', reps: 9, weightKg: 12 },
+    ] });
+    const p = await open([ok('routines', [BRAZO]), history()], { server: { inProgress: unilateral } });
+    check('al retomar un unilateral, cada lado va a su casilla', boxes(p).map(b => b.checked ? 1 : 0).join('') === '11000' && repsInputs(p)[1].value === '9'
+        && JSON.stringify(p.saved()?.done) === '["0-0-L","0-0-R"]', JSON.stringify(p.saved()?.done));
+}
+{
+    // La rutina tiene 4 series de press: la serie 9 ya no tiene casilla (la rutina cambió después de marcarla).
+    const p = await open([routines, history()], { server: { inProgress: serverSession({ completedSets: [
+        { entry: 0, set: 1, side: null, exerciseId: 'e1', reps: 9, weightKg: 25 }, { entry: 0, set: 9, side: null, exerciseId: 'e1', reps: 5, weightKg: null },
+    ] }) } });
+    check('al retomar, las marcas que ya no tienen casilla se quitan', JSON.stringify(p.saved()?.done) === '["0-1"]' && p.saved()?.dirty === true, JSON.stringify(p.saved()));
+    await p.runTimers();
+    check('  y eso se sube', p.saves().length === 1 && p.saves()[0].body.version === 3 && p.saves()[0].body.completedSets.length === 1, JSON.stringify(p.saves()));
+}
+{
+    const p = await open([routines, history()]);
+    await fire(p.el['session-btn'], 'click');
+    await p.runTimers();
+    let arrive;
+    p.server.gate = new Promise(resolve => { arrive = resolve; });
+    await toggle(boxes(p)[0], true);
+    const [[, upload]] = [...p.timers].filter(([, t]) => t.ms === 1500);
+    await quiet(async () => {
+        upload.fn();
+        await settle();
+        // Mientras la respuesta viene en camino, otro dispositivo descarta esta y empieza otra de la misma rutina.
+        p.server.inProgress = serverSession({ version: 1 });
+        p.server.gate = null;
+        p.doc.visibilityState = 'visible';
+        for (const fn of p.doc.listeners.visibilitychange ?? []) await fn();
+        arrive();
+        await settle();
+    });
+    check('la respuesta que llega de una sesión que ya se cambió por otra no se aplica a la nueva',
+        p.saved()?.id === OTHER_ID && p.saved()?.version === 1, JSON.stringify(p.saved()));
+}
+
+console.log('== Otra rutina en curso ==');
+{
+    const other = serverSession({ routineId: 'id-otra', routineName: 'Pierna' });
+    const p = await open([routines, history()], { server: { inProgress: other } });
+    check('si en la cuenta hay una sesión en curso de otra rutina, se avisa con su nombre como texto y un enlace a ella',
+        !p.el['other-session'].classList.contains('hidden') && /«Pierna»/.test(p.el['other-session-text'].textContent)
+        && p.el['other-session-link'].href === 'workout.html#id-otra', p.el['other-session-text'].textContent);
+    check('  esta rutina no se retoma ni se toca', p.el['session-btn'].textContent === 'Iniciar rutina' && boxes(p).every(b => !b.checked));
+    await fire(p.el['session-btn'], 'click');
+    await p.runTimers();
+    check('  se puede empezar aquí, pero no se sube y lo dice', p.saves().length === 0 && statusText(p) === 'Sin sincronizar: tienes otra sesión en curso.', statusText(p));
+    await fire(p.el['other-session-discard'], 'click');
+    check('  "Descartar esa sesión" pregunta y manda POST …/in-progress/discard con su id',
+        p.confirms.some(c => /«Pierna»/.test(c)) && JSON.stringify(p.syncFetches.find(f => f.url.endsWith('/discard'))?.body) === JSON.stringify({ id: OTHER_ID }));
+    await p.runTimers();
+    check('  descartada: el aviso se va y esta ya se sube', p.el['other-session'].classList.contains('hidden') && p.saves().length === 1 && p.server.inProgress?.routineId === 'id-torso' && statusText(p) === SAVED_TEXT);
+}
+{
+    const p = await open([routines, history()], { server: { inProgress: serverSession({ routineId: 'id-otra', routineName: 'Pierna' }) }, confirmAnswer: false });
+    await fire(p.el['other-session-discard'], 'click');
+    check('si no se confirma, no se descarta', !p.syncFetches.some(f => f.url.endsWith('/discard')) && !p.el['other-session'].classList.contains('hidden'));
+}
+{
+    const p = await open([routines, history()], { server: { inProgress: serverSession({ routineId: 'id-otra', routineName: 'Pierna' }) } });
+    p.server.offline = true;
+    await fire(p.el['other-session-discard'], 'click');
+    check('sin red al descartarla: avisa y el aviso de la otra sigue', p.toasts().some(t => t.classes.includes('toast--error')) && !p.el['other-session'].classList.contains('hidden'));
+}
+{
+    const stored = { id: '019b1c2e-0000-7000-8000-0000000000bb', startedAt: T0 - 600_000, endedAt: null, restStartedAt: null, done: ['0-0'], version: 4, dirty: false };
+    const p = await open([routines, history()], { stored, server: { inProgress: serverSession({ routineId: 'id-otra', routineName: 'Pierna' }) } });
+    check('si esta se había subido y en la cuenta ya hay otra: esta se terminó o descartó en otro dispositivo; se borra y se avisa de la otra',
+        p.saved() === null && p.toasts().some(t => /se terminó o se descartó en otro dispositivo/.test(t.text)) && !p.el['other-session'].classList.contains('hidden'));
+}
+
+console.log('== Descartar y terminar con la cuenta ==');
+{
+    const p = await open([routines, history(), created(600), history()]);
+    await fire(p.el['session-btn'], 'click');
+    await p.runTimers();
+    const id = p.saved().id;
+    await toggle(boxes(p)[0], true);
+    p.server.finished.add(id);
+    let arrive;
+    p.server.gate = new Promise(resolve => { arrive = resolve; });
+    const [[, upload]] = [...p.timers].filter(([, t]) => t.ms === 1500);
+    p.tick(600_000);
+    await quiet(async () => {
+        upload.fn();
+        const finishing = Promise.all((p.el['session-btn'].listeners.click ?? []).map(fn => fn({})));
+        await settle();
+        p.server.gate = null;
+        arrive();
+        await finishing;
+        await settle();
+    });
+    check('si se pulsa "Terminar" mientras sube, lo que responda la subida no borra la sesión antes de terminarla',
+        p.fetches[2]?.body?.id === id && p.saved() === null, JSON.stringify(p.fetches[2]?.body));
+}
+{
+    const p = await open([routines, history()]);
+    await fire(p.el['session-btn'], 'click');
+    await p.runTimers();
+    await toggle(boxes(p)[0], true);
+    p.server.offline = true;
+    await fire(p.el['discard-btn'], 'click');
+    p.server.offline = false;
+    await p.runTimers();
+    check('si descartar falla, lo que estaba pendiente se sigue subiendo', p.saves().length === 2 && p.saved()?.dirty === false);
+}
+{
+    const p = await open([routines, history()]);
+    await fire(p.el['session-btn'], 'click');
+    await p.runTimers();
+    const id = p.saved().id;
+    await fire(p.el['discard-btn'], 'click');
+    check('descartar una subida la descarta también en la cuenta', JSON.stringify(p.syncFetches.at(-1)?.body) === JSON.stringify({ id }) && p.server.inProgress === null && p.saved() === null && statusText(p) === null);
+}
+{
+    const p = await open([routines, history()]);
+    await fire(p.el['session-btn'], 'click');
+    await p.runTimers();
+    p.server.offline = true;
+    await fire(p.el['discard-btn'], 'click');
+    check('sin red, una subida no se descarta: avisa y sigue en marcha', p.toasts().some(t => t.classes.includes('toast--error') && /descartar/.test(t.text)) && p.saved()?.startedAt === T0);
+}
+{
+    const p = await open([routines, history()]);
+    await fire(p.el['session-btn'], 'click');
+    p.server.offline = true;
+    await fire(p.el['discard-btn'], 'click');
+    check('sin red, una que nunca se subió sí se descarta aquí', p.saved() === null && p.el['session-btn'].textContent === 'Iniciar rutina');
+    check('  y lo pendiente ya no se sube', (await p.runTimers(), p.saves().length === 0));
+}
+{
+    const p = await open([routines, history(), created(600), history()]);
+    await fire(p.el['session-btn'], 'click');
+    await p.runTimers();
+    await toggle(boxes(p)[0], true);
+    p.tick(600_000);
+    await fire(p.el['session-btn'], 'click');
+    check('terminar manda la versión de la última subida y las series de ahora, sin esperar a subirlas',
+        p.fetches[2]?.body?.version === 1 && p.fetches[2].body.completedSets.length === 1 && p.saves().length === 1, JSON.stringify(p.fetches[2]?.body));
+    await p.runTimers();
+    check('  con el 201 no queda nada pendiente de subir, ni en la cuenta', p.saves().length === 1 && p.server.inProgress === null && statusText(p) === null);
+}
+{
+    const conflict = { status: 409, json: { code: 'WORKOUT_CONFLICT', msg: 'La sesión en curso cambió en otro dispositivo.', data: null } };
+    const p = await open([routines, history(), conflict]);
+    await fire(p.el['session-btn'], 'click');
+    await p.runTimers();
+    p.server.inProgress = { ...p.server.inProgress, version: 2, completedSets: [{ entry: 1, set: 2, side: null, exerciseId: 'e2', reps: 5, weightKg: null }] };
+    p.tick(600_000);
+    await fire(p.el['session-btn'], 'click');
+    check('terminar con 409 WORKOUT_CONFLICT: carga la de la cuenta, vuelve a estar en marcha y pide terminarla otra vez',
+        p.el['session-btn'].textContent === 'Terminar rutina' && p.saved()?.endedAt === null && p.saved()?.version === 2
+        && boxes(p).map(b => b.checked ? 1 : 0).join('') === '0000001' && p.toasts().some(t => /vuelve a terminarla/.test(t.text)), JSON.stringify(p.saved()));
+    check('  y la pantalla vuelve a quedarse encendida', p.lock.requests === 2);
+}
+{
+    const p = await open([routines, history()], { server: { inProgress: null } });
+    p.server.inProgress = serverSession();
+    p.doc.visibilityState = 'visible';
+    await fire(p.doc, 'visibilitychange');
+    check('al volver a la pestaña se mira otra vez la cuenta: retoma lo que se empezó en otro dispositivo',
+        p.syncFetches.filter(f => f.method === 'GET').length === 2 && p.saved()?.id === OTHER_ID && p.el['session-btn'].textContent === 'Terminar rutina');
+}
+for (const [name, extra] of [['la versión como texto', { version: '2' }], ['la versión 0', { version: 0 }], ['dirty que no es booleano', { dirty: 'sí' }]]) {
+    // Sin empezar: así nada más la borraría (empezada y con versión, la borraría también no estar en la cuenta).
+    const p = await open([routines, history()], { stored: { startedAt: null, endedAt: null, restStartedAt: null, done: ['0-0'], ...extra } });
+    check(`lo guardado no vale (${name}): se descarta`, p.saved() === null && p.el['session-btn'].textContent === 'Iniciar rutina');
+}
+{
+    const p = await open([routines, history(), created(600), history()]);
+    await fire(p.el['session-btn'], 'click');
+    await p.runTimers();
+    await toggle(boxes(p)[0], true);
+    let arrive;
+    p.server.gate = new Promise(resolve => { arrive = resolve; });
+    const [[, upload]] = [...p.timers].filter(([, t]) => t.ms === 1500);
+    p.tick(600_000);
+    // Un solo quiet() para todo: dos superpuestos dejarían console.log apagado al terminar.
+    let waited;
+    await quiet(async () => {
+        upload.fn();
+        const finishing = Promise.all((p.el['session-btn'].listeners.click ?? []).map(fn => fn({})));
+        await settle();
+        waited = p.fetches.length === 2;
+        p.server.gate = null;
+        arrive();
+        await finishing;
+        await settle();
+    });
+    check('terminar mientras una subida va en camino espera su respuesta', waited);
+    check('  y manda la versión que dio esa subida (2), no la de antes', p.fetches[2]?.body?.version === 2 && p.saved() === null, JSON.stringify(p.fetches[2]?.body));
+}
+check('nada escribe innerHTML', innerHtmlWrites === 0, String(innerHtmlWrites));
 
 finish();

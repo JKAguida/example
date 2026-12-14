@@ -782,7 +782,30 @@ ejercicio; 10) gráficas en SVG.
 
   Ningún 5xx de Training, y ningún nombre ni email en el log (los dos 500 son del registro con el SMTP de relleno). La
   página se probó en Node (`workout.test.mjs`, 155 comprobaciones; `uuidv7.test.mjs`, 7). **Falta**: terminar una rutina
-  en el navegador con una cuenta de verdad (la `015` ya está aplicada) y la entrega 11b
+  en el navegador con una cuenta de verdad (la `015` ya está aplicada)
+- **Entrega 11b escrita (2026-12-14, en `main` sin commit), falta recorrerla en el navegador.** La página de entrenar sube
+  la sesión en curso a la cuenta y la recoge en otro dispositivo (ver Decisiones → Training → "Sesión en curso
+  compartida"). Solo front: `workout.js`, un estado de la sincronización dentro del cronómetro y un aviso de la sesión en
+  curso de otra rutina (con enlace a ella y "Descartar esa sesión"), y sus estilos. Tests primero:
+  - `workout.test.mjs` pasa de 155 a 229 comprobaciones. El navegador de mentira tiene ahora un servidor falso de la sesión
+    en curso, con las reglas de versión de la API, y temporizadores que el test ejecuta (`runTimers()`), más una respuesta
+    que el test retiene para probar lo que pasa mientras va en camino;
+  - mutaciones: 58 en la sincronización. Las 18 que sobrevivieron al principio pedían casos sin probar (cambios mientras
+    sube, terminar o retomar otra mientras sube, un 400 que no se reintenta, sin red al abrir, un unilateral al retomar,
+    marcas que ya no tienen casilla…) y se cerraron con tests. Una era equivalente y se quitó (`clearSession()` cancelaba
+    una subida que, sin sesión en marcha, no hace nada);
+  - al escribirlos aparecieron dos fallos: uno del código (pulsar "Terminar" mientras subía hacía que se descartara la
+    versión nueva, y terminar recibía un 409) y uno del arnés (`toast.js` recuerda el id de su temporizador entre páginas y
+    cancelaba el de otra; ahora los ids no se reinician).
+
+  Probado también con la página de verdad (`workout.js` con un DOM de mentira, peticiones y temporizadores reales) contra
+  una copia de la API (puerto 8032, base `_wt_in_progress` con 001-015, llaves nuevas, una cuenta inventada con dos
+  access tokens; la base y la copia se borraron al terminar), como dos dispositivos que se turnan, 12 casos: el móvil
+  inicia y marca (versión 1); el portátil la retoma con sus repeticiones y la sigue (2); el cambio del móvil choca, carga
+  lo de la cuenta y avisa sin pisarla; el móvil vuelve a subir (3); el portátil ve esa serie al volver a la pestaña y
+  termina (una sola sesión guardada, con el mismo id y las 4 series); el móvil, al volver, la borra y avisa. Ningún 5xx de
+  Training ni datos personales en el log. **Falta**: recorrerla en el navegador, en el móvil y en el ordenador con tu
+  cuenta (el estado bajo los botones, el aviso de otra rutina y el CSS no se han visto)
 - **Propuesto el 2026-12-12, sin aprobar todavía por el usuario**, para usar el historial: 1) el peso real por serie
   (hecho, entrega 7); 2) estadísticas y rachas calculadas en el backend (hechos: entrega 8, y el progreso por ejercicio y
   sus gráficas, entregas 9 y 10); 3) la regla de "doble
@@ -1592,6 +1615,30 @@ Principios que sostienen esa tabla:
   - borrar la rutina borra su sesión en curso (`CASCADE`); el `exerciseId` de las casillas no tiene clave foránea;
   - en el front, una sesión empezada antes de que hubiera id, o con uno que no es un UUIDv7, recibe uno nuevo al cargar
     (se trata como nunca subida). `localStorage` sigue con una clave por rutina.
+- Decidido por Claude (revisable), en la página de entrenar (entrega 11b, 2026-12-14):
+  - **qué se sube**: el inicio y las series (marcas, repeticiones y peso), solo con la sesión en marcha (con id y sin
+    terminar). Marcar series sin "Iniciar rutina" no se sube. Cada cambio espera **1,5 s** por si llegan más y sale una
+    sola subida; nunca dos a la vez (lo cambiado mientras sube sale después). Sin red o con un 5xx se reintenta a los
+    **30 s** y con el evento `online`; un 4xx espera al siguiente cambio;
+  - en `localStorage` la sesión lleva además `version` (la última que dio el servidor, o `null`) y `dirty` (cambios sin
+    subir). Una sesión sin ellas (de antes) vale igual: sin `version` y, si está empezada, pendiente de subir;
+  - **el estado** va bajo los botones del cronómetro (`role="status"`): "Guardando en tu cuenta…", "Guardada en tu cuenta:
+    puedes seguirla en otro dispositivo." y, como aviso, "Sin conexión: se guardará en tu cuenta cuando vuelva.", "Sin
+    sincronizar: corrige lo marcado en rojo.", "Sin sincronizar: tienes otra sesión en curso." y "Sin sincronizar: el
+    servidor no aceptó la sesión.". Sin sesión en marcha no se ve;
+  - **se mira la cuenta** al abrir la página y al volver a la pestaña (`visibilitychange`). Manda la cuenta: una sesión de
+    esta rutina con otro id o con otra versión se carga, aunque aquí hubiera cambios sin subir (se avisa); con el mismo id
+    y la misma versión se suben los cambios pendientes; una que aquí ya se había subido y allí no está (o allí hay otra de
+    otra rutina) se borra de aquí con el aviso "se terminó o se descartó en otro dispositivo". Lo que nunca se subió se
+    sube. Una terminada aquí y pendiente de "Guardar de nuevo" no se toca al cargar: lo decide ese POST;
+  - un 409 `WORKOUT_CONFLICT` al subir pide la sesión de la cuenta y hace lo mismo; un 409 `WORKOUT_FINISHED` borra la
+    sesión de aquí, avisa y recarga las últimas sesiones; terminar con 409 `WORKOUT_CONFLICT` carga la de la cuenta, la deja
+    otra vez en marcha y pide terminarla de nuevo. Terminar no espera a subir lo pendiente (va en el mismo POST), pero sí a
+    la subida que ya va en camino, y manda la versión que dio esa;
+  - **otra rutina en curso**: un aviso encima de la rutina con su nombre, cuándo empezó, un enlace a ella y "Descartar esa
+    sesión" (pregunta antes). Mientras esté, esta se puede empezar pero no se sube; descartada, se sube;
+  - **descartar** una sesión con id también la descarta en la cuenta. Sin red, una que nunca se subió se descarta solo
+    aquí; una subida no (volvería a aparecer al abrir la página): se avisa y sigue en marcha.
 - **Lo ajeno sale como 404**, igual que lo que no existe: no se revela que un id es de otro (IDOR). El
   repositorio solo busca "el X de este dueño" (`findByIdAndOwner`), y `save()`/`delete()` no cambian ni
   tocan lo de otro dueño (defensa en profundidad, también en el fake). Se descartó 403

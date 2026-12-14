@@ -211,3 +211,36 @@
         font-size: 8rem;
     }
 }
+
+/* Si la sesión está guardada en tu cuenta. Va dentro del cronómetro (fondo oscuro). */
+.workout__sync {
+    grid-column: 1 / -1;
+    font-size: 1.3rem;
+}
+
+/* Algo impide guardarla en la cuenta: el mismo fondo claro que los avisos de error, para que se lea sobre el oscuro */
+.workout__sync--warning {
+    padding: .4rem .8rem;
+    border-radius: .4rem;
+    background-color: var(--bg-red);
+    color: var(--color-red);
+}
+
+/* Aviso de la sesión en curso de otra rutina, encima de la rutina */
+.workout__other {
+    display: grid;
+    gap: 1rem;
+    margin-bottom: 2rem;
+    padding: 1.2rem 1.6rem;
+    border: 1.5px solid var(--color-red);
+    border-radius: .5rem;
+    background-color: var(--bg-red);
+    color: var(--color-red);
+    font-size: 1.5rem;
+}
+
+.workout__other-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+}

@@ -32,9 +32,18 @@
                     <button type="button" class="btn form__btn--primary workout__btn" id="session-btn">Iniciar rutina</button>
                     <button type="button" class="btn exercises__cancel workout__btn hidden" id="discard-btn">Descartar sesión</button>
                 </div>
+                <!-- Si la sesión ya está guardada en tu cuenta (para seguirla en otro dispositivo) -->
+                <p class="workout__sync hidden" id="sync-status" role="status"></p>
             </section>
 
             <section class="workout__routine">
+                <div class="workout__other hidden" id="other-session" role="alert">
+                    <p id="other-session-text"></p>
+                    <div class="workout__other-actions">
+                        <a class="btn workout__btn" id="other-session-link" href="../Routines/routines.html">Ir a esa sesión</a>
+                        <button type="button" class="btn exercises__cancel workout__btn" id="other-session-discard">Descartar esa sesión</button>
+                    </div>
+                </div>
                 <h1 class="heading" id="routine-name"></h1>
                 <ol class="workout__entries" id="entry-list"></ol>
 

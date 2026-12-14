@@ -18,12 +18,31 @@ import { uuidv7 } from "../../shared/uuidv7.js";
  *
  * Al pulsar "Iniciar rutina" la sesión recibe un id (UUIDv7) generado aquí, sin red: es el de la sesión guardada al
  * terminar, así que "Guardar de nuevo" tras perder la respuesta no la duplica (el servidor devuelve la que ya tenía).
+ *
+ * Mientras dura, la sesión también se guarda en la cuenta (POST /training/workouts/in-progress/save), para seguirla en
+ * otro dispositivo: cada cambio de las series espera un momento por si llegan más y se sube. Cada subida parte de la
+ * versión que dio el servidor la última vez; si otro dispositivo la cambió, el servidor responde 409 y aquí se carga lo
+ * de la cuenta (manda la cuenta). El descanso no se sube: es de cada dispositivo. Con unas repeticiones o un peso en
+ * rojo no se sube nada. Al abrir la página y al volver a la pestaña se mira la cuenta (reconcile()).
  */
 
 const STORAGE_PREFIX = 'workoutJKApp:';
 const TICK_MS = 250;
 const HISTORY_SIZE = 5;
 const LONG_TOAST_MS = 6000;
+/** Cuánto espera un cambio antes de subirse, por si llegan más (escribir unas repeticiones son varias pulsaciones). */
+const SYNC_DELAY_MS = 1500;
+/** Cuánto espera otro intento tras fallar la red o el servidor. */
+const SYNC_RETRY_MS = 30_000;
+const SYNC_TEXTS = {
+    saving: 'Guardando en tu cuenta…',
+    saved: 'Guardada en tu cuenta: puedes seguirla en otro dispositivo.',
+    offline: 'Sin conexión: se guardará en tu cuenta cuando vuelva.',
+    invalid: 'Sin sincronizar: corrige lo marcado en rojo.',
+    blocked: 'Sin sincronizar: tienes otra sesión en curso.',
+    error: 'Sin sincronizar: el servidor no aceptó la sesión.',
+};
+const SIDE_FROM_REQUEST = { left: 'L', right: 'R' };
 const REPS_MIN = 1;
 const REPS_MAX = 100;
 const WEIGHT_MAX = 1000;
@@ -42,6 +61,11 @@ const routineName = window.document.getElementById('routine-name');
 const entryList = window.document.getElementById('entry-list');
 const historyList = window.document.getElementById('history-list');
 const historyEmpty = window.document.getElementById('history-empty');
+const syncStatus = window.document.getElementById('sync-status');
+const otherSession = window.document.getElementById('other-session');
+const otherSessionText = window.document.getElementById('other-session-text');
+const otherSessionLink = window.document.getElementById('other-session-link');
+const otherSessionDiscard = window.document.getElementById('other-session-discard');
 
 /** La rutina que se entrena, tal como la devuelve GET /training/routines. */
 let routine = null;
@@ -51,10 +75,20 @@ let routine = null;
  * serie); done: casillas marcadas, "entrada-serie" ("0-2") o, en un ejercicio unilateral, "entrada-serie-lado"
  * ("0-2-L", "0-2-R"); reps y weights: las repeticiones y el peso en kg escritos en cada casilla marcada, como texto
  * tal cual se escribió ({ "0-2": "10" }), para no perder en una recarga lo que todavía no vale. Una casilla sin
- * repeticiones o sin peso no está en el suyo.
+ * repeticiones o sin peso no está en el suyo. version: la que dio el servidor en la última subida, o null (nunca se
+ * subió); dirty: hay cambios de las series que todavía no se subieron.
  */
 let session = null;
 let wakeLock = null;
+/** La subida programada (setTimeout) y la que está en camino (una promesa), para no lanzar dos a la vez. */
+let syncTimer = null;
+let syncing = null;
+/** Cuántos cambios se han hecho: si cambia mientras sube, al volver queda algo pendiente. */
+let changes = 0;
+/** Por qué falló la última subida ('offline' o 'error'), o null. */
+let syncError = null;
+/** La sesión en curso de otra rutina que hay en la cuenta: mientras exista, esta no se puede subir. */
+let blockedBy = null;
 
 init();
 
@@ -95,19 +129,26 @@ async function init() {
     restResetBtn.addEventListener('click', restartRest);
     sessionBtn.addEventListener('click', onSessionButton);
     discardBtn.addEventListener('click', discard);
-    window.document.addEventListener('visibilitychange', () => {
+    otherSessionDiscard.addEventListener('click', discardOther);
+    window.document.addEventListener('visibilitychange', async () => {
+        if (window.document.visibilityState !== 'visible') return;
         // El navegador suelta el bloqueo de pantalla al ocultar la pestaña: se pide otra vez al volver.
-        if (window.document.visibilityState === 'visible' && isRunning()) keepScreenOn();
+        if (isRunning()) keepScreenOn();
+        // Mientras estaba oculta, otro dispositivo pudo seguirla.
+        await refreshFromServer();
     });
+    window.addEventListener('online', () => sync());
     if (isRunning()) keepScreenOn();
+    renderSync();
 
+    await refreshFromServer();
     await loadHistory();
 }
 
 // ---- Estado guardado ----
 
 function emptySession() {
-    return { id: null, startedAt: null, endedAt: null, restStartedAt: null, done: [], reps: {}, weights: {} };
+    return { id: null, startedAt: null, endedAt: null, restStartedAt: null, done: [], reps: {}, weights: {}, version: null, dirty: false };
 }
 
 /** Lee la sesión guardada; si no tiene la forma esperada (otra versión, editada a mano) se descarta. */
@@ -123,12 +164,22 @@ function readSession(routineId) {
             && (s.endedAt === null || (time(s.endedAt) && s.startedAt !== null))
             && (s.restStartedAt === null || time(s.restStartedAt))
             && Array.isArray(s.done) && s.done.every(d => typeof d === 'string')
-            && texts(s.reps) && texts(s.weights);
+            && texts(s.reps) && texts(s.weights)
+            // Una sesión guardada antes de subirse a la cuenta no los tiene.
+            && (s.version === undefined || s.version === null || (Number.isInteger(s.version) && s.version >= 1))
+            && (s.dirty === undefined || typeof s.dirty === 'boolean');
         if (valid) {
-            const session = { id: null, startedAt: s.startedAt, endedAt: s.endedAt, restStartedAt: s.restStartedAt, done: s.done, reps: s.reps ?? {}, weights: s.weights ?? {} };
+            const session = {
+                id: null, startedAt: s.startedAt, endedAt: s.endedAt, restStartedAt: s.restStartedAt, done: s.done,
+                reps: s.reps ?? {}, weights: s.weights ?? {}, version: null, dirty: false,
+            };
             if (session.startedAt !== null) {
                 // Una sesión empezada antes de que hubiera id (o con uno que no vale) recibe uno nuevo: nunca se subió.
-                session.id = typeof s.id === 'string' && WORKOUT_ID.test(s.id) ? s.id : uuidv7();
+                const keepsId = typeof s.id === 'string' && WORKOUT_ID.test(s.id);
+                session.id = keepsId ? s.id : uuidv7();
+                session.version = keepsId ? s.version ?? null : null;
+                // Sin la marca (de antes de subirse a la cuenta), lo que hay se trata como pendiente de subir.
+                session.dirty = keepsId ? s.dirty ?? true : true;
                 if (session.id !== s.id) window.localStorage.setItem(key, JSON.stringify(session));
             }
             return session;
@@ -155,20 +206,31 @@ function forgetMissingSets() {
     session.done = kept;
     session.reps = reps;
     session.weights = weights;
-    saveSession();
+    markChanged();
 }
 
 function saveSession() {
     window.localStorage.setItem(STORAGE_PREFIX + routine.id, JSON.stringify(session));
 }
 
+/** Un cambio de las series o del inicio: se guarda aquí y se programa la subida a la cuenta. El descanso no pasa por aquí. */
+function markChanged() {
+    session.dirty = true;
+    changes++;
+    saveSession();
+    scheduleSync(SYNC_DELAY_MS);
+    renderSync();
+}
+
 function clearSession() {
     window.localStorage.removeItem(STORAGE_PREFIX + routine.id);
     session = emptySession();
+    syncError = null;
     letScreenSleep();
     renderEntries();
     renderSession();
     renderClocks();
+    renderSync();
 }
 
 function isRunning() {
@@ -215,7 +277,7 @@ async function onSessionButton() {
     if (session.startedAt === null) {
         session.startedAt = Date.now();
         session.id = uuidv7(session.startedAt);
-        saveSession();
+        markChanged();
         renderSession();
         renderClocks();
         keepScreenOn();
@@ -237,6 +299,7 @@ async function onSessionButton() {
         saveSession();
         renderSession();
         renderClocks();
+        renderSync();
         letScreenSleep();
     }
     await saveWorkout();
@@ -245,13 +308,16 @@ async function onSessionButton() {
 async function saveWorkout() {
     sessionBtn.disabled = true;
     try {
-        // Sin versión: esta sesión todavía no se sube mientras dura (la sesión en curso compartida llega después).
+        // Lo pendiente de subir va en este mismo POST: no hace falta esperar a subirlo, pero sí a la subida que ya va en
+        // camino, que cambia la versión.
+        cancelScheduledSync();
+        await syncing;
         const response = await fetchAPI('/training/workouts/create', {
             id: session.id,
             routineId: routine.id,
             startedAt: new Date(session.startedAt).toISOString(),
             endedAt: new Date(session.endedAt).toISOString(),
-            version: null,
+            version: session.version,
             completedSets: completedSets(),
         }, 'POST');
 
@@ -266,7 +332,10 @@ async function saveWorkout() {
         }
         // Lo que no se guardó se queda en este dispositivo: se puede reintentar o descartar.
         const code = response.data?.code;
-        if (response.status === null) {
+        if (code === 'WORKOUT_CONFLICT') {
+            // Otro dispositivo la siguió (o la descartó) después de la última subida: manda la cuenta.
+            await refreshFromServer({ finishing: true });
+        } else if (response.status === null) {
             toast(LONG_TOAST_MS, 'error', 'No se pudo conectar con el servidor. La sesión sigue en este dispositivo: pulsa "Guardar de nuevo".');
         } else if (code === 'INVALID_INPUT') {
             toast(LONG_TOAST_MS, 'error', 'El servidor no aceptó la sesión: la rutina cambió mientras entrenabas, dura más de 6 horas o la hora de este dispositivo no es correcta. Puedes descartarla.');
@@ -323,9 +392,217 @@ function formatKg(kg) {
     return String(kg).replace('.', ',');
 }
 
-function discard() {
+async function discard() {
     if (!window.confirm('¿Descartar esta sesión? No se guardará y se desmarcan las series.')) return;
+    if (session.id !== null) {
+        cancelScheduledSync();
+        await syncing;
+        const response = await fetchAPI('/training/workouts/in-progress/discard', { id: session.id }, 'POST');
+        // Una que nunca se subió casi seguro no está en la cuenta: sin red se descarta igual. Una subida no, porque
+        // volvería a aparecer al abrir la página.
+        if (response.status !== 200 && !(response.status === null && session.version === null)) {
+            toast(LONG_TOAST_MS, 'error', 'No se pudo descartar la sesión en tu cuenta. Inténtalo de nuevo con conexión.');
+            if (session.dirty) scheduleSync(SYNC_DELAY_MS);
+            return;
+        }
+    }
     clearSession();
+}
+
+// ---- La sesión en curso en la cuenta ----
+
+function scheduleSync(ms) {
+    cancelScheduledSync();
+    syncTimer = setTimeout(() => {
+        syncTimer = null;
+        sync();
+    }, ms);
+}
+
+function cancelScheduledSync() {
+    if (syncTimer !== null) clearTimeout(syncTimer);
+    syncTimer = null;
+}
+
+function hasInvalidSets() {
+    return session.done.some(key => parseReps(session.reps[key]) === undefined || parseWeight(session.weights[key]) === undefined);
+}
+
+/** Sube la sesión si está en marcha, tiene cambios y se puede. Nunca dos a la vez: la que llega mientras otra sube la reprograma esta al volver. */
+async function sync() {
+    if (syncing !== null || !isRunning() || !session.dirty || blockedBy !== null || hasInvalidSets()) {
+        renderSync();
+        return;
+    }
+    cancelScheduledSync();
+    const sentChanges = changes;
+    const sentId = session.id;
+    let response;
+    syncing = fetchAPI('/training/workouts/in-progress/save', {
+        id: session.id,
+        routineId: routine.id,
+        startedAt: new Date(session.startedAt).toISOString(),
+        version: session.version,
+        completedSets: completedSets(),
+    }, 'POST');
+    try {
+        response = await syncing;
+    } finally {
+        syncing = null;
+    }
+    // Mientras subía, se descartó o se cargó otra: la respuesta ya no es de esta sesión.
+    if (session.id !== sentId) return;
+
+    const code = response.data?.code;
+    const version = response.data?.data?.inProgress?.version;
+    if (response.status === 200 && Number.isInteger(version)) {
+        // También si se pulsó "Terminar" mientras subía: terminar espera a esta respuesta y manda esta versión.
+        session.version = version;
+        syncError = null;
+        if (changes === sentChanges) session.dirty = false;
+        else scheduleSync(SYNC_DELAY_MS);
+        saveSession();
+        renderSync();
+        return;
+    }
+    // Terminada mientras subía: lo que pase lo decide el POST de terminar.
+    if (!isRunning()) return;
+    if (code === 'WORKOUT_CONFLICT') {
+        await refreshFromServer();
+        return;
+    } else if (code === 'WORKOUT_FINISHED') {
+        clearSession();
+        toast(LONG_TOAST_MS, 'warning', 'Esta sesión ya se terminó en otro dispositivo.');
+        await loadHistory();
+        return;
+    } else {
+        // Sin red o el servidor falló: se reintenta. Un 4xx no cambiará solo: se espera al siguiente cambio.
+        syncError = response.status === null ? 'offline' : 'error';
+        if (response.status === null || response.status >= 500) scheduleSync(SYNC_RETRY_MS);
+    }
+    renderSync();
+}
+
+function renderSync() {
+    let state = null;
+    if (isRunning()) {
+        if (hasInvalidSets()) state = 'invalid';
+        else if (blockedBy !== null) state = 'blocked';
+        else if (session.dirty && syncError !== null) state = syncError;
+        else state = session.dirty ? 'saving' : 'saved';
+    }
+    syncStatus.textContent = state === null ? '' : SYNC_TEXTS[state];
+    syncStatus.classList.toggle('hidden', state === null);
+    syncStatus.classList.toggle('workout__sync--warning', state !== null && state !== 'saving' && state !== 'saved');
+}
+
+/** Pide la sesión en curso de la cuenta y la compara con la de aquí. Si no responde, se queda lo de aquí. */
+async function refreshFromServer({ finishing = false } = {}) {
+    const response = await fetchAPI('/training/workouts/in-progress', null, 'GET');
+    if (response.status !== 200) {
+        if (response.status === null && isRunning() && session.dirty) {
+            syncError = 'offline';
+            scheduleSync(SYNC_RETRY_MS);
+            renderSync();
+        }
+        return;
+    }
+    const saved = response.data?.data?.inProgress;
+    if (saved === null || saved === undefined) await reconcile(null, finishing);
+    else if (isInProgress(saved)) await reconcile(saved, finishing);
+}
+
+/** La forma que se espera de la sesión en curso que manda el servidor; si no la tiene, no se toca nada. */
+function isInProgress(s) {
+    return typeof s === 'object' && typeof s.id === 'string' && WORKOUT_ID.test(s.id) && typeof s.routineId === 'string'
+        && typeof s.routineName === 'string' && !Number.isNaN(Date.parse(s.startedAt)) && Number.isInteger(s.version)
+        && Array.isArray(s.completedSets) && s.completedSets.every(c => c !== null && typeof c === 'object');
+}
+
+/**
+ * Decide entre la sesión de aquí y la de la cuenta (`saved`, o null si no hay). Manda la cuenta: lo que aquí ya se había
+ * subido y allí ya no está se terminó o se descartó en otro dispositivo; una más nueva de esta rutina se carga. Lo que
+ * nunca se subió se sube. Una terminada aquí y pendiente de guardar no se toca, salvo al terminar (`finishing`).
+ */
+async function reconcile(saved, finishing) {
+    const wasUploaded = session.startedAt !== null && session.version !== null && (session.endedAt === null || finishing);
+    showOther(saved !== null && saved.routineId !== routine.id ? saved : null);
+
+    if (saved === null || saved.routineId !== routine.id) {
+        if (wasUploaded) {
+            clearSession();
+            toast(LONG_TOAST_MS, 'warning', 'Esta sesión se terminó o se descartó en otro dispositivo.');
+            await loadHistory();
+        } else if (isRunning() && session.dirty) {
+            scheduleSync(SYNC_DELAY_MS);
+        }
+        renderSync();
+        return;
+    }
+    if (session.endedAt !== null && !finishing) return;
+    if (session.id === saved.id && session.version === saved.version) {
+        if (session.dirty) scheduleSync(SYNC_DELAY_MS);
+        renderSync();
+        return;
+    }
+    const hadSession = session.startedAt !== null;
+    adopt(saved);
+    if (finishing) toast(LONG_TOAST_MS, 'warning', 'La sesión cambió en otro dispositivo: se cargó lo guardado en tu cuenta. Revísala y vuelve a terminarla.');
+    else if (hadSession) toast(LONG_TOAST_MS, 'warning', 'La sesión cambió en otro dispositivo: se cargó lo guardado en tu cuenta.');
+    else toast(LONG_TOAST_MS, 'success', 'Retomas la sesión que empezaste en otro dispositivo.');
+}
+
+/** Se queda con la sesión de la cuenta: id, inicio, versión y series. El descanso sigue siendo el de aquí. */
+function adopt(saved) {
+    const done = [];
+    const reps = {};
+    const weights = {};
+    for (const set of saved.completedSets) {
+        const side = set.side === null ? null : SIDE_FROM_REQUEST[set.side];
+        if (side === undefined || !Number.isInteger(set.entry) || !Number.isInteger(set.set)) continue;
+        const key = setKey(set.entry, set.set, side);
+        done.push(key);
+        if (typeof set.reps === 'number') reps[key] = String(set.reps);
+        if (typeof set.weightKg === 'number') weights[key] = String(set.weightKg);
+    }
+    session = {
+        id: saved.id, startedAt: Date.parse(saved.startedAt), endedAt: null, restStartedAt: session.restStartedAt,
+        done, reps, weights, version: saved.version, dirty: false,
+    };
+    syncError = null;
+    cancelScheduledSync();
+    saveSession();
+    // Si la rutina cambió desde que se marcaron, las que ya no tienen casilla se quitan (y eso se sube).
+    forgetMissingSets();
+    renderEntries();
+    renderSession();
+    renderClocks();
+    renderSync();
+    keepScreenOn();
+}
+
+/** El aviso de la sesión en curso de otra rutina, con un enlace a ella; null lo oculta. */
+function showOther(saved) {
+    blockedBy = saved;
+    otherSession.classList.toggle('hidden', saved === null);
+    if (saved === null) return;
+    const started = new Date(saved.startedAt);
+    const when = new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(started);
+    otherSessionText.textContent = `Tienes una sesión en curso de «${saved.routineName}», empezada el ${when}. Termínala o descártala para guardar esta en tu cuenta.`;
+    otherSessionLink.href = `workout.html#${encodeURIComponent(saved.routineId)}`;
+}
+
+async function discardOther() {
+    const other = blockedBy;
+    if (other === null || !window.confirm(`¿Descartar la sesión en curso de «${other.routineName}»? No se guardará.`)) return;
+    const response = await fetchAPI('/training/workouts/in-progress/discard', { id: other.id }, 'POST');
+    if (response.status !== 200) {
+        toast(LONG_TOAST_MS, 'error', 'No se pudo descartar esa sesión. Inténtalo de nuevo con conexión.');
+        return;
+    }
+    showOther(null);
+    renderSync();
+    await sync();
 }
 
 // ---- Pantalla encendida (Screen Wake Lock API) ----
@@ -459,7 +736,7 @@ function setCheckbox(entry, index, s, side) {
         }
         row.classList.toggle('workout__set--done', box.checked);
         render();
-        saveSession();
+        markChanged();
         renderSession();
         renderClocks();
     });
@@ -468,7 +745,7 @@ function setCheckbox(entry, index, s, side) {
             if (input.value === '') delete session[texts][key];
             else session[texts][key] = input.value;
             render();
-            saveSession();
+            markChanged();
         });
     }
     return row;
