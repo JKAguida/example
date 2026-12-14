@@ -57,6 +57,12 @@ criterio (decidir, revisar, verificar), así que cada cambio debe poder explicar
   fusión y en ese orden. Conectar la gráfica a la tabla, el arreglo del `iat` y estas notas se hicieron después en
   `main`; el usuario pidió a Claude su commit y el push ("haz el commit y el push"): un commit por bloque. Tampoco
   cambia la regla general
+- Desde el 2026-12-14, comando `/worktree <requerimiento>` (`.claude/commands/worktree.md`), pedido por el usuario:
+  invocarlo es el permiso explícito para trabajar en un worktree. Claude elige el nombre a partir del requerimiento,
+  crea `.trees/<nombre>` con `git worktree add` (rama `<nombre>` desde HEAD), le copia `.env` y las llaves `.pem`,
+  instala `vendor/` y trabaja solo dentro de esa carpeta. Sin commits, fusión, push ni borrar el worktree salvo que el
+  usuario lo pida. `.trees/` va en `.gitignore`. Fuera de ese comando sigue valiendo la regla general. El commit del
+  comando lo hizo Claude a petición del usuario ("haz el commit de estos cambios"), solo con sus archivos
 - Conversar en español
 
 Etapa anterior, modo tutor (Claude no escribía código): sigue en la rama `feat-to-learn`.
