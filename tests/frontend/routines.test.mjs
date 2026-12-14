@@ -31,17 +31,23 @@ class FakeElement {
     scrollIntoView() {}
 }
 
-const PAGE_IDS = ['routine-form', 'form-title', 'name', 'entries', 'add-entry-btn', 'save-btn', 'cancel-btn', 'routine-list', 'empty-msg', 'no-exercises-msg'];
+const PAGE_IDS = ['routine-form', 'form-title', 'name', 'entries', 'add-entry-btn', 'save-btn', 'cancel-btn', 'routine-list', 'empty-msg', 'no-exercises-msg',
+    'in-progress-msg'];
 
-/** Abre la página con una sesión ya guardada y esas respuestas del servidor, en orden. */
-async function open(responses, { confirmAnswer = true } = {}) {
+/**
+ * Abre la página con una sesión ya guardada y esas respuestas del servidor, en orden.
+ * GET /training/workouts/in-progress no va en esa cola: lo contesta `inProgress`, una lista de respuestas que se dan en
+ * orden (la última se repite); por defecto, ninguna sesión en curso. Sus peticiones quedan en `inProgressFetches`.
+ */
+async function open(responses, { confirmAnswer = true, inProgress = [inProgressOk(null)] } = {}) {
     all = []; innerHtmlWrites = 0;
     const byId = {};
     for (const id of PAGE_IDS) { const el = new FakeElement('x'); el.id = id; byId[id] = el; }
-    for (const id of ['cancel-btn', 'empty-msg', 'no-exercises-msg', 'routine-form']) byId[id].classList.add('hidden');
+    for (const id of ['cancel-btn', 'empty-msg', 'no-exercises-msg', 'routine-form', 'in-progress-msg']) byId[id].classList.add('hidden');
     byId['routine-form'].reset = () => { byId['name'].value = ''; };
     const body = new FakeElement('body');
     const fetches = [];
+    const inProgressFetches = [];
     const confirms = [];
     const store = () => { const m = new Map(); return { getItem: k => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)), removeItem: k => m.delete(k) }; };
     const win = {
@@ -62,15 +68,21 @@ async function open(responses, { confirmAnswer = true } = {}) {
     globalThis.HTMLElement ??= class {};
     globalThis.setTimeout = () => 0; globalThis.clearTimeout = () => {};
     globalThis.fetch = async (url, config) => {
-        fetches.push({ url, method: config.method, body: config.body ? JSON.parse(config.body) : null, auth: config.headers.Authorization });
-        const r = responses.shift() ?? { status: 500, json: { code: 'SERVER_ERROR', msg: 'sin respuesta preparada' } };
+        const call = { url, method: config.method, body: config.body ? JSON.parse(config.body) : null, auth: config.headers.Authorization };
+        const r = url.endsWith('/training/workouts/in-progress')
+            ? (inProgressFetches.push(call), inProgress.length > 1 ? inProgress.shift() : inProgress[0])
+            : (fetches.push(call), responses.shift() ?? { status: 500, json: { code: 'SERVER_ERROR', msg: 'sin respuesta preparada' } });
         if (r.network) throw new Error('Failed to fetch');
         return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => r.json };
     };
     await importFresh('frontend/Training/Routines/routines.js');
     await quiet(settle);
     const toasts = () => body.children.filter(c => !c.removed).map(t => ({ classes: [...['toast--error', 'toast--success', 'toast--warning'].filter(c => t.classList.contains(c))], text: t.children[0]?.innerText }));
-    return { el: byId, fetches, confirms, toasts };
+    return { el: byId, fetches, confirms, toasts, inProgressFetches };
+}
+
+function inProgressOk(inProgress) {
+    return { status: 200, json: { status: 'success', code: null, msg: 'ok', data: { inProgress } } };
 }
 
 async function settle() { for (let i = 0; i < 10; i++) await new Promise(r => setImmediate(r)); }
@@ -285,6 +297,56 @@ console.log('== Borrar ==');
     const p = await open([exercisesOk([PRESS]), routinesOk([TORSO]), { status: 500, json: { code: 'SERVER_ERROR', msg: 'Ha ocurrido un error en el servidor.' } }]);
     await fire(action(cards(p)[0], 'Borrar'), 'click');
     check('si el borrado falla: aviso y no recarga', p.toasts().some(t => t.classes.includes('toast--error')) && p.fetches.length === 3);
+}
+
+console.log('== Sesión en curso ==');
+/** La sesión en curso de la cuenta (la API la manda con el nombre que tenía la rutina al pedirla). */
+const inProgressOf = (routineId, o = {}) => ({
+    id: '019b1c2e-0000-7000-8000-0000000000aa', routineId, routineName: 'Nombre viejo', startedAt: '2026-12-07T16:50:00Z', version: 2, completedSets: [], ...o,
+});
+const LEGS = { id: 'id-legs', name: 'Pierna <b>dura</b>', entries: [] };
+const notice = p => p.el['in-progress-msg'];
+{
+    const p = await open([exercisesOk([PRESS]), routinesOk([TORSO, LEGS])]);
+    check('se pide la sesión en curso con el access token',
+        p.inProgressFetches.length === 1 && p.inProgressFetches[0].method === 'GET' && p.inProgressFetches[0].auth === 'Bearer token-de-prueba');
+    check('  sin ninguna: sin aviso y todas dicen "Entrenar"', notice(p).classList.contains('hidden') && cards(p).every(c => action(c, 'Entrenar') !== undefined));
+}
+{
+    const p = await open([exercisesOk([PRESS]), routinesOk([TORSO, LEGS])], { inProgress: [inProgressOk(inProgressOf('id-legs'))] });
+    const [text, link] = notice(p).children;
+    check('con una en curso: aviso con el nombre de la rutina (el de ahora, como texto) y cuándo empezó',
+        !notice(p).classList.contains('hidden') && /^Tienes una sesión en curso de «Pierna <b>dura<\/b>», empezada el .+\. $/.test(text?.textContent ?? ''), text?.textContent);
+    check('  y un enlace "Continuarla" a su página de entrenar', link?.tagName === 'a' && link.textContent === 'Continuarla' && link.href === '../Workout/workout.html#id-legs');
+    const continueLink = action(cards(p)[1], 'Continuar');
+    check('  en su tarjeta, "Entrenar" pasa a "Continuar", con el mismo enlace y marcado', continueLink?.href === '../Workout/workout.html#id-legs'
+        && continueLink.classList.contains('routine__train--continue') && action(cards(p)[1], 'Entrenar') === undefined);
+    check('  las demás siguen con "Entrenar"', action(cards(p)[0], 'Entrenar') !== undefined && !action(cards(p)[0], 'Entrenar').classList.contains('routine__train--continue'));
+    check('nada escribe innerHTML', innerHtmlWrites === 0, String(innerHtmlWrites));
+}
+{
+    const p = await open([exercisesOk([PRESS]), routinesOk([TORSO])], { inProgress: [inProgressOk(inProgressOf('id-legs', { startedAt: 'nunca' }))] });
+    check('una en curso de una rutina que no está en la lista: sin aviso', notice(p).classList.contains('hidden') && action(cards(p)[0], 'Entrenar') !== undefined);
+}
+{
+    const p = await open([exercisesOk([PRESS]), routinesOk([TORSO])], { inProgress: [inProgressOk(inProgressOf('id-torso', { startedAt: 'nunca' }))] });
+    check('una fecha que no se entiende: el aviso sin "empezada el"', notice(p).children[0]?.textContent === 'Tienes una sesión en curso de «Torso». ', notice(p).children[0]?.textContent);
+}
+for (const [name, inProgress] of [
+    ['un 500', { status: 500, json: { code: 'SERVER_ERROR', msg: 'x' } }],
+    ['sin red', { network: true }],
+    ['una respuesta sin la forma esperada', inProgressOk('id-torso')],
+]) {
+    const p = await open([exercisesOk([PRESS]), routinesOk([TORSO])], { inProgress: [inProgress] });
+    check(`si falla (${name}): sin aviso ni error, y las rutinas se ven igual`, notice(p).classList.contains('hidden') && cards(p).length === 1 && p.toasts().length === 0);
+}
+{
+    const p = await open([exercisesOk([PRESS]), routinesOk([TORSO]), { status: 200, json: { code: null, msg: 'Rutina eliminada.' } }, routinesOk([])],
+        { inProgress: [inProgressOk(inProgressOf('id-torso')), inProgressOk(null)] });
+    check('con la sesión en curso de una rutina…', !notice(p).classList.contains('hidden'));
+    await fire(action(cards(p)[0], 'Borrar'), 'click');
+    check('  al borrarla (la API borra también su sesión en curso) se vuelve a mirar y el aviso se va',
+        p.inProgressFetches.length === 2 && notice(p).classList.contains('hidden') && notice(p).children.length === 0);
 }
 
 finish();

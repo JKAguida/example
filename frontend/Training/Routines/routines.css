@@ -96,3 +96,19 @@
 .routine__entry .exercise__link {
     margin-left: .8rem;
 }
+
+/* Aviso de la sesión en curso de tu cuenta: en un recuadro, para que se vea al entrar */
+.routines__in-progress {
+    margin-block: 1.6rem;
+    padding: 1.2rem 1.6rem;
+    border: 1.5px solid var(--secondary-color);
+    border-radius: .5rem;
+    background-color: #ffffff21;
+    font-size: 1.6rem;
+}
+
+/* "Continuar" destaca sobre los "Entrenar" de las demás */
+.routine__train--continue {
+    background-color: var(--secondary-color);
+    color: var(--secondary-bg);
+}

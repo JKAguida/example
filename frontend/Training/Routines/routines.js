@@ -13,6 +13,7 @@ const cancelBtn = window.document.getElementById('cancel-btn');
 const list = window.document.getElementById('routine-list');
 const emptyMsg = window.document.getElementById('empty-msg');
 const noExercisesMsg = window.document.getElementById('no-exercises-msg');
+const inProgressMsg = window.document.getElementById('in-progress-msg');
 
 /** Los mismos límites que el servidor, para avisar antes; quien decide es el servidor. */
 const MAX_ENTRIES = 30;
@@ -70,13 +71,53 @@ async function loadRoutines() {
         return;
     }
     const routines = Array.isArray(response.data?.data?.routines) ? response.data.data.routines : [];
-    list.replaceChildren(...routines.map(routineCard));
+    const inProgress = await routineInProgress(routines);
+    list.replaceChildren(...routines.map(routine => routineCard(routine, routine === inProgress?.routine)));
     emptyMsg.classList.toggle('hidden', routines.length > 0);
+    renderInProgress(inProgress);
+}
+
+/**
+ * La sesión en curso de la cuenta (la que se puede seguir en cualquier dispositivo) y su rutina de la lista, o null si no
+ * hay, si es de una rutina que no está o si no se pudo pedir: es un extra y no merece un aviso de error.
+ */
+async function routineInProgress(routines) {
+    const response = await fetchAPI('/training/workouts/in-progress', null, 'GET');
+    // Con un error no llega; lo que no trae un routineId de texto no es una sesión en curso.
+    const saved = response.data?.data?.inProgress;
+    if (typeof saved?.routineId !== 'string') return null;
+    const routine = routines.find(r => r?.id === saved.routineId);
+    return routine === undefined ? null : { routine, startedAt: new Date(saved.startedAt) };
+}
+
+/** "Tienes una sesión en curso de «Torso», empezada el 7 dic, 16:50. Continuarla", con el nombre de ahora de la rutina. */
+function renderInProgress(inProgress) {
+    inProgressMsg.classList.toggle('hidden', inProgress === null);
+    if (inProgress === null) {
+        inProgressMsg.replaceChildren();
+        return;
+    }
+    const { routine, startedAt } = inProgress;
+    const when = Number.isNaN(startedAt.getTime())
+        ? ''
+        : `, empezada el ${new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(startedAt)}`;
+    const text = window.document.createElement('span');
+    text.textContent = `Tienes una sesión en curso de «${routine.name}»${when}. `;
+    const link = window.document.createElement('a');
+    link.classList.add('routines__link');
+    link.href = workoutUrl(routine);
+    link.textContent = 'Continuarla';
+    inProgressMsg.replaceChildren(text, link);
+}
+
+function workoutUrl(routine) {
+    return `../Workout/workout.html#${encodeURIComponent(routine.id)}`;
 }
 
 // ---- Tarjetas de la lista ----
 
-function routineCard(routine) {
+/** @param {boolean} inProgress si es la rutina de la sesión en curso: su enlace dice "Continuar" */
+function routineCard(routine, inProgress) {
     const item = window.document.createElement('li');
     const title = window.document.createElement('h2');
     const steps = window.document.createElement('ol');
@@ -94,8 +135,9 @@ function routineCard(routine) {
     // Un enlace, no un botón: lleva a otra página. El id va tras "#" (no llega al servidor del front).
     const trainLink = window.document.createElement('a');
     trainLink.classList.add('btn', 'exercise__btn', 'routine__train');
-    trainLink.href = `../Workout/workout.html#${encodeURIComponent(routine.id)}`;
-    trainLink.textContent = 'Entrenar';
+    if (inProgress) trainLink.classList.add('routine__train--continue');
+    trainLink.href = workoutUrl(routine);
+    trainLink.textContent = inProgress ? 'Continuar' : 'Entrenar';
     editBtn.type = 'button';
     editBtn.classList.add('btn', 'exercise__btn');
     editBtn.textContent = 'Editar';

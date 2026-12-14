@@ -806,6 +806,16 @@ ejercicio; 10) gráficas en SVG.
   termina (una sola sesión guardada, con el mismo id y las 4 series); el móvil, al volver, la borra y avisa. Ningún 5xx de
   Training ni datos personales en el log. **Falta**: recorrerla en el navegador, en el móvil y en el ordenador con tu
   cuenta (el estado bajo los botones, el aviso de otra rutina y el CSS no se han visto)
+- **Entrega 11c escrita (2026-12-14, en `main` sin commit), falta verla en el navegador.** "Mis rutinas" pide la sesión en
+  curso de la cuenta: si es de una rutina de la lista, un aviso arriba ("Tienes una sesión en curso de «Torso», empezada el
+  7 dic, 16:50. Continuarla", con el nombre de ahora de la rutina y enlace a su página de entrenar) y su botón "Entrenar"
+  pasa a "Continuar", destacado. Se vuelve a mirar cada vez que se recarga la lista (al guardar o borrar una rutina). Si la
+  petición falla, no se avisa de nada: es un extra. Tests primero (`routines.test.mjs`, de 41 a 65 comprobaciones; el
+  arnés contesta aparte la ruta de la sesión en curso, así los tests de antes no cambian); 15 mutaciones, y las dos
+  equivalentes del principio (mirar el 200 y que la respuesta sea un objeto) se juntaron en una sola comprobación del
+  `routineId`. Probado con la página de verdad contra una copia de la API (puerto 8032, base borrada al terminar): sin
+  sesión en curso, con una de "Pierna" guardada por la API (aviso, "Continuarla" y "Continuar" solo en su tarjeta) y tras
+  descartarla. **Falta**: verla en el navegador
 - **Propuesto el 2026-12-12, sin aprobar todavía por el usuario**, para usar el historial: 1) el peso real por serie
   (hecho, entrega 7); 2) estadísticas y rachas calculadas en el backend (hechos: entrega 8, y el progreso por ejercicio y
   sus gráficas, entregas 9 y 10); 3) la regla de "doble
@@ -1639,6 +1649,10 @@ Principios que sostienen esa tabla:
     sesión" (pregunta antes). Mientras esté, esta se puede empezar pero no se sube; descartada, se sube;
   - **descartar** una sesión con id también la descarta en la cuenta. Sin red, una que nunca se subió se descarta solo
     aquí; una subida no (volvería a aparecer al abrir la página): se avisa y sigue en marcha.
+- Decidido por Claude (revisable), en "Mis rutinas" (entrega 11c, 2026-12-14): aviso arriba con enlace "Continuarla" y
+  "Continuar" en la tarjeta de esa rutina (las dos cosas: el aviso se ve al entrar aunque la lista sea larga); el nombre es
+  el de la lista, no el que trae la sesión en curso; una sesión en curso de una rutina que no está en la lista, o una
+  petición que falla, no pinta nada.
 - **Lo ajeno sale como 404**, igual que lo que no existe: no se revela que un id es de otro (IDOR). El
   repositorio solo busca "el X de este dueño" (`findByIdAndOwner`), y `save()`/`delete()` no cambian ni
   tocan lo de otro dueño (defensa en profundidad, también en el fake). Se descartó 403
