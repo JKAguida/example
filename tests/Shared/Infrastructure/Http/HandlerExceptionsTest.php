@@ -25,6 +25,8 @@ use App\Training\Domain\Exception\ExerciseNotFoundException;
 use App\Training\Domain\Exception\ExerciseInUseException;
 use App\Training\Domain\Exception\RoutineNameAlreadyExistsException;
 use App\Training\Domain\Exception\RoutineNotFoundException;
+use App\Training\Domain\Exception\WorkoutAlreadyFinishedException;
+use App\Training\Domain\Exception\WorkoutInProgressConflictException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -63,6 +65,8 @@ use Throwable;
 #[UsesClass(ExerciseInUseException::class)]
 #[UsesClass(RoutineNotFoundException::class)]
 #[UsesClass(RoutineNameAlreadyExistsException::class)]
+#[UsesClass(WorkoutInProgressConflictException::class)]
+#[UsesClass(WorkoutAlreadyFinishedException::class)]
 final class HandlerExceptionsTest extends TestCase
 {
     /** Mensaje que llevan las excepciones de estos tests: va al log y el cliente no debe leerlo nunca. */
@@ -181,6 +185,15 @@ final class HandlerExceptionsTest extends TestCase
             'nombre de rutina repetido' => [
                 new RoutineNameAlreadyExistsException($log), 409, 'UNIQUE_EXCEPTION',
                 'Ya tienes una rutina con ese nombre.',
+            ],
+            // Sin `data`: el front pide otra vez la sesión en curso y sigue desde ahí.
+            'sesión en curso que cambió en otro dispositivo' => [
+                new WorkoutInProgressConflictException($log), 409, 'WORKOUT_CONFLICT',
+                'La sesión en curso cambió en otro dispositivo.',
+            ],
+            'sesión que ya se terminó' => [
+                new WorkoutAlreadyFinishedException($log), 409, 'WORKOUT_FINISHED',
+                'Esta sesión ya se terminó y no se puede continuar.',
             ],
             'dato corrupto' => [
                 new CorruptedPersistedDataException($log), 500, 'CORRUPTED_DATA',

@@ -6,11 +6,14 @@ namespace Tests\Doubles\Training\Domain\Repository;
 
 use App\Training\Domain\Entity\Workout;
 use App\Training\Domain\Repository\WorkoutRepositoryInterface;
+use App\Shared\Domain\Exception\InvalidInputException;
 use App\Training\Domain\ValueObject\OwnerId;
+use App\Training\Domain\ValueObject\WorkoutId;
 
 /**
  * Fake: un repositorio de sesiones que funciona de verdad, en memoria. Guarda y devuelve copias rehechas con
- * reconstitute() y rechaza un id repetido, como la clave primaria: una sesión guardada no se reescribe.
+ * reconstitute() y rechaza un id repetido, de cualquier dueño, como el adaptador con la clave primaria: una sesión
+ * guardada no se reescribe.
  *
  * No copia las claves foráneas (que la rutina o el ejercicio existan, que se queden en null al borrarlos): eso lo
  * prueba WorkoutRepositoryTest contra MySQL.
@@ -26,9 +29,16 @@ class InMemoryWorkoutRepository implements WorkoutRepositoryInterface
     {
         $id = $workout->id()->value();
         if (isset($this->workouts[$id])) {
-            throw new \LogicException('Ya hay una sesión guardada con ese id (clave primaria de training_workouts)');
+            throw new InvalidInputException('Ya hay una sesión guardada con ese id (clave primaria de training_workouts)');
         }
         $this->workouts[$id] = self::copy($workout);
+    }
+
+    public function findByIdAndOwner(WorkoutId $id, OwnerId $ownerId): ?Workout
+    {
+        $workout = $this->workouts[$id->value()] ?? null;
+
+        return $workout !== null && $workout->ownerId()->equals($ownerId) ? self::copy($workout) : null;
     }
 
     public function latestByOwner(OwnerId $ownerId, int $limit): array

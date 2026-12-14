@@ -34,8 +34,8 @@ final class WorkoutPeriod {
      * @throws InvalidInputException
      */
     public static function create(string $startedAt, string $endedAt, DateTimeImmutable $now) : self {
-        $start = self::parseClient($startedAt, 'inicio');
-        $end = self::parseClient($endedAt, 'fin');
+        $start = self::clientInstant($startedAt, 'inicio');
+        $end = self::clientInstant($endedAt, 'fin');
         self::ensureRules($start, $end);
 
         $utcNow = $now->setTimezone(new DateTimeZone('UTC'));
@@ -55,8 +55,8 @@ final class WorkoutPeriod {
      */
     public static function fromStored(string $startedAt, string $endedAt) : self {
         try {
-            $start = self::parseStored($startedAt, 'inicio');
-            $end = self::parseStored($endedAt, 'fin');
+            $start = self::storedInstant($startedAt, 'inicio');
+            $end = self::storedInstant($endedAt, 'fin');
             self::ensureRules($start, $end);
         } catch (InvalidInputException $e) {
             throw new CorruptedPersistedDataException(
@@ -67,15 +67,26 @@ final class WorkoutPeriod {
         return new self($start, $end);
     }
 
-    private static function parseClient(string $value, string $which) : DateTimeImmutable {
+    /**
+     * Un instante como lo manda el navegador (Date.prototype.toISOString()), al segundo. Lo usa también
+     * WorkoutStart, el inicio de una sesión en curso, para no repetir la regla.
+     *
+     * @param string $which "inicio" o "fin", para el mensaje
+     * @throws InvalidInputException
+     */
+    public static function clientInstant(string $value, string $which) : DateTimeImmutable {
         if (preg_match(self::CLIENT_FORMAT, $value, $parts) !== 1) {
             throw new InvalidInputException("El $which de la sesión no es una fecha ISO 8601 en UTC");
         }
         return self::existingDate($parts[1], 'Y-m-d\TH:i:s', $which);
     }
 
-    /** Como lo entrega MySQL para un TIMESTAMP: "2026-12-07 16:30:00". */
-    private static function parseStored(string $value, string $which) : DateTimeImmutable {
+    /**
+     * Como lo entrega MySQL para un TIMESTAMP: "2026-12-07 16:30:00". Lo usa también WorkoutStart.
+     *
+     * @throws InvalidInputException (quien llama decide si es un dato corrupto)
+     */
+    public static function storedInstant(string $value, string $which) : DateTimeImmutable {
         return self::existingDate($value, 'Y-m-d H:i:s', $which);
     }
 

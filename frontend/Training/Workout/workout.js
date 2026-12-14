@@ -2,6 +2,7 @@ import "../../shared/jk-header/jk-header.js";
 import "../../shared/jk-footer/jk-footer.js";
 import { fetchAPI, me } from "../../shared/api.js";
 import { toast } from "../../shared/toast.js";
+import { uuidv7 } from "../../shared/uuidv7.js";
 
 /*
  * Entrenar una rutina. Dos relojes:
@@ -14,6 +15,9 @@ import { toast } from "../../shared/toast.js";
  * localStorage, una clave por rutina: una recarga o salir de la app no la pierde. Se borra al guardarla o al
  * descartarla. Las fechas las mide el navegador y se mandan, con las series marcadas, en un solo POST al terminar
  * (puede no haber red en el gimnasio).
+ *
+ * Al pulsar "Iniciar rutina" la sesión recibe un id (UUIDv7) generado aquí, sin red: es el de la sesión guardada al
+ * terminar, así que "Guardar de nuevo" tras perder la respuesta no la duplica (el servidor devuelve la que ya tenía).
  */
 
 const STORAGE_PREFIX = 'workoutJKApp:';
@@ -24,6 +28,8 @@ const REPS_MIN = 1;
 const REPS_MAX = 100;
 const WEIGHT_MAX = 1000;
 const SIDE_REQUEST = { L: 'left', R: 'right' };
+/** La regla del servidor para el id de una sesión (UUIDv7::fromString). */
+const WORKOUT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 const notFoundMsg = window.document.getElementById('not-found-msg');
 const workoutBox = window.document.getElementById('workout');
@@ -40,7 +46,7 @@ const historyEmpty = window.document.getElementById('history-empty');
 /** La rutina que se entrena, tal como la devuelve GET /training/routines. */
 let routine = null;
 /**
- * startedAt: ms o null (sin empezar); endedAt: ms o null (si lo hay, está terminada y falta guardarla);
+ * id: el UUIDv7 de la sesión desde que se pulsa "Iniciar rutina", o null (sin empezar); startedAt: ms o null (sin empezar); endedAt: ms o null (si lo hay, está terminada y falta guardarla);
  * restStartedAt: ms desde el que cuenta el descanso, o null (parado hasta que se pulsa su botón o se marca una
  * serie); done: casillas marcadas, "entrada-serie" ("0-2") o, en un ejercicio unilateral, "entrada-serie-lado"
  * ("0-2-L", "0-2-R"); reps y weights: las repeticiones y el peso en kg escritos en cada casilla marcada, como texto
@@ -101,7 +107,7 @@ async function init() {
 // ---- Estado guardado ----
 
 function emptySession() {
-    return { startedAt: null, endedAt: null, restStartedAt: null, done: [], reps: {}, weights: {} };
+    return { id: null, startedAt: null, endedAt: null, restStartedAt: null, done: [], reps: {}, weights: {} };
 }
 
 /** Lee la sesión guardada; si no tiene la forma esperada (otra versión, editada a mano) se descarta. */
@@ -118,7 +124,15 @@ function readSession(routineId) {
             && (s.restStartedAt === null || time(s.restStartedAt))
             && Array.isArray(s.done) && s.done.every(d => typeof d === 'string')
             && texts(s.reps) && texts(s.weights);
-        if (valid) return { startedAt: s.startedAt, endedAt: s.endedAt, restStartedAt: s.restStartedAt, done: s.done, reps: s.reps ?? {}, weights: s.weights ?? {} };
+        if (valid) {
+            const session = { id: null, startedAt: s.startedAt, endedAt: s.endedAt, restStartedAt: s.restStartedAt, done: s.done, reps: s.reps ?? {}, weights: s.weights ?? {} };
+            if (session.startedAt !== null) {
+                // Una sesión empezada antes de que hubiera id (o con uno que no vale) recibe uno nuevo: nunca se subió.
+                session.id = typeof s.id === 'string' && WORKOUT_ID.test(s.id) ? s.id : uuidv7();
+                if (session.id !== s.id) window.localStorage.setItem(key, JSON.stringify(session));
+            }
+            return session;
+        }
     } catch {
         // JSON ilegible: igual que una sesión que no vale.
     }
@@ -200,6 +214,7 @@ function renderSession() {
 async function onSessionButton() {
     if (session.startedAt === null) {
         session.startedAt = Date.now();
+        session.id = uuidv7(session.startedAt);
         saveSession();
         renderSession();
         renderClocks();
@@ -230,10 +245,13 @@ async function onSessionButton() {
 async function saveWorkout() {
     sessionBtn.disabled = true;
     try {
+        // Sin versión: esta sesión todavía no se sube mientras dura (la sesión en curso compartida llega después).
         const response = await fetchAPI('/training/workouts/create', {
+            id: session.id,
             routineId: routine.id,
             startedAt: new Date(session.startedAt).toISOString(),
             endedAt: new Date(session.endedAt).toISOString(),
+            version: null,
             completedSets: completedSets(),
         }, 'POST');
 

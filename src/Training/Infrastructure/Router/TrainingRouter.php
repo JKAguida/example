@@ -16,6 +16,9 @@ use App\Training\Infrastructure\Controllers\CreateWorkoutController;
 use App\Training\Infrastructure\Controllers\ListWorkoutsController;
 use App\Training\Infrastructure\Controllers\GetTrainingStatsController;
 use App\Training\Infrastructure\Controllers\GetExerciseProgressController;
+use App\Training\Infrastructure\Controllers\GetWorkoutInProgressController;
+use App\Training\Infrastructure\Controllers\SaveWorkoutInProgressController;
+use App\Training\Infrastructure\Controllers\DiscardWorkoutInProgressController;
 
 /**
  * Todo en Training es de un usuario: todas las rutas llevan CheckAuthMiddleware. Las rutas son fijas; el id
@@ -42,6 +45,10 @@ final class TrainingRouter {
             ],
             "/training/workouts" => [
                 "controller" => ListWorkoutsController::class,
+                "middlewares" => [CheckAuthMiddleware::class]
+            ],
+            "/training/workouts/in-progress" => [
+                "controller" => GetWorkoutInProgressController::class,
                 "middlewares" => [CheckAuthMiddleware::class]
             ],
             // La zona horaria va en la query (?timeZone=…): el Router compara la ruta sin ella.
@@ -81,6 +88,14 @@ final class TrainingRouter {
             ],
             "/training/workouts/create" => [
                 "controller" => CreateWorkoutController::class,
+                "middlewares" => [CheckAuthMiddleware::class]
+            ],
+            "/training/workouts/in-progress/save" => [
+                "controller" => SaveWorkoutInProgressController::class,
+                "middlewares" => [CheckAuthMiddleware::class]
+            ],
+            "/training/workouts/in-progress/discard" => [
+                "controller" => DiscardWorkoutInProgressController::class,
                 "middlewares" => [CheckAuthMiddleware::class]
             ],
         ]

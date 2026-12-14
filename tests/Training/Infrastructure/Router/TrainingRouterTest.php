@@ -18,6 +18,9 @@ use App\Training\Infrastructure\Controllers\CreateWorkoutController;
 use App\Training\Infrastructure\Controllers\ListWorkoutsController;
 use App\Training\Infrastructure\Controllers\GetTrainingStatsController;
 use App\Training\Infrastructure\Controllers\GetExerciseProgressController;
+use App\Training\Infrastructure\Controllers\GetWorkoutInProgressController;
+use App\Training\Infrastructure\Controllers\SaveWorkoutInProgressController;
+use App\Training\Infrastructure\Controllers\DiscardWorkoutInProgressController;
 use App\Training\Infrastructure\Controllers\UpdateRoutineController;
 use App\Training\Infrastructure\Router\TrainingRouter;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -65,6 +68,9 @@ final class TrainingRouterTest extends TestCase
             'POST /training/routines/delete'  => ['POST', '/training/routines/delete', DeleteRoutineController::class, $withSession],
             'GET /training/workouts'          => ['GET', '/training/workouts', ListWorkoutsController::class, $withSession],
             'POST /training/workouts/create'  => ['POST', '/training/workouts/create', CreateWorkoutController::class, $withSession],
+            'GET /training/workouts/in-progress'           => ['GET', '/training/workouts/in-progress', GetWorkoutInProgressController::class, $withSession],
+            'POST /training/workouts/in-progress/save'     => ['POST', '/training/workouts/in-progress/save', SaveWorkoutInProgressController::class, $withSession],
+            'POST /training/workouts/in-progress/discard'  => ['POST', '/training/workouts/in-progress/discard', DiscardWorkoutInProgressController::class, $withSession],
             'GET /training/stats'             => ['GET', '/training/stats', GetTrainingStatsController::class, $withSession],
             'GET /training/exercise-progress' => ['GET', '/training/exercise-progress', GetExerciseProgressController::class, $withSession],
         ];
@@ -93,6 +99,9 @@ final class TrainingRouterTest extends TestCase
             'crear una sesión por GET'  => ['GET', '/training/workouts/create'],
             'estadísticas por POST'     => ['POST', '/training/stats'],
             'progreso por POST'         => ['POST', '/training/exercise-progress'],
+            'sesión en curso por POST'  => ['POST', '/training/workouts/in-progress'],
+            'guardarla por GET'         => ['GET', '/training/workouts/in-progress/save'],
+            'descartarla por GET'       => ['GET', '/training/workouts/in-progress/discard'],
         ];
     }
 
@@ -148,7 +157,7 @@ final class TrainingRouterTest extends TestCase
                 $routes["$method $path"] = ['path' => $path, 'controller' => $entry['controller'], 'middlewares' => $entry['middlewares'] ?? []];
             }
         }
-        self::assertCount(12, $routes, 'La tabla de TrainingRouter cambió: añade la ruta nueva a routes()');
+        self::assertCount(15, $routes, 'La tabla de TrainingRouter cambió: añade la ruta nueva a routes()');
 
         return $routes;
     }

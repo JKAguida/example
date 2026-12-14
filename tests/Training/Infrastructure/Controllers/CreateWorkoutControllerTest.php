@@ -20,6 +20,11 @@ use App\Training\Domain\Entity\Exercise;
 use App\Training\Domain\Entity\Routine;
 use App\Training\Domain\Entity\Workout;
 use App\Training\Domain\Exception\RoutineNotFoundException;
+use App\Training\Domain\Exception\WorkoutInProgressConflictException;
+use App\Training\Domain\Entity\WorkoutInProgress;
+use App\Training\Domain\ValueObject\WorkoutStart;
+use App\Training\Application\Service\MarkedSetsFromRequest;
+use App\Training\Infrastructure\Controllers\WorkoutVersionJson;
 use App\Training\Domain\ValueObject\CompletedSet;
 use App\Training\Domain\ValueObject\Weight;
 use App\Training\Domain\ValueObject\ExerciseId;
@@ -46,8 +51,9 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 
 /**
- * POST /training/workouts/create con `routineId`, `startedAt` y `endedAt` (ISO 8601 UTC) y `completedSets` (la lista
- * de casillas marcadas, que puede ir vacía) en el cuerpo.
+ * POST /training/workouts/create con `id` (el UUIDv7 que generó el navegador), `routineId`, `startedAt` y `endedAt`
+ * (ISO 8601 UTC), `version` (la de la sesión en curso de la que parte, o null) y `completedSets` (la lista de casillas
+ * marcadas, que puede ir vacía) en el cuerpo.
  */
 #[CoversClass(CreateWorkoutController::class)]
 #[CoversClass(WorkoutJson::class)]
@@ -86,6 +92,11 @@ use PHPUnit\Framework\Attributes\UsesClass;
 #[UsesClass(Sets::class)]
 #[UsesClass(RepRange::class)]
 #[UsesClass(UUIDv7::class)]
+#[UsesClass(WorkoutInProgressConflictException::class)]
+#[UsesClass(WorkoutInProgress::class)]
+#[UsesClass(WorkoutStart::class)]
+#[UsesClass(MarkedSetsFromRequest::class)]
+#[UsesClass(WorkoutVersionJson::class)]
 final class CreateWorkoutControllerTest extends WorkoutControllersTestCase
 {
     #[Test]
@@ -95,7 +106,7 @@ final class CreateWorkoutControllerTest extends WorkoutControllersTestCase
         $now = self::now();
 
         $this->runController($this->controllerFor(self::ANA, [
-            'routineId' => $torso, 'startedAt' => self::iso('-50 minutes', $now), 'endedAt' => self::iso('-2 minutes', $now), 'completedSets' => [],
+            'id' => self::WORKOUT_A, 'routineId' => $torso, 'startedAt' => self::iso('-50 minutes', $now), 'endedAt' => self::iso('-2 minutes', $now), 'completedSets' => [],
         ]));
 
         self::assertSame(201, http_response_code());
@@ -103,8 +114,9 @@ final class CreateWorkoutControllerTest extends WorkoutControllersTestCase
         self::assertSame('Sesión guardada.', $sent['msg']);
         $stored = $this->workouts->latestByOwner(OwnerId::fromString(self::ANA), 10);
         self::assertCount(1, $stored);
+        self::assertSame(self::WORKOUT_A, $stored[0]->id()->value());
         self::assertSame(['workout' => [
-            'id' => $stored[0]->id()->value(),
+            'id' => self::WORKOUT_A,
             'routineId' => $torso,
             'routineName' => 'Torso',
             'startedAt' => $now->modify('-50 minutes')->format('Y-m-d\TH:i:s\Z'),
@@ -127,7 +139,7 @@ final class CreateWorkoutControllerTest extends WorkoutControllersTestCase
         $now = self::now();
 
         $this->runController($this->controllerFor(self::ANA, [
-            'routineId' => $brazo, 'startedAt' => self::iso('-50 minutes', $now), 'endedAt' => self::iso('-2 minutes', $now),
+            'id' => self::WORKOUT_A, 'routineId' => $brazo, 'startedAt' => self::iso('-50 minutes', $now), 'endedAt' => self::iso('-2 minutes', $now),
             'completedSets' => [
                 ['entry' => 0, 'set' => 0, 'side' => 'right', 'exerciseId' => $curl, 'weightKg' => 12.5],
                 ['entry' => 1, 'set' => 2, 'side' => null, 'exerciseId' => $press, 'reps' => 9, 'weightKg' => 60],
@@ -152,7 +164,7 @@ final class CreateWorkoutControllerTest extends WorkoutControllersTestCase
     public function the_marked_sets_are_required_as_a_list(): void
     {
         $now = self::now();
-        $fields = ['routineId' => 'x', 'startedAt' => self::iso('-50 minutes', $now), 'endedAt' => self::iso('-2 minutes', $now)];
+        $fields = ['id' => self::WORKOUT_A, 'routineId' => 'x', 'startedAt' => self::iso('-50 minutes', $now), 'endedAt' => self::iso('-2 minutes', $now)];
 
         $missing = $this->failureOfController($this->controllerFor(self::ANA, $fields));
         $asObject = $this->failureOfController($this->controllerFor(self::ANA, $fields + ['completedSets' => ['0' => 1, 'a' => 2]]));
@@ -167,13 +179,13 @@ final class CreateWorkoutControllerTest extends WorkoutControllersTestCase
     }
 
     #[Test]
-    public function the_three_fields_are_required_and_must_be_text(): void
+    public function the_four_fields_are_required_and_must_be_text(): void
     {
         $missing = $this->failureOfController($this->controllerFor(self::ANA, ['routineId' => 'x']));
-        $notText = $this->failureOfController($this->controllerFor(self::ANA, ['routineId' => 'x', 'startedAt' => 1765100000, 'endedAt' => 'y']));
+        $notText = $this->failureOfController($this->controllerFor(self::ANA, ['id' => self::WORKOUT_A, 'routineId' => 'x', 'startedAt' => 1765100000, 'endedAt' => 'y']));
 
         self::assertInstanceOf(IncompletePayloadException::class, $missing);
-        self::assertSame(['missingFields' => ['startedAt', 'endedAt']], $missing->context());
+        self::assertSame(['missingFields' => ['id', 'startedAt', 'endedAt']], $missing->context());
         self::assertInstanceOf(InvalidInputException::class, $notText);
         self::assertSame(0, $this->workouts->count());
         $this->assertNothingWasSent();
@@ -186,7 +198,7 @@ final class CreateWorkoutControllerTest extends WorkoutControllersTestCase
         $now = self::now();
 
         $error = $this->failureOfController($this->controllerFor(self::BETO, [
-            'routineId' => $torso, 'startedAt' => self::iso('-50 minutes', $now), 'endedAt' => self::iso('-2 minutes', $now), 'completedSets' => [],
+            'id' => self::WORKOUT_A, 'routineId' => $torso, 'startedAt' => self::iso('-50 minutes', $now), 'endedAt' => self::iso('-2 minutes', $now), 'completedSets' => [],
         ]));
 
         self::assertInstanceOf(RoutineNotFoundException::class, $error);
@@ -194,11 +206,64 @@ final class CreateWorkoutControllerTest extends WorkoutControllersTestCase
         $this->assertNothingWasSent();
     }
 
+    /** La versión de la sesión en curso llega al caso de uso: con la guardada, terminar la borra. */
+    #[Test]
+    public function it_reads_the_version_and_finishing_deletes_the_workout_in_progress(): void
+    {
+        $torso = $this->storeRoutine(self::ANA, 'Torso', [$this->storeExercise(self::ANA, 'Press')]);
+        $now = self::now();
+        $this->inProgress->add(WorkoutInProgress::reconstitute(
+            WorkoutId::fromString(self::WORKOUT_A), OwnerId::fromString(self::ANA), RoutineId::fromString($torso),
+            WorkoutStart::create(self::iso('-50 minutes', $now), $now), [], 3,
+        ));
+        $body = ['id' => self::WORKOUT_A, 'routineId' => $torso, 'startedAt' => self::iso('-50 minutes', $now), 'endedAt' => self::iso('-2 minutes', $now), 'completedSets' => []];
+
+        $stale = $this->failureOfController($this->controllerFor(self::ANA, $body + ['version' => 2]));
+        $this->runController($this->controllerFor(self::ANA, $body + ['version' => 3]));
+
+        self::assertInstanceOf(WorkoutInProgressConflictException::class, $stale);
+        self::assertSame(201, http_response_code());
+        self::assertSame(0, $this->inProgress->count());
+        self::assertSame(1, $this->workouts->count());
+    }
+
+    #[Test]
+    public function the_version_must_be_an_integer_or_null(): void
+    {
+        $now = self::now();
+        $body = ['id' => self::WORKOUT_A, 'routineId' => 'x', 'startedAt' => self::iso('-50 minutes', $now), 'endedAt' => self::iso('-2 minutes', $now), 'completedSets' => []];
+
+        foreach (['"3"' => '3', '3.0' => 3.0, 'true' => true, 'una lista' => [3]] as $case => $version) {
+            $error = $this->failureOfController($this->controllerFor(self::ANA, $body + ['version' => $version]));
+            self::assertInstanceOf(InvalidInputException::class, $error, $case);
+        }
+        $this->assertNothingWasSent();
+    }
+
+    /** "Guardar de nuevo" tras perder la respuesta: responde la misma sesión, sin guardar otra. */
+    #[Test]
+    public function finishing_again_with_the_same_id_answers_the_same_workout(): void
+    {
+        $torso = $this->storeRoutine(self::ANA, 'Torso', [$this->storeExercise(self::ANA, 'Press')]);
+        $now = self::now();
+        $body = ['id' => self::WORKOUT_A, 'routineId' => $torso, 'startedAt' => self::iso('-50 minutes', $now), 'endedAt' => self::iso('-2 minutes', $now), 'completedSets' => []];
+        $this->runController($this->controllerFor(self::ANA, $body));
+        $first = $this->sentJson()['data'];
+        $this->stopCapturing();
+        $this->startCapturing();
+
+        $this->runController($this->controllerFor(self::ANA, $body));
+
+        self::assertSame(201, http_response_code());
+        self::assertSame($first, $this->sentJson()['data']);
+        self::assertSame(1, $this->workouts->count());
+    }
+
     /** @param ?array<mixed> $body */
     private function controllerFor(string $owner, ?array $body): CreateWorkoutController
     {
         return new CreateWorkoutController(
-            new RecordWorkout($this->routines, $this->exercises, $this->workouts, $this->transaction),
+            new RecordWorkout($this->routines, $this->exercises, $this->workouts, $this->inProgress, $this->transaction),
             self::requestOf($owner, 'POST', '/training/workouts/create', $body),
         );
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Contracts\Training\Domain\Repository;
 
+use App\Shared\Domain\Exception\InvalidInputException;
 use App\Training\Domain\Entity\Workout;
 use App\Training\Domain\Repository\WorkoutRepositoryInterface;
 use App\Training\Domain\ValueObject\CompletedSet;
@@ -31,7 +32,8 @@ use Tests\Contracts\CatchesWhatIsThrown;
  * Lo que se fija: una sesión vuelve entera (también sin rutina, y con sus entradas y series hechas en orden); el
  * listado es solo del dueño, de la más reciente a la más antigua por inicio (a igual inicio, el id mayor primero),
  * cada sesión con sus propias entradas, y respeta el límite; todas las del dueño (allByOwner) salen igual, sin
- * límite; y una sesión guardada no se reescribe (guardar dos veces el mismo id falla).
+ * límite; una sesión se busca por id solo entre las del dueño; y una sesión guardada no se reescribe (guardar dos veces
+ * el mismo id, de cualquier dueño, es un error del cliente, porque el id lo genera el navegador).
  */
 abstract class WorkoutRepositoryContractTestCase extends TestCase
 {
@@ -269,7 +271,49 @@ abstract class WorkoutRepositoryContractTestCase extends TestCase
             self::workout(self::W1, self::ANA, self::TORSO, 'Otro nombre', '2026-12-07 18:00:00', '2026-12-07 19:00:00')
         ));
 
-        self::assertNotNull($thrown);
+        self::assertInstanceOf(InvalidInputException::class, $thrown);
         self::assertSame([self::W1 . ' 2026-12-07 16:30:00'], $this->listed(self::ANA));
+    }
+
+    /** El id lo genera el navegador: uno que ya es de otro usuario no se guarda, ni se revela de quién es. */
+    #[Test]
+    public function an_id_already_used_by_another_owner_is_client_input(): void
+    {
+        $this->workouts->save(self::workout(self::W1, self::ANA, self::TORSO, 'Torso', '2026-12-07 16:30:00', '2026-12-07 17:00:00'));
+
+        $thrown = $this->catchFrom(fn() => $this->workouts->save(
+            self::workout(self::W1, self::BETO, self::DE_BETO, 'Pierna', '2026-12-07 18:00:00', '2026-12-07 19:00:00')
+        ));
+
+        self::assertInstanceOf(InvalidInputException::class, $thrown);
+        self::assertSame([], $this->listed(self::BETO));
+        self::assertSame([self::W1 . ' 2026-12-07 16:30:00'], $this->listed(self::ANA));
+    }
+
+    #[Test]
+    public function a_workout_is_found_by_its_id_whole_with_its_entries(): void
+    {
+        $this->workouts->save(self::workout(self::W1, self::ANA, self::TORSO, 'Torso', '2026-12-07 16:30:00', '2026-12-07 17:22:10', [
+            self::entry(self::CURL, 'Curl', true, 3, 8, 12, 12.5, [[0, Side::Right, 9, 14], [0, Side::Left, 10]]),
+        ]));
+        $this->workouts->save(self::workout(self::W2, self::ANA, self::TORSO, 'Torso', '2026-12-08 16:30:00', '2026-12-08 17:00:00'));
+
+        $found = $this->workouts->findByIdAndOwner(WorkoutId::fromString(self::W1), OwnerId::fromString(self::ANA));
+
+        self::assertNotNull($found);
+        self::assertSame(self::W1, $found->id()->value());
+        self::assertSame(self::ANA, $found->ownerId()->value());
+        self::assertSame(self::TORSO, $found->routineId()?->value());
+        self::assertSame('2026-12-07 17:22:10', $found->period()->endedAt()->format('Y-m-d H:i:s'));
+        self::assertSame([self::CURL . ' Curl uni 3 8-12 1250 | 0 left 10 -, 0 right 9 1400'], self::describe($found));
+    }
+
+    #[Test]
+    public function the_workout_of_another_owner_or_one_that_does_not_exist_is_not_found(): void
+    {
+        $this->workouts->save(self::workout(self::W1, self::ANA, self::TORSO, 'Torso', '2026-12-07 16:30:00', '2026-12-07 17:00:00'));
+
+        self::assertNull($this->workouts->findByIdAndOwner(WorkoutId::fromString(self::W1), OwnerId::fromString(self::BETO)));
+        self::assertNull($this->workouts->findByIdAndOwner(WorkoutId::fromString(self::W2), OwnerId::fromString(self::ANA)));
     }
 }

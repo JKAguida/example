@@ -34,6 +34,8 @@ class FakeElement {
 const PAGE_IDS = ['not-found-msg', 'workout', 'rest-time', 'rest-reset-btn', 'session-time', 'session-btn', 'discard-btn',
     'routine-name', 'entry-list', 'history-list', 'history-empty'];
 const KEY = 'workoutJKApp:id-torso';
+/** La regla del servidor para el id de una sesión (UUIDv7::fromString). */
+const V7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const T0 = Date.UTC(2026, 11, 7, 17, 0, 0);
 
 /** El reloj falso: Date.now() devuelve esto, y tick() ejecuta lo que la página programó con setInterval. */
@@ -256,6 +258,8 @@ console.log('== Iniciar y terminar ==');
     await fire(p.el['session-btn'], 'click');
     check('"Iniciar rutina": el botón pasa a "Terminar rutina" y la duración empieza en 0:00', p.el['session-btn'].textContent === 'Terminar rutina' && p.el['session-time'].textContent === '0:00');
     check('  se guarda el inicio y se pide que la pantalla no se apague', p.saved()?.startedAt === T0 && p.lock.requests === 1);
+    const id = p.saved()?.id;
+    check('  y un id UUIDv7 nuevo, con la hora de inicio', V7.test(id ?? '') && parseInt(id.slice(0, 8) + id.slice(9, 13), 16) === T0, id);
     p.tick(40_000);
     check('  "Iniciar rutina" no pone en marcha el descanso', p.el['rest-time'].textContent === '0:00' && p.el['rest-reset-btn'].textContent === 'Iniciar');
     await toggle(boxes(p)[0], true);
@@ -264,10 +268,10 @@ console.log('== Iniciar y terminar ==');
     await fire(p.el['session-btn'], 'click');
     check('"Terminar" pide confirmación', p.confirms.length === 1);
     const post = p.fetches[2];
-    check('sale POST /training/workouts/create con la rutina, el inicio y el fin en ISO UTC y la serie marcada (sin repeticiones, con el peso de la rutina)',
+    check('sale POST /training/workouts/create con el id, la rutina, el inicio y el fin en ISO UTC, sin versión (no se subió) y la serie marcada (sin repeticiones, con el peso de la rutina)',
         post?.method === 'POST' && post.url === 'http://localhost:8000/training/workouts/create'
         && JSON.stringify(post.body) === JSON.stringify({
-            routineId: 'id-torso', startedAt: '2026-12-07T17:00:00.000Z', endedAt: '2026-12-07T17:52:10.000Z',
+            id, routineId: 'id-torso', startedAt: '2026-12-07T17:00:00.000Z', endedAt: '2026-12-07T17:52:10.000Z', version: null,
             completedSets: [{ entry: 0, set: 0, side: null, exerciseId: 'e1', reps: null, weightKg: 22.5 }],
         }),
         JSON.stringify(post?.body));
@@ -314,6 +318,26 @@ console.log('== Recargar ==');
     const p = await open([routines, history()], { stored: { startedAt: T0 - 600_000, endedAt: null, restStartedAt: null, done: [] } });
     p.tick(30_000);
     check('una sesión con el descanso sin iniciar lo sigue teniendo parado tras recargar', p.el['rest-time'].textContent === '0:00' && p.el['rest-reset-btn'].textContent === 'Iniciar' && p.saved()?.startedAt === T0 - 600_000);
+}
+{
+    const stored = { startedAt: T0 - 600_000, endedAt: null, restStartedAt: null, done: ['0-0'] };
+    const p = await open([routines, history()], { stored });
+    const id = p.saved()?.id;
+    check('una sesión empezada de antes del id (sin "id") sigue valiendo y recibe uno nuevo, guardado',
+        V7.test(id ?? '') && p.saved()?.startedAt === T0 - 600_000 && boxes(p)[0].checked, JSON.stringify(p.saved()));
+}
+{
+    const p = await open([routines, history()], { stored: { id: 'no-es-un-uuid', startedAt: T0 - 600_000, endedAt: null, restStartedAt: null, done: [] } });
+    check('  un id guardado que no es un UUIDv7 se cambia por uno nuevo', V7.test(p.saved()?.id ?? '') && p.saved()?.startedAt === T0 - 600_000, JSON.stringify(p.saved()));
+}
+{
+    const id = '019b1c2e-0000-7000-8000-000000000001';
+    const p = await open([routines, history()], { stored: { id, startedAt: T0 - 600_000, endedAt: null, restStartedAt: null, done: [] } });
+    check('  uno válido se conserva', p.saved()?.id === id, JSON.stringify(p.saved()));
+}
+{
+    const p = await open([routines, history()], { stored: { startedAt: null, endedAt: null, restStartedAt: null, done: ['0-0'] } });
+    check('  sin empezar todavía no lleva id (se crea al pulsar "Iniciar rutina")', p.saved()?.id === null || p.saved()?.id === undefined, JSON.stringify(p.saved()));
 }
 for (const [name, stored] of [
     ['JSON ilegible', '{no'],
@@ -386,7 +410,8 @@ const BRAZO = {
     check('  un lado desconocido tampoco cuenta', JSON.stringify(p.saved()?.done) === '["0-0-L","0-0-R"]', JSON.stringify(p.saved()?.done));
 }
 {
-    const stored = { startedAt: T0 - 60_000, endedAt: null, restStartedAt: null, done: ['0-0-L'] };
+    // Con id: sin él, la sesión empezada recibe uno y se reescribe (eso lo prueba "Recargar").
+    const stored = { id: '019b1c2e-0000-7000-8000-000000000001', startedAt: T0 - 60_000, endedAt: null, restStartedAt: null, done: ['0-0-L'] };
     const p = await open([ok('routines', [BRAZO]), history()], { stored });
     check('  si todas siguen valiendo, lo guardado no cambia', JSON.stringify(p.saved()) === JSON.stringify(stored), JSON.stringify(p.saved()));
 }
@@ -550,6 +575,7 @@ console.log('== Guardar falla ==');
     check('  la duración se queda parada en el fin (10:00), aunque pase el tiempo', p.el['session-time'].textContent === '10:00');
     await fire(p.el['session-btn'], 'click');
     check('reintentar manda el mismo fin, sin volver a confirmar', p.fetches[3]?.body?.endedAt === '2026-12-07T17:10:00.000Z' && p.confirms.length === 1, JSON.stringify(p.fetches[3]?.body));
+    check('  y el mismo id: el servidor devuelve la sesión ya guardada en vez de duplicarla', V7.test(p.fetches[2]?.body?.id ?? '') && p.fetches[3]?.body?.id === p.fetches[2]?.body?.id, JSON.stringify(p.fetches[3]?.body));
     check('  y con el 201 se limpia', p.saved() === null && p.el['session-btn'].textContent === 'Iniciar rutina');
 }
 {

@@ -24,6 +24,8 @@ use App\Training\Domain\Exception\ExerciseInUseException;
 use App\Training\Domain\Exception\RoutineNameAlreadyExistsException;
 use App\Training\Domain\Exception\RoutineNotFoundException;
 use App\Training\Domain\Exception\ExerciseNameAlreadyExistsException;
+use App\Training\Domain\Exception\WorkoutInProgressConflictException;
+use App\Training\Domain\Exception\WorkoutAlreadyFinishedException;
 
 
 
@@ -122,6 +124,17 @@ final class HandlerExceptions {
             'status_code'=> 409,
             'code' => 'UNIQUE_EXCEPTION',
             'msg' => 'Ya tienes una rutina con ese nombre.'
+        ],
+        // Sin datos en `data`: el front pide la sesión en curso otra vez (GET /training/workouts/in-progress).
+        WorkoutInProgressConflictException::class => [
+            'status_code'=> 409,
+            'code' => 'WORKOUT_CONFLICT',
+            'msg' => 'La sesión en curso cambió en otro dispositivo.'
+        ],
+        WorkoutAlreadyFinishedException::class => [
+            'status_code'=> 409,
+            'code' => 'WORKOUT_FINISHED',
+            'msg' => 'Esta sesión ya se terminó y no se puede continuar.'
         ],
     ];
 

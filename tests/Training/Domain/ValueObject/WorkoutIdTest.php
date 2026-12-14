@@ -13,8 +13,8 @@ use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 
 /**
- * El id de una sesión delega su regla en UUIDv7. El cliente nunca manda uno (las sesiones solo se crean y se
- * listan), así que no tiene isWellFormed().
+ * El id de una sesión delega su regla en UUIDv7. Desde la sesión en curso lo genera el navegador al pulsar "Iniciar
+ * rutina" (puede no haber red), así que tiene isWellFormed() para lo que manda el cliente.
  */
 #[CoversClass(WorkoutId::class)]
 #[UsesClass(UUIDv7::class)]
@@ -44,5 +44,15 @@ final class WorkoutIdTest extends TestCase
         $this->expectException(CorruptedPersistedDataException::class);
 
         WorkoutId::fromString('no-es-un-uuid');
+    }
+
+    #[Test]
+    public function only_a_canonical_uuidv7_sent_by_the_client_is_well_formed(): void
+    {
+        self::assertTrue(WorkoutId::isWellFormed(self::ID));
+        self::assertFalse(WorkoutId::isWellFormed('no-es-un-uuid'));
+        self::assertFalse(WorkoutId::isWellFormed(strtoupper(self::ID)));
+        // Un UUID v4, como el de crypto.randomUUID(): no vale.
+        self::assertFalse(WorkoutId::isWellFormed('3b241101-e2bb-4255-8caf-4136c566a962'));
     }
 }

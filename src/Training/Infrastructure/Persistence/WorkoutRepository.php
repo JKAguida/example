@@ -2,6 +2,7 @@
 
 namespace App\Training\Infrastructure\Persistence;
 use App\Shared\Domain\Exception\CorruptedPersistedDataException;
+use App\Shared\Domain\Exception\InvalidInputException;
 use App\Training\Domain\Entity\Workout;
 use App\Training\Domain\Repository\WorkoutRepositoryInterface;
 use App\Training\Domain\ValueObject\CompletedSet;
@@ -19,6 +20,7 @@ use App\Training\Domain\ValueObject\WorkoutEntry;
 use App\Training\Domain\ValueObject\WorkoutId;
 use App\Training\Domain\ValueObject\WorkoutPeriod;
 use PDO;
+use PDOException;
 
 /**
  * Las sesiones en training_workouts, sus entradas en training_workout_entries y las series hechas en
@@ -38,21 +40,19 @@ final class WorkoutRepository implements WorkoutRepositoryInterface {
 
     /**
      * Solo inserta: una sesión guardada no cambia, y la clave primaria rechaza un id repetido (antes de escribir
-     * ninguna entrada). Va dentro de la transacción de quien llama: si falla a medias, se deshace entera.
+     * ninguna entrada), que sale como InvalidInputException. Va dentro de la transacción de quien llama: si falla a
+     * medias, se deshace entera.
      */
     public function save(Workout $workout):void {
         $period = $workout->period();
-        $this->pdo->prepare(
-            "INSERT INTO training_workouts (workoutId, ownerId, routineId, routineName, startedAt, endedAt)
-             VALUES (:workoutId, :ownerId, :routineId, :routineName, :startedAt, :endedAt)"
-        )->execute([
-            "workoutId"=>$workout->id()->value(),
-            "ownerId"=>$workout->ownerId()->value(),
-            "routineId"=>$workout->routineId()?->value(),
-            "routineName"=>$workout->routineName()->value(),
-            "startedAt"=>$period->startedAt()->format(self::DATE),
-            "endedAt"=>$period->endedAt()->format(self::DATE),
-        ]);
+        try {
+            $this->insertWorkout($workout, $period);
+        } catch (PDOException $e) {
+            // El id lo genera el navegador: repetido (una sesión ya guardada, de este dueño o de otro) es un error del
+            // cliente. Sin encadenar la de PDO: su mensaje copia el id. Con otra clave, el error sigue tal cual.
+            if (!(($e->errorInfo[1] ?? null) === 1062 && str_contains($e->getMessage(), "'training_workouts.PRIMARY'"))) throw $e;
+            throw new InvalidInputException("Ya hay una sesión guardada con ese id (clave primaria de training_workouts)");
+        }
 
         $insertEntry = $this->pdo->prepare(
             "INSERT INTO training_workout_entries (workoutId, position, exerciseId, exerciseName, unilateral, sets, repsMin, repsMax, weightKg)
@@ -88,6 +88,32 @@ final class WorkoutRepository implements WorkoutRepositoryInterface {
         }
     }
 
+    private function insertWorkout(Workout $workout, WorkoutPeriod $period):void {
+        $this->pdo->prepare(
+            "INSERT INTO training_workouts (workoutId, ownerId, routineId, routineName, startedAt, endedAt)
+             VALUES (:workoutId, :ownerId, :routineId, :routineName, :startedAt, :endedAt)"
+        )->execute([
+            "workoutId"=>$workout->id()->value(),
+            "ownerId"=>$workout->ownerId()->value(),
+            "routineId"=>$workout->routineId()?->value(),
+            "routineName"=>$workout->routineName()->value(),
+            "startedAt"=>$period->startedAt()->format(self::DATE),
+            "endedAt"=>$period->endedAt()->format(self::DATE),
+        ]);
+    }
+
+    public function findByIdAndOwner(WorkoutId $id, OwnerId $ownerId):?Workout {
+        $stmt = $this->pdo->prepare(
+            "SELECT workoutId, ownerId, routineId, routineName, startedAt, endedAt FROM training_workouts
+             WHERE workoutId = :workoutId AND ownerId = :ownerId"
+        );
+        $stmt->execute(["workoutId"=>$id->value(), "ownerId"=>$ownerId->value()]);
+        /** @var list<WorkoutRow> $rows */
+        $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        return $this->withEntries($rows)[0] ?? null;
+    }
+
     public function latestByOwner(OwnerId $ownerId, int $limit):array {
         return $this->byOwner($ownerId, $limit);
     }
@@ -112,6 +138,17 @@ final class WorkoutRepository implements WorkoutRepositoryInterface {
         $stmt->execute();
         /** @var list<WorkoutRow> $rows */
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+        return $this->withEntries($rows);
+    }
+
+    /**
+     * Las sesiones de esas filas, en el mismo orden, con sus entradas y series.
+     *
+     * @param list<WorkoutRow> $rows
+     * @return list<Workout>
+     */
+    private function withEntries(array $rows):array {
         if ($rows === []) return [];
 
         // Dos consultas más para todas las sesiones a la vez, no dos por sesión.

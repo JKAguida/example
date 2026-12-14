@@ -17,6 +17,10 @@ use App\Training\Domain\Entity\Exercise;
 use App\Training\Domain\Entity\Routine;
 use App\Training\Domain\Entity\Workout;
 use App\Training\Domain\Exception\RoutineNotFoundException;
+use App\Training\Domain\Exception\WorkoutInProgressConflictException;
+use App\Training\Application\Service\MarkedSetsFromRequest;
+use App\Training\Domain\Entity\WorkoutInProgress;
+use App\Training\Domain\ValueObject\WorkoutStart;
 use App\Training\Domain\ValueObject\CompletedSet;
 use App\Training\Domain\ValueObject\ExerciseId;
 use App\Training\Domain\ValueObject\ExerciseName;
@@ -43,9 +47,12 @@ use Tests\Doubles\Training\Domain\Repository\InMemoryExerciseRepository;
 use Tests\Doubles\Training\Domain\Repository\InMemoryWorkoutRepository;
 
 /**
- * Guardar una sesión al pulsar "Terminar rutina". Las fechas y las casillas marcadas las manda el navegador; el
+ * Guardar una sesión al pulsar "Terminar rutina". El id, las fechas y las casillas marcadas las manda el navegador; el
  * caso de uso comprueba que la rutina sea de quien entrena, que el periodo tenga sentido con el reloj del servidor
  * y que cada casilla cuadre con la rutina guardada. La sesión copia las entradas de la rutina con sus ejercicios.
+ *
+ * Con la sesión en curso: terminar con un id ya guardado devuelve esa sesión (no la duplica), terminar borra la sesión
+ * en curso de ese id, y si el dispositivo no parte de la versión guardada de la sesión en curso, es un conflicto.
  */
 #[CoversClass(RecordWorkout::class)]
 #[UsesClass(RecordWorkoutRequestDTO::class)]
@@ -76,17 +83,21 @@ use Tests\Doubles\Training\Domain\Repository\InMemoryWorkoutRepository;
 #[UsesClass(RepRange::class)]
 #[UsesClass(UUIDv7::class)]
 #[UsesClass(RoutineNotFoundException::class)]
+#[UsesClass(WorkoutInProgressConflictException::class)]
+#[UsesClass(MarkedSetsFromRequest::class)]
+#[UsesClass(WorkoutInProgress::class)]
+#[UsesClass(WorkoutStart::class)]
 final class RecordWorkoutTest extends WorkoutUseCaseTestCase
 {
     private function useCase(?InMemoryWorkoutRepository $workouts = null, ?InMemoryExerciseRepository $exercises = null): RecordWorkout
     {
-        return new RecordWorkout($this->routines, $exercises ?? $this->exercises, $workouts ?? $this->workouts, $this->transaction);
+        return new RecordWorkout($this->routines, $exercises ?? $this->exercises, $workouts ?? $this->workouts, $this->inProgress, $this->transaction);
     }
 
     /** @param list<CompletedSetRequestDTO> $completedSets */
-    private function record(string $owner, string $routineId, array $completedSets = [], string $start = '-50 minutes', string $end = '-2 minutes'): WorkoutResponseDTO
+    private function record(string $owner, string $routineId, array $completedSets = [], string $start = '-50 minutes', string $end = '-2 minutes', string $id = self::WORKOUT_A, ?int $version = null): WorkoutResponseDTO
     {
-        return $this->useCase()->execute(new RecordWorkoutRequestDTO($owner, $routineId, self::iso($start), self::iso($end), $completedSets));
+        return $this->useCase()->execute(new RecordWorkoutRequestDTO($owner, $id, $routineId, self::iso($start), self::iso($end), $version, $completedSets));
     }
 
     private static function mark(int $entry, int $set, ?string $side, string $exerciseId, ?int $reps = null, int|float|null $kg = null): CompletedSetRequestDTO
@@ -124,7 +135,7 @@ final class RecordWorkoutTest extends WorkoutUseCaseTestCase
         $start = self::iso('-50 minutes', $now);
         $end = self::iso('-2 minutes', $now);
 
-        $result = $this->useCase()->execute(new RecordWorkoutRequestDTO(self::ANA, $torso, $start, $end, []));
+        $result = $this->useCase()->execute(new RecordWorkoutRequestDTO(self::ANA, self::WORKOUT_A, $torso, $start, $end, null, []));
 
         self::assertSame($torso, $result->routineId());
         self::assertSame('Torso', $result->routineName());
@@ -134,7 +145,8 @@ final class RecordWorkoutTest extends WorkoutUseCaseTestCase
 
         $stored = $this->workouts->latestByOwner(OwnerId::fromString(self::ANA), 10);
         self::assertCount(1, $stored);
-        self::assertSame($result->id(), $stored[0]->id()->value());
+        self::assertSame(self::WORKOUT_A, $result->id(), 'el id que generó el navegador');
+        self::assertSame(self::WORKOUT_A, $stored[0]->id()->value());
         self::assertSame($torso, $stored[0]->routineId()?->value());
         self::assertSame(['begin', 'commit'], $this->transaction->calls());
     }
@@ -213,7 +225,7 @@ final class RecordWorkoutTest extends WorkoutUseCaseTestCase
         };
 
         $thrown = $this->catchFrom(fn() => $this->useCase($failing)->execute(
-            new RecordWorkoutRequestDTO(self::ANA, $torso, self::iso('-50 minutes'), self::iso('-2 minutes'), [])
+            new RecordWorkoutRequestDTO(self::ANA, self::WORKOUT_A, $torso, self::iso('-50 minutes'), self::iso('-2 minutes'), null, [])
         ));
 
         self::assertInstanceOf(RuntimeException::class, $thrown);
@@ -323,7 +335,7 @@ final class RecordWorkoutTest extends WorkoutUseCaseTestCase
         foreach ($this->exercises->findAllByOwner(OwnerId::fromString(self::ANA)) as $exercise) $lost->save($exercise);
 
         $thrown = $this->catchFrom(fn() => $this->useCase(null, $lost)->execute(
-            new RecordWorkoutRequestDTO(self::ANA, $brazo, self::iso('-50 minutes'), self::iso('-2 minutes'), [])
+            new RecordWorkoutRequestDTO(self::ANA, self::WORKOUT_A, $brazo, self::iso('-50 minutes'), self::iso('-2 minutes'), null, [])
         ));
 
         self::assertInstanceOf(CorruptedPersistedDataException::class, $thrown);
@@ -345,5 +357,150 @@ final class RecordWorkoutTest extends WorkoutUseCaseTestCase
 
         self::assertInstanceOf(CorruptedPersistedDataException::class, $thrown);
         self::assertSame(0, $this->workouts->count());
+    }
+
+    #[Test]
+    public function a_malformed_id_is_client_input_checked_before_the_transaction(): void
+    {
+        $torso = $this->anasRoutine();
+
+        foreach (['no-es-un-uuid', strtoupper(self::WORKOUT_A), '3b241101-e2bb-4255-8caf-4136c566a962'] as $id) {
+            $thrown = $this->catchFrom(fn() => $this->record(self::ANA, $torso, [], '-50 minutes', '-2 minutes', $id));
+            self::assertInstanceOf(InvalidInputException::class, $thrown, $id);
+        }
+        self::assertSame([], $this->transaction->calls());
+    }
+
+    #[Test]
+    public function a_version_below_the_first_is_client_input_checked_before_the_transaction(): void
+    {
+        $torso = $this->anasRoutine();
+
+        $thrown = $this->catchFrom(fn() => $this->record(self::ANA, $torso, [], '-50 minutes', '-2 minutes', self::WORKOUT_A, 0));
+
+        self::assertInstanceOf(InvalidInputException::class, $thrown);
+        self::assertSame([], $this->transaction->calls());
+    }
+
+    /**
+     * "Guardar de nuevo" tras perder la respuesta, o dos dispositivos que terminan la misma sesión: la segunda vez
+     * devuelve la sesión que ya estaba, sin guardar otra ni cambiarla.
+     */
+    #[Test]
+    public function finishing_again_with_the_same_id_returns_the_workout_already_recorded(): void
+    {
+        $torso = $this->anasRoutine();
+        $first = $this->record(self::ANA, $torso, [], '-50 minutes', '-2 minutes');
+
+        $again = $this->record(self::ANA, $torso, [], '-40 minutes', '-1 minutes');
+
+        self::assertSame(1, $this->workouts->count());
+        self::assertSame($first->id(), $again->id());
+        self::assertSame($first->endedAt(), $again->endedAt());
+        self::assertSame(['begin', 'commit', 'begin', 'commit'], $this->transaction->calls());
+    }
+
+    /** El id lo elige el cliente: uno que ya es de una sesión de otro usuario no se guarda ni se revela de quién es. */
+    #[Test]
+    public function an_id_already_used_by_a_workout_of_another_owner_is_client_input(): void
+    {
+        $this->record(self::ANA, $this->anasRoutine());
+        $betos = $this->storeRoutine(self::BETO, 'Pierna', [$this->storeExercise(self::BETO, 'Sentadilla')]);
+
+        $thrown = $this->catchFrom(fn() => $this->record(self::BETO, $betos));
+
+        self::assertInstanceOf(InvalidInputException::class, $thrown);
+        self::assertSame([], $this->workouts->latestByOwner(OwnerId::fromString(self::BETO), 10));
+        self::assertSame(['begin', 'rollback'], array_slice($this->transaction->calls(), -2));
+    }
+
+    #[Test]
+    public function finishing_deletes_the_workout_in_progress_of_that_id_in_the_same_transaction(): void
+    {
+        $torso = $this->anasRoutine();
+        $this->storeInProgress(self::WORKOUT_A, self::ANA, $torso, 3);
+
+        $this->record(self::ANA, $torso, [], '-50 minutes', '-2 minutes', self::WORKOUT_A, 3);
+
+        self::assertNull($this->inProgressOf(self::ANA));
+        self::assertSame(1, $this->workouts->count());
+        self::assertSame(['begin', 'commit'], $this->transaction->calls());
+    }
+
+    #[Test]
+    public function if_saving_fails_the_workout_in_progress_is_kept(): void
+    {
+        $torso = $this->anasRoutine();
+        $this->storeInProgress(self::WORKOUT_A, self::ANA, $torso, 3);
+        $failing = new class extends InMemoryWorkoutRepository {
+            public function save(Workout $workout): void
+            {
+                throw new RuntimeException('la base se cayó');
+            }
+        };
+
+        $thrown = $this->catchFrom(fn() => $this->useCase($failing)->execute(
+            new RecordWorkoutRequestDTO(self::ANA, self::WORKOUT_A, $torso, self::iso('-50 minutes'), self::iso('-2 minutes'), 3, [])
+        ));
+
+        self::assertInstanceOf(RuntimeException::class, $thrown);
+        self::assertSame(['begin', 'rollback'], $this->transaction->calls());
+    }
+
+    /** Otro dispositivo cambió la sesión en curso mientras este terminaba: este pide la sesión otra vez y la revisa. */
+    #[Test]
+    public function finishing_from_another_version_of_the_workout_in_progress_is_a_conflict(): void
+    {
+        $torso = $this->anasRoutine();
+        $this->storeInProgress(self::WORKOUT_A, self::ANA, $torso, 3);
+
+        foreach (['una versión vieja' => 2, 'sin versión (nunca la subió)' => null] as $case => $version) {
+            $thrown = $this->catchFrom(fn() => $this->record(self::ANA, $torso, [], '-50 minutes', '-2 minutes', self::WORKOUT_A, $version));
+            self::assertInstanceOf(WorkoutInProgressConflictException::class, $thrown, $case);
+        }
+        self::assertSame(0, $this->workouts->count());
+        self::assertSame(3, $this->inProgressOf(self::ANA)?->version());
+        self::assertNotContains('commit', $this->transaction->calls());
+    }
+
+    /** El dispositivo la había subido, pero ya no está: se descartó en otro dispositivo. Descartar gana. */
+    #[Test]
+    public function finishing_one_that_was_discarded_on_another_device_is_a_conflict(): void
+    {
+        $torso = $this->anasRoutine();
+
+        $thrown = $this->catchFrom(fn() => $this->record(self::ANA, $torso, [], '-50 minutes', '-2 minutes', self::WORKOUT_A, 2));
+
+        self::assertInstanceOf(WorkoutInProgressConflictException::class, $thrown);
+        self::assertSame(0, $this->workouts->count());
+    }
+
+    /** Se empezó sin red y nunca se subió, mientras otro dispositivo tiene otra en curso: se guarda y la otra sigue. */
+    #[Test]
+    public function finishing_one_never_uploaded_leaves_the_other_workout_in_progress_alone(): void
+    {
+        $torso = $this->anasRoutine();
+        $this->storeInProgress(self::WORKOUT_B, self::ANA, $torso, 4);
+
+        $this->record(self::ANA, $torso, [], '-50 minutes', '-2 minutes', self::WORKOUT_A, null);
+
+        $other = $this->inProgressOf(self::ANA);
+        self::assertSame(1, $this->workouts->count());
+        self::assertSame(self::WORKOUT_B, $other?->id()->value());
+        self::assertSame(4, $other->version());
+    }
+
+    #[Test]
+    public function the_workout_in_progress_of_that_id_must_be_of_the_same_routine(): void
+    {
+        $torso = $this->anasRoutine('Torso');
+        $pierna = $this->anasRoutine('Pierna');
+        $this->storeInProgress(self::WORKOUT_A, self::ANA, $torso, 3);
+
+        $thrown = $this->catchFrom(fn() => $this->record(self::ANA, $pierna, [], '-50 minutes', '-2 minutes', self::WORKOUT_A, 3));
+
+        self::assertInstanceOf(InvalidInputException::class, $thrown);
+        self::assertSame(0, $this->workouts->count());
+        self::assertNotNull($this->inProgressOf(self::ANA));
     }
 }
