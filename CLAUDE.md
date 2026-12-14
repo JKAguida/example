@@ -172,7 +172,9 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   en `ownerId`) y `training_workout_in_progress_sets` (sus casillas marcadas). Va después de la `014`. Sin ella **terminar
   una rutina da 500** (`RecordWorkout` mira la sesión en curso) y también las tres rutas de `/training/workouts/in-progress`.
   Borrar la rutina o la cuenta borra su sesión en curso (`CASCADE`); el `exerciseId` de las casillas no tiene clave
-  foránea, así que un ejercicio se puede borrar igual. **Sin aplicar en la base de este equipo**
+  foránea, así que un ejercicio se puede borrar igual. Aplicada en la base de este equipo el 2026-12-14 por Claude, a
+  petición del usuario, con una copia de seguridad antes (`mysqldump`, en `~/jkapp-backups/`); comprobado después leyendo
+  con los casos de uso reales (ejercicios, rutinas, sesiones, estadísticas, progreso y sesión en curso), sin errores
 - `composer.json` declara PHP ≥ 8.1 y las extensiones que se usan (`mbstring`, `openssl`, `pdo_mysql`; en
   desarrollo `curl`): `composer install` avisa si falta alguna. PHPUnit corre en UTC (`phpunit.xml`), venga
   como venga el `php.ini`
@@ -779,8 +781,8 @@ ejercicio; 10) gráficas en SVG.
     sesión en curso; terminar sin `version` (lo que manda hoy el front) da 201.
 
   Ningún 5xx de Training, y ningún nombre ni email en el log (los dos 500 son del registro con el SMTP de relleno). La
-  página se probó en Node (`workout.test.mjs`, 155 comprobaciones; `uuidv7.test.mjs`, 7). **Falta**: aplicar la `015`
-  (sin ella terminar una rutina da 500) y la entrega 11b
+  página se probó en Node (`workout.test.mjs`, 155 comprobaciones; `uuidv7.test.mjs`, 7). **Falta**: terminar una rutina
+  en el navegador con una cuenta de verdad (la `015` ya está aplicada) y la entrega 11b
 - **Propuesto el 2026-12-12, sin aprobar todavía por el usuario**, para usar el historial: 1) el peso real por serie
   (hecho, entrega 7); 2) estadísticas y rachas calculadas en el backend (hechos: entrega 8, y el progreso por ejercicio y
   sus gráficas, entregas 9 y 10); 3) la regla de "doble
