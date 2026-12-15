@@ -108,6 +108,33 @@ final class TestDatabase
         return self::open(self::name());
     }
 
+    /**
+     * Una base aparte y sin ninguna tabla, recién creada en cada llamada: para los tests de las migraciones, que
+     * crean y rompen su propio esquema sin tocar el que comparten los demás. Lleva el nombre de la base de tests
+     * con "_migrations" detrás, que pasa el mismo seguro, y la protege el mismo turno. Al terminar hay que
+     * borrarla con dropSeparateDatabase().
+     */
+    public static function emptySeparateDatabase(): PDO
+    {
+        self::dropSeparateDatabase();
+        $name = self::separateName();
+        self::serverWithTheTurn(self::name())->exec('CREATE DATABASE ' . $name->quoted());
+
+        return self::open($name);
+    }
+
+    public static function dropSeparateDatabase(): void
+    {
+        self::serverWithTheTurn(self::name())->exec('DROP DATABASE IF EXISTS ' . self::separateName()->quoted());
+    }
+
+    private static function separateName(): TestDatabaseName
+    {
+        $shared = self::name()->value();
+
+        return TestDatabaseName::resolve(EnvironmentLoader::envOrFail('DB_NAME'), $shared . '_migrations');
+    }
+
     private static function connection(): PDO
     {
         if (self::$connection === null) {

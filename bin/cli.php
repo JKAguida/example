@@ -23,9 +23,6 @@ try {
     EnvironmentLoader::load();
     $container = ContainerConfig::create();
 
-    $dispatcher = $container->get(EventDispatcherInterface::class);
-    $dispatcher->addListener(UserRegistered::class,$container->get(SendEmailConfirmation::class));
-
     if(!isset($argv[1])){
         fwrite(STDERR, "Sin argumentos válidos. Argumentos válidos: [ seed-roles, create-admin, purge-expired-tokens ].\n");      // → STDERR (errores)
         exit(1);
@@ -50,6 +47,11 @@ try {
             echo "Tokens de verificación caducados borrados: ".$purged->verificationTokens()."\n";
             exit(0);
         case "create-admin":
+            // Solo aquí: es el único comando que manda un correo, y los demás tienen que funcionar sin SMTP. Va antes
+            // de preguntar nada: si falta la configuración del correo, falla ya y no con la cuenta creada.
+            $dispatcher = $container->get(EventDispatcherInterface::class);
+            $dispatcher->addListener(UserRegistered::class,$container->get(SendEmailConfirmation::class));
+
             $useCase = $container->get(CreateAdminUser::class);
             
 

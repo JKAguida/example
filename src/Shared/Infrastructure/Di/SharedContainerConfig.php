@@ -17,6 +17,7 @@ use App\Shared\Infrastructure\Mailer\SmtpMailer;
 use App\Shared\Infrastructure\Http\Request;
 use App\Shared\Infrastructure\Bootstrap\EnvironmentLoader;
 use App\Shared\Infrastructure\Persistence\MySqlConnection;
+use App\Shared\Infrastructure\Persistence\Migration\MigrationDirectory;
 
 
 final class SharedContainerConfig {
@@ -38,6 +39,9 @@ final class SharedContainerConfig {
                     EnvironmentLoader::envOrFail('DB_USER'),
                     EnvironmentLoader::envOrFail('DB_PASSWORD')
                 );
+            },
+            MigrationDirectory::class => function(){
+                return new MigrationDirectory(dirname(__DIR__, 4).'/database/migrations');
             },
             MailerInterface::class => function(){
                 return new SmtpMailer(
