@@ -28,7 +28,7 @@ try {
     $container = ContainerConfig::create();
 
     if(!isset($argv[1])){
-        fwrite(STDERR, "Sin argumentos válidos. Argumentos válidos: [ seed-roles, create-admin, purge-expired-tokens, migrate-status ].\n");      // → STDERR (errores)
+        fwrite(STDERR, "Sin argumentos válidos. Argumentos válidos: [ seed-roles, create-admin, purge-expired-tokens, migrate-status, migrate ].\n");      // → STDERR (errores)
         exit(1);
     }
     
@@ -60,9 +60,26 @@ try {
                 foreach ($migrations as $migration) {
                     echo "  ".$migration->name()."\n";
                 }
+                echo baselineHelp();
                 exit(0);
             }
             printMigrations($migrations);
+            exit(0);
+        case "migrate":
+            $option = migrateOption(array_slice($argv, 2));
+            $migrator = $container->get(Migrator::class);
+
+            if ($option !== null) {
+                $registered = $migrator->baseline($option["number"]);
+                echo "Migraciones registradas como aplicadas, sin ejecutarlas: ".$registered.".\n";
+                exit(0);
+            }
+
+            if ($migrator->lacksRegistry()) {
+                fwrite(STDERR, "Esta base tiene tablas, pero no consta qué migraciones se le aplicaron: no se aplica ninguna.\n".baselineHelp());
+                exit(1);
+            }
+            printMigrations($migrator->status());
             exit(0);
         case "create-admin":
             // Solo aquí: es el único comando que manda un correo, y los demás tienen que funcionar sin SMTP. Va antes
@@ -131,7 +148,7 @@ try {
             echo "Usuario registrado correctamente.\n";
             exit(0);
         default:
-            fwrite(STDERR, "Argumento no válido:\n Argumentos válidos: [ seed-roles, create-admin, purge-expired-tokens, migrate-status ].\n");      // → STDERR (errores)
+            fwrite(STDERR, "Argumento no válido:\n Argumentos válidos: [ seed-roles, create-admin, purge-expired-tokens, migrate-status, migrate ].\n");      // → STDERR (errores)
             exit(1);
     }
 } catch (MigrationException $e) {
@@ -157,6 +174,28 @@ function printMigrations(array $migrations):void{
 
         echo "  ".str_pad($state, 12).$migration->name().($warnings === [] ? "" : "  (".implode(", ", $warnings).")")."\n";
     }
+}
+
+function baselineHelp():string{
+    return "Si sabes cuál fue la última que se aplicó, regístralas con su número (no ejecuta ninguna):\n"
+        ."  php bin/cli.php migrate --baseline=NNN\n";
+}
+
+/**
+ * La opción de `migrate`, o null si no lleva ninguna. Termina el script si no se entiende: seguir como si no
+ * estuviera haría otra cosa distinta de la que se pidió.
+ *
+ * @param list<string> $arguments lo que va detrás de `migrate`
+ * @return ?array{name:string, number:string}
+ */
+function migrateOption(array $arguments):?array{
+    if ($arguments === []) return null;
+
+    if (count($arguments) > 1 || preg_match('/\A--(baseline)=(.*)\z/', $arguments[0], $matches) !== 1) {
+        fwrite(STDERR, "Opción no válida. `migrate` va solo o con una de estas opciones:\n  --baseline=NNN\n");
+        exit(1);
+    }
+    return ["name" => $matches[1], "number" => $matches[2]];
 }
 
 function stdinIsCanceled():string{

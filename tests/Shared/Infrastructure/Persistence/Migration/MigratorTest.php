@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Shared\Infrastructure\Persistence\Migration;
 
 use App\Shared\Infrastructure\Persistence\Migration\MigrationDirectory;
+use App\Shared\Infrastructure\Persistence\Migration\MigrationException;
 use App\Shared\Infrastructure\Persistence\Migration\MigrationFile;
 use App\Shared\Infrastructure\Persistence\Migration\MigrationRegistry;
 use App\Shared\Infrastructure\Persistence\Migration\MigrationState;
@@ -12,12 +13,14 @@ use App\Shared\Infrastructure\Persistence\Migration\MigrationStatus;
 use App\Shared\Infrastructure\Persistence\Migration\Migrator;
 use App\Shared\Infrastructure\Persistence\MySqlConnection;
 use PDO;
+use PDOException;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 use Tests\Support\Database\MigrationFolder;
 use Tests\Support\Database\MigrationRows;
+use Tests\Support\Database\Rows;
 use Tests\Support\Database\TestDatabase;
 
 /** Contra MySQL, con migraciones de mentira en una carpeta temporal y en una base aparte (ver TestDatabase). */
@@ -108,7 +111,7 @@ final class MigratorTest extends TestCase
     {
         $this->folder->add('001_a.sql');
         $this->folder->add('100_c.sql');
-        MigrationRows::createTable($this->pdo);
+        (new MigrationRegistry($this->pdo))->createTable();
         MigrationRows::add($this->pdo, '020', '020_gone.sql', 'applied', str_repeat('a', 64));
 
         self::assertEquals(
@@ -134,7 +137,7 @@ final class MigratorTest extends TestCase
     public function a_database_with_tables_and_nothing_registered_lacks_registry(): void
     {
         $this->pdo->exec('CREATE TABLE things (id INT)');
-        MigrationRows::createTable($this->pdo);
+        (new MigrationRegistry($this->pdo))->createTable();
 
         self::assertTrue($this->migrator()->lacksRegistry());
     }
@@ -149,7 +152,7 @@ final class MigratorTest extends TestCase
     #[Test]
     public function the_registry_table_alone_does_not_count_as_having_tables(): void
     {
-        MigrationRows::createTable($this->pdo);
+        (new MigrationRegistry($this->pdo))->createTable();
 
         self::assertFalse($this->migrator()->lacksRegistry());
     }
@@ -163,6 +166,106 @@ final class MigratorTest extends TestCase
         self::assertFalse($this->migrator()->lacksRegistry());
     }
 
+    #[Test]
+    public function the_baseline_registers_as_applied_up_to_that_number_and_runs_nothing(): void
+    {
+        $this->pdo->exec('CREATE TABLE things (id INT)');
+        $this->folder->add('001_a.sql', 'CREATE TABLE from_001 (id INT);');
+        $this->folder->add('002_b.sql', 'CREATE TABLE from_002 (id INT);');
+        $this->folder->add('003_c.sql', 'CREATE TABLE from_003 (id INT);');
+
+        self::assertSame(2, $this->migrator()->baseline('002'));
+
+        self::assertEquals(
+            [
+                new MigrationStatus('001', '001_a.sql', MigrationState::Applied),
+                new MigrationStatus('002', '002_b.sql', MigrationState::Applied),
+                new MigrationStatus('003', '003_c.sql', MigrationState::Pending),
+            ],
+            $this->migrator()->status(),
+        );
+        self::assertSame([], Rows::read($this->pdo, "SHOW TABLES LIKE 'from%'"), 'no se ejecutó el SQL de ninguna');
+    }
+
+    /** schema_migrations puede existir sin filas: sigue siendo una base sin registro. */
+    #[Test]
+    public function the_baseline_works_if_the_registry_table_is_there_but_empty(): void
+    {
+        $this->pdo->exec('CREATE TABLE things (id INT)');
+        (new MigrationRegistry($this->pdo))->createTable();
+        $this->folder->add('001_a.sql');
+
+        self::assertSame(1, $this->migrator()->baseline('001'));
+    }
+
+    #[Test]
+    public function a_second_baseline_is_refused_and_changes_nothing(): void
+    {
+        $this->pdo->exec('CREATE TABLE things (id INT)');
+        $this->folder->add('001_a.sql');
+        $this->folder->add('002_b.sql');
+        $this->migrator()->baseline('001');
+
+        $this->assertBaselineIsRefused('002', 'ya tiene migraciones registradas');
+
+        self::assertSame(1, Rows::count($this->pdo, 'schema_migrations'));
+    }
+
+    #[Test]
+    public function the_baseline_is_refused_in_an_empty_database(): void
+    {
+        $this->folder->add('001_a.sql');
+
+        $this->assertBaselineIsRefused('001', 'está vacía');
+
+        self::assertFalse(MigrationRows::tableExists($this->pdo));
+    }
+
+    /** "1" tampoco vale: el número son las tres cifras del archivo. */
+    #[Test]
+    public function the_baseline_is_refused_if_no_file_has_that_number(): void
+    {
+        $this->pdo->exec('CREATE TABLE things (id INT)');
+        $this->folder->add('001_a.sql');
+
+        foreach (['999', '1', ''] as $number) {
+            $this->assertBaselineIsRefused($number, 'Ninguna migración tiene el número "' . $number . '"');
+        }
+
+        self::assertFalse(MigrationRows::tableExists($this->pdo));
+    }
+
+    /** Con solo algunas registradas, repetirlo se negaría. El fallo lo provoca un CHECK que no admite la segunda. */
+    #[Test]
+    public function if_the_baseline_fails_halfway_nothing_is_registered(): void
+    {
+        $this->pdo->exec('CREATE TABLE things (id INT)');
+        (new MigrationRegistry($this->pdo))->createTable();
+        $this->pdo->exec("ALTER TABLE schema_migrations ADD CONSTRAINT CK_test CHECK (number <> '002')");
+        $this->folder->add('001_a.sql');
+        $this->folder->add('002_b.sql');
+
+        try {
+            $this->migrator()->baseline('002');
+            self::fail('el baseline tenía que fallar');
+        } catch (PDOException) {
+            self::assertSame(0, Rows::count($this->pdo, 'schema_migrations'));
+            self::assertFalse($this->pdo->inTransaction());
+        }
+    }
+
+    private function assertBaselineIsRefused(string $number, string $reason): void
+    {
+        try {
+            $this->migrator()->baseline($number);
+        } catch (MigrationException $e) {
+            self::assertStringContainsString($reason, $e->getMessage());
+
+            return;
+        }
+        self::fail('el baseline tenía que negarse: ' . $reason);
+    }
+
     private function migrator(): Migrator
     {
         return new Migrator($this->pdo, new MigrationDirectory($this->folder->path()), new MigrationRegistry($this->pdo));
@@ -173,7 +276,7 @@ final class MigratorTest extends TestCase
     {
         $file = MigrationFile::fromPath($this->folder->add($name));
         if (!MigrationRows::tableExists($this->pdo)) {
-            MigrationRows::createTable($this->pdo);
+            (new MigrationRegistry($this->pdo))->createTable();
         }
         MigrationRows::add($this->pdo, $file->number(), $file->name(), $status, $file->checksum());
     }

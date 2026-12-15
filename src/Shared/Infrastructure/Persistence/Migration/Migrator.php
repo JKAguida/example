@@ -56,6 +56,42 @@ final class Migrator {
     }
 
     /**
+     * Registra como aplicadas, sin ejecutarlas, todas las migraciones hasta ese número incluido. Es para la
+     * primera vez en una base que ya existía. El número lo dice quien la conoce: aquí no se puede comprobar.
+     *
+     * @return int cuántas registró
+     * @throws MigrationException si la base no está sin registro o ningún archivo tiene ese número
+     */
+    public function baseline(string $number):int {
+        if($this->registry->records() !== []){
+            throw new MigrationException('Esta base ya tiene migraciones registradas: --baseline solo sirve la primera vez. No se cambió nada.');
+        }
+        if(!$this->databaseHasTables()){
+            throw new MigrationException('Esta base está vacía y no necesita --baseline: todas las migraciones están pendientes. No se cambió nada.');
+        }
+
+        $files = $this->directory->files();
+        if(!in_array($number, array_map(static fn(MigrationFile $file):string => $file->number(), $files), true)){
+            throw new MigrationException('Ninguna migración tiene el número "'.$number.'". Escribe las tres cifras con las que empieza el archivo (por ejemplo, 015). No se cambió nada.');
+        }
+        $applied = array_filter($files, static fn(MigrationFile $file):bool => strcmp($file->number(), $number) <= 0);
+
+        $this->registry->createTable();
+        // Todas o ninguna: con solo algunas registradas, repetir el baseline se negaría.
+        $this->pdo->beginTransaction();
+        try {
+            foreach($applied as $file){
+                $this->registry->add($file, MigrationState::Applied);
+            }
+            $this->pdo->commit();
+        } catch (\Throwable $th) {
+            $this->pdo->rollBack();
+            throw $th;
+        }
+        return count($applied);
+    }
+
+    /**
      * Sin contar schema_migrations: si en una base vacía falla la primera migración y se devuelve a pendiente,
      * queda esa tabla sin filas y la base sigue estando vacía.
      */

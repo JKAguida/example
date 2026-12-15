@@ -34,6 +34,36 @@ final class MigrationRegistry {
         return $records;
     }
 
+    /**
+     * La crea el propio comando y no un archivo de database/migrations: tiene que existir antes de registrar la
+     * primera migración. MySQL confirma la transacción abierta al crear una tabla: llamar antes de abrirla.
+     */
+    public function createTable():void {
+        $this->pdo->exec(
+            "CREATE TABLE IF NOT EXISTS ".self::TABLE." (
+                number CHAR(3) NOT NULL,
+                fileName VARCHAR(255) NOT NULL,
+                status ENUM('incomplete', 'applied') NOT NULL,
+                checksum CHAR(64) NOT NULL,
+                recordedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                CONSTRAINT PK_schema_migrations PRIMARY KEY (number)
+            ) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
+        );
+    }
+
+    /** Inserta la fila de una migración. Falla si ya tenía una. */
+    public function add(MigrationFile $file, MigrationState $state):void {
+        $statement = $this->pdo->prepare(
+            'INSERT INTO '.self::TABLE.' (number, fileName, status, checksum) VALUES (:number, :fileName, :status, :checksum)'
+        );
+        $statement->execute([
+            'number' => $file->number(),
+            'fileName' => $file->name(),
+            'status' => $state->value,
+            'checksum' => $file->checksum(),
+        ]);
+    }
+
     private function tableExists():bool {
         $statement = $this->pdo->prepare(
             'SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :name'

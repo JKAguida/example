@@ -13,21 +13,6 @@ final class MigrationRows
     {
     }
 
-    /** La tabla tal como la define specs/01-migrate-command.md. */
-    public static function createTable(PDO $pdo): void
-    {
-        $pdo->exec(<<<'SQL'
-            CREATE TABLE schema_migrations (
-                number CHAR(3) NOT NULL,
-                fileName VARCHAR(255) NOT NULL,
-                status ENUM('incomplete', 'applied') NOT NULL,
-                checksum CHAR(64) NOT NULL,
-                recordedAt TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-                CONSTRAINT PK_schema_migrations PRIMARY KEY (number)
-            ) ENGINE=InnoDB CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci
-            SQL);
-    }
-
     public static function add(PDO $pdo, string $number, string $fileName, string $status, string $checksum): void
     {
         Rows::write(
