@@ -37,7 +37,8 @@ use Throwable;
 
 /**
  * HandlerExceptions es el único sitio que traduce una excepción a lo que recibe el cliente. La traducción
- * es la tabla de errores de CLAUDE.md ("Manejo de errores"): cada situación → status HTTP, `code` y mensaje.
+ * es la tabla de errores de docs/decisiones/errores.md ("Manejo de errores"): cada situación → status
+ * HTTP, `code` y mensaje.
  *
  * Tiene dos lectores y a cada uno le da algo distinto: al cliente, el mensaje fijo de la tabla; al log, el
  * mensaje de la excepción con todo el detalle.

@@ -212,7 +212,7 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
 
 - `Router::$routers`: prefijo de URL → clase del router
 - `ContainerConfig::create()`: llamada al `register()` de su config de DI
-- `HandlerExceptions::$code_map`: sus excepciones (ver la nota bajo la tabla de errores)
+- `HandlerExceptions::$code_map`: sus excepciones (ver la nota bajo la tabla de errores, en `docs/decisiones/errores.md`)
 - `public/index.php`: sus `addListener()`. También `bin/cli.php` si un comando dispara el evento (hoy solo
   registra `UserRegistered`)
 - `database/migrations/`: siguiente número
@@ -232,7 +232,7 @@ Están en `docs/decisiones/`, un archivo por tema, con lo decidido, su precio ac
 |---|---|
 | tocar entidades, value objects o enums | `docs/decisiones/dominio.md` |
 | escribir o cambiar un caso de uso, transacciones o eventos | `docs/decisiones/aplicacion.md` |
-| añadir una excepción o un `code` | `docs/decisiones/errores.md` (y la tabla de abajo) |
+| añadir una excepción o un `code` | `docs/decisiones/errores.md` (la tabla de errores y el mapa por clase exacta) |
 | tocar `Request`, controllers, `PayloadValidator` o rutas | `docs/decisiones/http.md` |
 | tocar sesiones, roles o permisos | `docs/decisiones/autorizacion.md` |
 | tocar el contenedor de DI | `docs/decisiones/di.md` |
@@ -243,37 +243,3 @@ Están en `docs/decisiones/`, un archivo por tema, con lo decidido, su precio ac
 | aplicar migraciones o montar otro equipo | `docs/migraciones.md` |
 | aceptar un riesgo, o tocar algo que tiene deuda anotada | `docs/deuda.md` |
 | retomar algo, o saber qué se probó y qué falta | `docs/estado.md` |
-
-### Manejo de errores
-Tabla de decisión: cada situación → status + código + mensaje al cliente. El número de salidas
-distintas determinó cuántas excepciones crear.
-
-| Situación | status | code |
-|---|---|---|
-| access token vencido | 401 | ACCESS_TOKEN_EXPIRED |
-| token de verificación vencido | 401 | TOKEN_EXPIRED |
-| token no existe / tipo incorrecto | 401 | TOKEN_INVALID (colapsados por OWASP) |
-| credenciales malas | 401 | BAD_CREDENTIALS |
-| cuenta sin verificar | 401 | NOT_VERIFIED |
-| email ya registrado (alta por admin y CLI; el registro público responde el 201 de siempre) | 409 | UNIQUE_EXCEPTION |
-| payload incompleto | 400 | INCOMPLETE_PAYLOAD (+ campos en `data`) |
-| valor inválido del cliente | 400 | INVALID_INPUT |
-| ruta no encontrada | 404 | NOT_FOUND |
-| ejercicio que no existe, ajeno o con el id mal escrito (Training) | 404 | NOT_FOUND (colapsados, como los tokens) |
-| nombre de ejercicio que el usuario ya usa (Training) | 409 | UNIQUE_EXCEPTION |
-| rutina que no existe, ajena o con el id mal escrito (Training) | 404 | NOT_FOUND |
-| nombre de rutina que el usuario ya usa (Training) | 409 | UNIQUE_EXCEPTION |
-| ejercicio de una entrada que no existe o es ajeno (Training) | 400 | INVALID_INPUT (colapsados) |
-| sesión con fechas mal escritas o que no tienen sentido (Training) | 400 | INVALID_INPUT |
-| casilla de una sesión con un valor que no vale o que no cuadra con la rutina guardada (Training) | 400 | INVALID_INPUT |
-| borrar un ejercicio que está en rutinas (Training) | 409 | EXERCISE_IN_USE (+ nombres en `data.routines`) |
-| sesión en curso que cambió o se descartó en otro dispositivo, u otra ya empezada (Training) | 409 | WORKOUT_CONFLICT (sin `data`) |
-| seguir una sesión en curso que ya se terminó (Training) | 409 | WORKOUT_FINISHED |
-| no autorizado | 403 | NOT_AUTHORIZED |
-| dato corrupto / config / inesperado | 500 | CORRUPTED_DATA / BAD_CONFIGURATION / SERVER_ERROR (msg genérico + log) |
-
-El mapa vive en `HandlerExceptions::$code_map` y se consulta por **clase exacta** (`$exception::class`):
-una subclase no hereda la entrada de su padre, y toda excepción que no esté en el mapa sale como
-500 `SERVER_ERROR`.
-
-Los principios que sostienen esa tabla están en `docs/decisiones/errores.md`.

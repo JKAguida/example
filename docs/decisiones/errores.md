@@ -1,8 +1,38 @@
-# Decisiones de diseño
+# Manejo de errores
 
-Movido de CLAUDE.md el 2026-12-14, sin cambios. La tabla de errores sigue en CLAUDE.md; aquí, los principios que la sostienen.
+Movido de CLAUDE.md el 2026-12-14, sin cambios. La tabla de errores llegó después, el mismo día, también sin cambios.
 
-### Manejo de errores
+Tabla de decisión: cada situación → status + código + mensaje al cliente. El número de salidas
+distintas determinó cuántas excepciones crear.
+
+| Situación | status | code |
+|---|---|---|
+| access token vencido | 401 | ACCESS_TOKEN_EXPIRED |
+| token de verificación vencido | 401 | TOKEN_EXPIRED |
+| token no existe / tipo incorrecto | 401 | TOKEN_INVALID (colapsados por OWASP) |
+| credenciales malas | 401 | BAD_CREDENTIALS |
+| cuenta sin verificar | 401 | NOT_VERIFIED |
+| email ya registrado (alta por admin y CLI; el registro público responde el 201 de siempre) | 409 | UNIQUE_EXCEPTION |
+| payload incompleto | 400 | INCOMPLETE_PAYLOAD (+ campos en `data`) |
+| valor inválido del cliente | 400 | INVALID_INPUT |
+| ruta no encontrada | 404 | NOT_FOUND |
+| ejercicio que no existe, ajeno o con el id mal escrito (Training) | 404 | NOT_FOUND (colapsados, como los tokens) |
+| nombre de ejercicio que el usuario ya usa (Training) | 409 | UNIQUE_EXCEPTION |
+| rutina que no existe, ajena o con el id mal escrito (Training) | 404 | NOT_FOUND |
+| nombre de rutina que el usuario ya usa (Training) | 409 | UNIQUE_EXCEPTION |
+| ejercicio de una entrada que no existe o es ajeno (Training) | 400 | INVALID_INPUT (colapsados) |
+| sesión con fechas mal escritas o que no tienen sentido (Training) | 400 | INVALID_INPUT |
+| casilla de una sesión con un valor que no vale o que no cuadra con la rutina guardada (Training) | 400 | INVALID_INPUT |
+| borrar un ejercicio que está en rutinas (Training) | 409 | EXERCISE_IN_USE (+ nombres en `data.routines`) |
+| sesión en curso que cambió o se descartó en otro dispositivo, u otra ya empezada (Training) | 409 | WORKOUT_CONFLICT (sin `data`) |
+| seguir una sesión en curso que ya se terminó (Training) | 409 | WORKOUT_FINISHED |
+| no autorizado | 403 | NOT_AUTHORIZED |
+| dato corrupto / config / inesperado | 500 | CORRUPTED_DATA / BAD_CONFIGURATION / SERVER_ERROR (msg genérico + log) |
+
+El mapa vive en `HandlerExceptions::$code_map` y se consulta por **clase exacta** (`$exception::class`):
+una subclase no hereda la entrada de su padre, y toda excepción que no esté en el mapa sale como
+500 `SERVER_ERROR`.
+
 Principios que sostienen esa tabla:
 - **Dos audiencias**: el mensaje de la excepción se escribe para el log (detalle máximo, con
   `previous` encadenado); lo que ve el cliente lo decide el handler desde el mapa. En 5xx divergen siempre
