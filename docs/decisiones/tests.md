@@ -1,8 +1,7 @@
-# Decisiones de diseño
+# Tests
 
 Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a `docs/decisiones/x.md`; el estado y los hallazgos, a `docs/estado.md`.
 
-### Tests
 - `tests/` **replica la estructura de `src/`** (`tests/Auth/Domain/ValueObject/EmailTest.php` prueba
   `src/Auth/Domain/ValueObject/Email.php`). La capa ya va en la ruta y de ella sale la suite de
   `phpunit.xml`: `Domain` y `Application` sin base de datos ni red; `Infrastructure` va en la suite

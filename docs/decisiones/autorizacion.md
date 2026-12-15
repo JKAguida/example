@@ -1,8 +1,7 @@
-# Decisiones de diseño
+# Autorización
 
 Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a `docs/decisiones/x.md`; el estado y los hallazgos, a `docs/estado.md`.
 
-### Autorización
 - Autorización **gruesa** (¿hay sesión?) en el middleware; **fina** (¿este usuario puede esto?) en el
   caso de uso, porque depende de los datos
 - Los tres endpoints de sesión (Logout, LogoutAll, Refresh) derivan la identidad del refresh token en

@@ -1,8 +1,7 @@
-# Decisiones de diseño
+# Contenedor de DI
 
 Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a `docs/decisiones/x.md`; el estado y los hallazgos, a `docs/estado.md`.
 
-### Contenedor de DI
 - Config dividida: `ContainerConfig` orquesta; `SharedContainerConfig` (6 bindings transversales) y
   `AuthContainerConfig`. `Shared` conoce que Auth existe, no sus 40 clases
 - **Auto-wiring**: lo no registrado se resuelve por Reflection. Solo se registran decisiones reales

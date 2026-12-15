@@ -1,8 +1,7 @@
-# Decisiones de diseño
+# HTTP
 
 Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a `docs/decisiones/x.md`; el estado y los hallazgos, a `docs/estado.md`.
 
-### HTTP
 - `Request` (`Shared/Infrastructure/Http/`) concentra toda lectura del entorno: método, ruta, body,
   query, ip, userAgent, cabecera Authorization. Ningún controller toca superglobales
 - Mutable solo en `setUserId()` (lo puebla el middleware). Es singleton por petición vía el Container,

@@ -1,8 +1,7 @@
-# Decisiones de diseño
+# Frontend
 
 Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a `docs/decisiones/x.md`; el estado y los hallazgos, a `docs/estado.md`.
 
-### Frontend
 - Varias páginas, sin router: cada URL es un HTML y el navegador hace de router. El equivalente de un
   guard de ruta es una función que cada página protegida llama al cargar (`me()`); es opt-in, igual que
   los middlewares del backend

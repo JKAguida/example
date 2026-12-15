@@ -1,8 +1,9 @@
-# Decisiones de diseño
+# Training
 
 Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a `docs/decisiones/x.md`; el estado y los hallazgos, a `docs/estado.md`.
 
-### Training (decidido por el usuario el 2026-12-07, salvo lo marcado como de Claude)
+Decidido por el usuario el 2026-12-07, salvo lo marcado como de Claude.
+
 - **Ejercicios propios de cada usuario, sin API externa.** Se miraron catálogos públicos con GIF o vídeo
   (ExerciseDB, wger, free-exercise-db) y se descartaron para no depender de terceros
 - Un ejercicio tiene **nombre** (obligatorio), **notas de ejecución** y **enlace a un vídeo o GIF** (los dos

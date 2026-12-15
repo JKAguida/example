@@ -1,8 +1,7 @@
-# Decisiones de diseño
+# Dominio
 
 Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a `docs/decisiones/x.md`; el estado y los hallazgos, a `docs/estado.md`.
 
-### Dominio
 - `PasswordHashInterface` en `Auth/Domain/Service/` (invariante de dominio)
 - El formato del hash lo comprueba el adaptador, no el value object: `PasswordHash::verify()` lanza
   `CorruptedPersistedDataException` si `password_get_info()` no reconoce lo guardado, y `Password` solo

@@ -1,8 +1,7 @@
-# Decisiones de diseño
+# Aplicación
 
 Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a `docs/decisiones/x.md`; el estado y los hallazgos, a `docs/estado.md`.
 
-### Aplicación
 - DTOs: uno por caso de uso; sin DTO cuando recibe un solo parámetro
 - **Los casos de uso no se componen entre sí.** Cada uno es dueño de su transacción y sus eventos.
   Para compartir lógica se extrae un colaborador (`CreateUserService`) que **no** abre transacción,

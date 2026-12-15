@@ -1,8 +1,7 @@
-# Decisiones de diseño
+# Infraestructura y operación
 
 Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a `docs/decisiones/x.md`; el estado y los hallazgos, a `docs/estado.md`.
 
-### Infraestructura y operación
 - UTC en toda la app (`date_default_timezone_set` en ambos bootstraps) y en la BD
 - **La conexión a MySQL la abre `MySqlConnection`** (`Shared/Infrastructure/Persistence/`), para la app y
   para `TestDatabase`: un cambio en ella llega a los tests. Pone la sesión en UTC (`SET time_zone =
