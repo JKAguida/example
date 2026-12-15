@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Support\Database;
 
 use App\Shared\Infrastructure\Bootstrap\EnvironmentLoader;
+use App\Shared\Infrastructure\Persistence\Migration\MigrationDirectory;
+use App\Shared\Infrastructure\Persistence\Migration\MigrationFile;
 use App\Shared\Infrastructure\Persistence\MySqlConnection;
 use PDO;
 use PDOException;
@@ -188,10 +190,10 @@ final class TestDatabase
             try {
                 // Un archivo puede traer varias sentencias: exec() las ejecuta todas y falla si falla
                 // cualquiera, no solo la primera (comprobado con PHP 8.3).
-                $server->exec((string) file_get_contents($file));
+                $server->exec($file->sql());
             } catch (PDOException $e) {
                 throw new RuntimeException(
-                    sprintf('La migración %s falló al crear la base de tests: %s', basename($file), $e->getMessage()),
+                    sprintf('La migración %s falló al crear la base de tests: %s', $file->name(), $e->getMessage()),
                     0,
                     $e,
                 );
@@ -199,20 +201,15 @@ final class TestDatabase
         }
     }
 
-    /** @return list<string> los .sql de database/migrations, ordenados por el número con el que empiezan */
+    /**
+     * El mismo listado que usa el comando `migrate`. Solo se comparte eso: el SQL se ejecuta aquí, para que un
+     * fallo al registrar o aplicar migraciones no tumbe los demás tests de integración.
+     *
+     * @return non-empty-list<MigrationFile>
+     */
     private static function migrations(): array
     {
-        $files = glob(self::projectRoot() . '/database/migrations/*.sql');
-        if ($files === false || $files === []) {
-            throw new RuntimeException('No hay migraciones en database/migrations: la base de tests quedaría sin tablas.');
-        }
-
-        usort(
-            $files,
-            static fn(string $a, string $b): int => [(int) basename($a), basename($a)] <=> [(int) basename($b), basename($b)],
-        );
-
-        return $files;
+        return (new MigrationDirectory(self::projectRoot() . '/database/migrations'))->files();
     }
 
     /**
