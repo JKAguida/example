@@ -1,6 +1,6 @@
 # SPEC 01 — Comando para consultar y aplicar migraciones
 
-> **Estado:** Borrador
+> **Estado:** Aprobado
 > **Depende de:** ninguno
 > **Fecha:** 2026-12-14
 > **Objetivo:** Saber desde `bin/cli.php` qué migraciones están aplicadas y cuáles pendientes, y decidir una por una si se aplican.
