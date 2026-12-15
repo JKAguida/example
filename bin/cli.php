@@ -18,13 +18,17 @@ use App\Auth\Application\DTO\RegisterUserRequestDTO;
 use App\Auth\Domain\ValueObject\RoleType;
 use App\Auth\Application\UseCase\SeedRoles;
 use App\Auth\Application\UseCase\PurgeExpiredTokens;
+use App\Shared\Infrastructure\Persistence\Migration\MigrationException;
+use App\Shared\Infrastructure\Persistence\Migration\MigrationState;
+use App\Shared\Infrastructure\Persistence\Migration\MigrationStatus;
+use App\Shared\Infrastructure\Persistence\Migration\Migrator;
 
 try {
     EnvironmentLoader::load();
     $container = ContainerConfig::create();
 
     if(!isset($argv[1])){
-        fwrite(STDERR, "Sin argumentos válidos. Argumentos válidos: [ seed-roles, create-admin, purge-expired-tokens ].\n");      // → STDERR (errores)
+        fwrite(STDERR, "Sin argumentos válidos. Argumentos válidos: [ seed-roles, create-admin, purge-expired-tokens, migrate-status ].\n");      // → STDERR (errores)
         exit(1);
     }
     
@@ -45,6 +49,20 @@ try {
             $purged = $container->get(PurgeExpiredTokens::class)->execute();
             echo "Sesiones caducadas borradas: ".$purged->sessions()."\n";
             echo "Tokens de verificación caducados borrados: ".$purged->verificationTokens()."\n";
+            exit(0);
+        case "migrate-status":
+            // Solo consulta: no pregunta ni escribe en la base.
+            $migrator = $container->get(Migrator::class);
+            $migrations = $migrator->status();
+
+            if ($migrator->lacksRegistry()) {
+                echo "Esta base tiene tablas, pero no consta qué migraciones se le aplicaron. Archivos que hay:\n";
+                foreach ($migrations as $migration) {
+                    echo "  ".$migration->name()."\n";
+                }
+                exit(0);
+            }
+            printMigrations($migrations);
             exit(0);
         case "create-admin":
             // Solo aquí: es el único comando que manda un correo, y los demás tienen que funcionar sin SMTP. Va antes
@@ -113,12 +131,32 @@ try {
             echo "Usuario registrado correctamente.\n";
             exit(0);
         default:
-            fwrite(STDERR, "Argumento no válido:\n Argumentos válidos: [ seed-roles, create-admin, purge-expired-tokens ].\n");      // → STDERR (errores)
+            fwrite(STDERR, "Argumento no válido:\n Argumentos válidos: [ seed-roles, create-admin, purge-expired-tokens, migrate-status ].\n");      // → STDERR (errores)
             exit(1);
     }
+} catch (MigrationException $e) {
+    // Su mensaje ya dice qué pasó y qué hacer: la traza solo lo taparía.
+    fwrite(STDERR, $e->getMessage()."\n");
+    exit(1);
 } catch (\Throwable $th) {
     fwrite(STDERR, "algo falló al ejecutar el script:\n".$th);      // → STDERR (errores)
     exit(1);
+}
+
+/** @param list<MigrationStatus> $migrations */
+function printMigrations(array $migrations):void{
+    foreach ($migrations as $migration) {
+        $state = match ($migration->state()) {
+            MigrationState::Applied => "aplicada",
+            MigrationState::Incomplete => "incompleta",
+            MigrationState::Pending => "pendiente",
+        };
+        $warnings = [];
+        if ($migration->modified()) $warnings[] = "modificada después de registrarse";
+        if ($migration->fileMissing()) $warnings[] = "falta el archivo";
+
+        echo "  ".str_pad($state, 12).$migration->name().($warnings === [] ? "" : "  (".implode(", ", $warnings).")")."\n";
+    }
 }
 
 function stdinIsCanceled():string{
