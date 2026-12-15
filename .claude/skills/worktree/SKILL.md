@@ -48,8 +48,8 @@ avisa de que falta algo, para y díselo al usuario; no sigas en un worktree a me
 ## 4. Trabajar aislado
 
 - Todo se hace dentro de `/home/soporteti/projs/examplle/.trees/<nombre>/`: rutas absolutas con ese prefijo en
-  Read/Edit/Write y `cd` a esa carpeta en Bash. **Ningún archivo fuera de ella se toca**, tampoco el CLAUDE.md
-  de `main` (las notas para CLAUDE.md van en el CLAUDE.md del worktree)
+  Read/Edit/Write y `cd` a esa carpeta en Bash. **Ningún archivo fuera de ella se toca**, tampoco el CLAUDE.md ni
+  `docs/` de `main` (las notas van en el CLAUDE.md o en `docs/` del worktree)
 - Sigue el modo de trabajo de CLAUDE.md: plan antes que código si el cambio no es trivial (y esperar a que el
   usuario lo apruebe), una decisión a la vez, tests primero, PHPStan y PHPUnit, y ejecutar el camino real
 - Para no chocar con otra ejecución en `main` u otro worktree:

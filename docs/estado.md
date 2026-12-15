@@ -1,0 +1,662 @@
+# Estado y bitácora
+
+Movido de CLAUDE.md el 2026-12-14, sin cambios (en CLAUDE.md queda un resumen). "Ver Decisiones → X" remite a `docs/decisiones/x.md`.
+Lo hecho y probado de cada cambio nuevo se apunta aquí.
+
+## Estado (último commit: 2026-12-12)
+
+**Bounded Context Auth — TERMINADO.** Identidad, roles y autorización completos, con frontend funcionando end-to-end.
+
+```
+Registro + confirmación por email + reenvío     ✓
+Login (rehash silencioso, cuenta verificada)     ✓
+Logout / LogoutAll (idempotente, por cookie)     ✓
+Refresh con rotación y detección de reutilización ✓
+Recuperación y cambio de contraseña              ✓
+Roles: entidades, repos, seed y CLI de admin     ✓
+Verificación de JWT + middleware de auth         ✓
+RegisterUserWithRole (admin crea usuarios)       ✓
+Interceptor 401 en el frontend                   ✓
+GET /auth/me (datos del usuario + roles)         ✓
+PHPStan nivel 7 sin errores                      ✓
+```
+
+**Primera vista protegida del front (`frontend/Auth/Me/`) — escrita, falta la revisión del usuario.**
+
+- Hecho: componentes `jk-header`, `jk-footer` y `jk-navigation`, y el guard `me()` en `frontend/shared/api.js`
+- Falta: que el usuario recorra el ciclo con su cuenta contra la API real. Todo lo que depende de una
+  sesión iniciada solo se probó contra una API falsa, porque Claude no tiene cuenta. `jk-navigation` enlaza
+  "Mis ejercicios", "Mis rutinas" y, desde el 2026-12-12, "Estadísticas" (era un enlace de relleno, `#`)
+- Hecho el 2026-12-05: estilos del header, footer y perfil, con menú de hamburguesa por debajo de 768px
+- Hecho el 2026-12-05: `me.js` pinta nombre, apellidos, email y roles en `<main>`
+- Hecho el 2026-12-05: tras un login correcto se va a `/Auth/Me/me.html` (constante `HOME_PAGE` en
+  `login.js`, la misma que usa el guard del login); botón "Cerrar sesión" en `jk-header`, que llama a
+  `logout.js`. Con eso el ciclo entrar → perfil → salir ya se puede recorrer
+- Hecho el 2026-12-05, los cuatro pendientes del guard (ver Decisiones → Frontend): valida la copia
+  guardada, devuelve siempre un estado, el login tiene su guard (`hasSession()`) y `refresh()` solo informa
+- Hecho el 2026-12-07, los dos casos del guard que quedaban (ver Decisiones → Frontend): un 500 o el
+  servidor caído durante el refresh ya no cierran la sesión de la pestaña (solo un 401), y un 401 repetido
+  justo después de renovar manda al login. Probado en Node con un servidor falso
+  (`tests/frontend/api-guard.test.mjs`) y mutaciones; no en un navegador
+
+**En curso (desde 2026-12-07): tests automatizados del backend.** PHPUnit 12 instalado. Con tests: todos
+los value objects de Auth y `UUIDv7` de Shared (también los enums `RoleType` y `TokenType` desde que tienen
+`fromString()`, el 2026-12-07) y las cuatro entidades. De `VerificationToken`, el orden tipo → caducidad de `ensureTokenValid()`
+(un token caducado y del flujo equivocado debe salir como `TOKEN_INVALID`); de `User`, que `register()`
+deja un solo `UserRegistered`, que `pullDomainEvents()` vacía la lista y que los cambios mueven
+`updatedAt` y no `createdAt`. Casos de uso (suite `application`, con dobles a mano: ver Decisiones →
+Tests): hechos `AccountConfirm`, `Login` y `Refresh`. De `Login` queda fijado que "email inexistente" y
+"contraseña incorrecta" salen con la misma excepción y el mismo mensaje, la cookie (`httpOnly`, `secure`,
+`SameSite=Lax`, 7 días), el rehash silencioso y que una cookie fallida borra la sesión. De `Refresh`, la rotación: la sesión vieja queda marcada como usada (hasta el 2026-12-07 se borraba), la nueva lleva el navegador y la ip de la petición, y un refresh token
+ya usado no vuelve a servir. De `Logout`, que es idempotente y cierra solo la sesión de ese navegador (salvo con una cookie ya usada:
+entonces todas las del usuario); de
+`LogoutAll`, que cierra todas las del usuario de la cookie y ninguna de otro (el IDOR que se cerró), que
+también es idempotente y que borra la cookie al final. De `CreateUserService`, qué deja una cuenta nueva:
+sin confirmar, contraseña hasheada, token de confirmación, solo el rol base y el evento `UserRegistered`
+pendiente. De `RegisterUser`, lo suyo: una transacción, el evento una sola vez y después del commit, y
+rollback sin aviso si algo falla. De `RegisterUserWithRole`, la autorización fina: solo un admin crea
+cuentas, el permiso se mira antes que el rol pedido, un rol que no existe es error del cliente, y el rol
+pedido se suma al base dentro de la misma transacción, sin repetirlo si es el propio rol base. De
+`CreateAdminUser` (el CLI `create-admin`), que la cuenta lleva el rol de admin además del base, que sin
+el rol de admin guardado falla antes de abrir la transacción y que manda el mismo aviso que un registro.
+De `PasswordRecovery`, que un email sin cuenta no hace nada y no falla (misma respuesta que uno con
+cuenta), que el token nuevo sustituye al anterior sin tocar el de confirmación ni los de otros usuarios,
+que el aviso lleva el token guardado y que una cuenta sin confirmar también puede pedirlo (así estaba;
+quedó fijado tal cual). Probado en una copia de la API: un email sin cuenta da 200 con el mensaje de
+siempre y uno mal escrito 400 `INVALID_INPUT`, sin tokens nuevos en la base. No se probó con un email
+que tiene cuenta (mandaría un correo). De `VerifyResetPasswordToken`, que solo mira (el token no se
+gasta, porque después sirve para `ResetPassword`) y sus tres rechazos: no existe, es de otro flujo o
+caducó. Probado en una copia de la API: un token que no existe da 401 `TOKEN_INVALID` y sin el
+parámetro 400 `INCOMPLETE_PAYLOAD`. De `ResetPassword`, que en una transacción guarda la contraseña
+nueva, gasta el token y cierra todas las sesiones del usuario (y ninguna de otro); que el token se mira
+antes que la contraseña; que una contraseña que no cumple la regla no gasta el token; y que no cambia
+nada más de la cuenta salvo confirmarla (hasta el 2026-12-07 una sin confirmar seguía sin confirmar).
+Probado en una copia de la API con un token que no existe: 401 `TOKEN_INVALID`, también con una
+contraseña corta. No se probó un cambio de contraseña real por HTTP (haría falta un token, y pedirlo
+manda un correo). Límite conocido: cerrar las sesiones borra los refresh tokens, pero un access token
+ya emitido sigue valiendo hasta que caduca (15 minutos). De `ResendConfirmationAccountToken`, que solo
+hace algo con una cuenta sin confirmar (un email sin cuenta o una cuenta ya confirmada no hacen nada y
+no fallan), que el token nuevo sustituye al anterior sin tocar el de recuperación ni los de otros
+usuarios y que el aviso lleva el token guardado. Probado en una copia de la API: un email sin cuenta y
+la cuenta ya confirmada dan el mismo 200, uno mal escrito 400 `INVALID_INPUT`, sin tokens nuevos ni
+correos. No se probó con una cuenta sin confirmar (no hay ninguna, y mandaría un correo). De `GetUser`,
+que devuelve nombre, apellidos, email y roles (por su valor) del usuario del token y no de otro, y que
+un id sin cuenta sale como `TOKEN_INVALID`. Ejecutado con los repositorios reales, solo lectura: los
+datos coinciden con los guardados y salen los dos roles; `/auth/me` sin token da 401 `TOKEN_INVALID`.
+No se probó `/auth/me` con un access token real.
+
+**Con eso los trece casos de uso de Auth tienen tests** (2026-12-07; quince desde `SeedRoles` y
+`PurgeExpiredTokens`, también con tests). El mismo día, el lote de 8 ramas
+añadió tests de los repositorios de MySQL (con tests de contrato fake ↔ adaptador), de la capa HTTP y de
+los listeners de correo. Sin tests automáticos quedan (`JWTGenerate` y `JWTVerify` ya los tienen, desde el 2026-12-12 y el 2026-12-07): el envío
+de `SmtpMailer` (el mensaje que arma sí tiene, desde el 2026-12-07), el `EventDispatcher`, el contenedor de DI, `EnvironmentLoader`, `bin/cli.php` y el arranque real
+(`public/index.php`: probarlo pide decidir antes cómo apunta la app a la base de tests y a un correo falso,
+porque `EnvironmentLoader` siempre lee el `.env`).
+
+**Lote del 2026-12-07: hallazgos vistos.** Desde el 2026-12-07 no queda ninguno sin decidir: abajo, lo
+pospuesto y lo hecho.
+
+- Pendiente, pospuesto por el usuario el 2026-12-07: **un comando `migrate` en `bin/cli.php`** que aplique
+  `database/migrations/` en orden y apunte las aplicadas (tabla `schema_migrations`). Primera decisión
+  abierta: cómo sabe por dónde empezar en una base que ya existe sin esa tabla. Opción recomendada: marcarlo a
+  mano una vez (`migrate --baseline=006`); deducirlo del esquema no sirve para la `007`, que cambia datos, y dar
+  por aplicadas todas se saltaría la `007` en silencio. Límite de MySQL: un `CREATE`/`ALTER` no se deshace con
+  una transacción
+
+- Hecho el 2026-12-07, lote "solucionalo todo" (el usuario pidió cerrar la lista para pasar a features nuevas;
+  cada opción la eligió Claude con su recomendación). Tests primero en cada punto y mutaciones detectadas:
+  - **Dos pestañas que renuevan a la vez ya no cierran todo**: candado entre pestañas en `api.js` (ver
+    Decisiones → Frontend). Probado en Node con un servidor falso que rota como el real: antes la segunda
+    pestaña mandaba la cookie usada y quedaban cero sesiones; después las dos siguen dentro. **Falta en un
+    navegador**: dos pestañas de la app, cerrar el navegador y restaurarlas pasados 15 minutos
+  - **Recargar las páginas de los enlaces ya no pierde el token** (confirmar cuenta y cambiar contraseña):
+    `frontend/shared/link-token.js` (ver Decisiones → Frontend). Probado en Node (17 casos). **Falta en un
+    navegador**: abrir el enlace, recargar y terminar el flujo
+  - **El registro tarda lo mismo con un email nuevo que con uno registrado**: el hash va antes de mirar el
+    email (ver Decisiones → Aplicación). Medido en una copia de la API con el correo apagado: antes 153 ms
+    frente a 2 ms; después 149 ms frente a 146 ms
+  - **Limpieza global de tokens caducados**: `purge-expired-tokens` en el CLI (caso de uso
+    `PurgeExpiredTokens`). Ejecutado en una copia con su propia base: 2 sesiones y 1 token borrados, la
+    sesión usada y vigente se queda; repetido, 0 y 0
+  - **Migración `008`**: comparación exacta e índice único en `tokenValue` de las dos tablas de tokens. Los
+    dos tests que fijaban la comparación sin mayúsculas pasan a afirmar la exacta. Aplicada en la base de
+    este equipo el 2026-12-07 por el usuario; comprobado después leyendo: collation e índice único en las
+    dos tablas
+  - **`RefreshTokenRepository::save()` solo inserta**: se fue el `ON DUPLICATE KEY UPDATE` con `VALUES()`
+    (en desuso en MySQL 8.4) y `RefreshToken::markAsRotated()`, que ya solo usaban los tests. Guardar dos
+    veces la misma sesión falla en el adaptador y en el fake (test de contrato nuevo)
+  - **`CheckAuthMiddleware` sigue el RFC 6750**: `Bearer`, uno o más espacios, el token y nada más (ver
+    Decisiones → HTTP)
+  - **`seed-roles` se puede repetir**: caso de uso `SeedRoles`, que guarda solo los roles que faltan.
+    Ejecutado dos veces en una copia con su propia base: la segunda dice que ya estaban y sale con 0
+  - **Entorno**: `composer.json` declara PHP y extensiones (solo cambió el hash y la plataforma de
+    `composer.lock`); `phpunit.xml` fija UTC (`TestsRunInUtcTest` falla con otra zona en el `php.ini`);
+    tildes en los mensajes del log y dos erratas del CLI ("apelidos", "ejeción")
+  - **Dos ejecuciones de los tests a la vez**: comprobado que la segunda falla al momento con el motivo y
+    no toca la base, y la primera termina en verde. Se mantiene así (ver Decisiones → Tests)
+- Hecho el 2026-12-07: **el texto plano de los correos lleva los enlaces.** Era una frase suelta sin enlace
+  ("…para poder usa el sistema"), así que un cliente que solo muestra texto no podía confirmar ni recuperar la
+  cuenta. Ahora los cuatro listeners escriben en el texto plano lo mismo que en el HTML, con cada enlace en su
+  línea, y cierran con una frase (no con el enlace) porque `SmtpMailer` añade " - JKApp" al final. Tests
+  primero: en cada listener, el texto plano lleva los mismos enlaces que el HTML y en el mismo orden. No se
+  mandó un correo real (2026-12-07)
+- Hecho el 2026-12-07: **la sesión de MySQL va en UTC.** Estaba en la del servidor (`SYSTEM`, CST): la app
+  escribía "12:00" queriendo decir UTC y se guardaba el instante 18:00 UTC. Ahora conecta `MySqlConnection`,
+  compartida con los tests (se cierra la deuda de `TestDatabase` copiando el DSN), y la migración `007`
+  corrige lo guardado (ver Decisiones → Infraestructura). Tests primero: el último incompleto
+  (`StoredDatesTest`) pasa sin marca, más `MySqlConnectionTest` y `StoredDatesMigrationTest`, que escribe
+  filas como antes y aplica la `007` como a mano. Dos mutantes equivalentes en este servidor: quitar el
+  charset del DSN (MySQL 8 ya usa utf8mb4) y el `SET` de la `007` (con desfase fijo da lo mismo). Probado en
+  una copia con su propia base: con 001-006 y el código viejo, fechas corridas 6 h y la sesión caducando a
+  los 7,2 días; tras la `007` y el código nuevo, desfase 0 y 7,0 días, la cookie del login de antes sigue
+  renovando y ningún 500. Aplicada en la base de este equipo el 2026-12-07 por el usuario; comprobado
+  después leyendo: la sesión guardada caduca a los 7,00 días de su `createdAt`
+- Hecho el 2026-12-07: erratas de los mensajes que ve el usuario: "Inicio de sessión exitoso" (login),
+  "recibiras" (reenviar confirmación), y "intente mas tarde" y "El usuario ya esta registrado" (tabla de
+  errores). Tests primero: los dos incompletos dejaron de estarlo y los cuatro fallaron con el texto viejo. El
+  front decide por el `code` y ningún archivo suyo compara estos textos. Quedan sin tilde algunos mensajes
+  que solo van al log ("no esta definida") (2026-12-07)
+- Hecho el 2026-12-07: **sin `ORIGIN_ONE` la app ya no sigue como si nada.** Se leía con `getenv()` a secas
+  en `CORSMiddleware` y en los 4 listeners de correo: CORS mandaba `Access-Control-Allow-Origin` vacío (no
+  autorizaba a nadie) y los enlaces de los correos salían sin el dominio. Ahora los 5 sitios usan
+  `EnvironmentLoader::envOrFail()`, como las demás variables (ver Decisiones → Infraestructura). Tests
+  primero: los dos incompletos de CORS pasaron a afirmar el 500, y cada listener tiene su caso sin la
+  variable (falla y no manda correo). Probado en una copia de la API con su propia base, antes y después: sin
+  `ORIGIN_ONE`, `/auth/me` pasa de 401 a 500 `BAD_CONFIGURATION` con la variable nombrada en el log; con ella,
+  igual que antes. No se probó `create-admin` sin la variable (escribiría en la base)
+- Hecho el 2026-12-07: un `roleType` o `tokenType` que el código no conoce, guardado en la base, salía como
+  `ValueError` (500 `SERVER_ERROR`, y en el log `"jefe_role" is not a valid backing value…`). Ahora sale como
+  500 `CORRUPTED_DATA`, como cualquier dato corrupto: los enums tienen `fromString()` para lo guardado y los
+  tres repositorios que los leen (`RoleRepository`, `UserRoleRepository`, `VerificationTokenRepository`) lo
+  usan (ver Decisiones → Dominio). Tests primero: de los dos enums y uno por repositorio contra MySQL.
+  Ejecutado en la base de tests dentro de una transacción deshecha, antes y después, con los repositorios y
+  el manejador reales. En la base de este equipo, solo lectura: ningún tipo desconocido (0 de 2 roles; no
+  hay tokens)
+- Hecho el 2026-12-07: **los correos ya declaran UTF-8.** `SmtpMailer` no fijaba el juego de caracteres:
+  PHPMailer declaraba `iso-8859-1` con los textos en UTF-8, y un cliente que respete lo declarado leía
+  "RecuperaciÃ³n de contraseÃ±a". Los cuatro correos llevan tildes, "ñ" o "¿¡". Para poder probarlo, el
+  armado del mensaje salió de `send()` a `message()` (ver Decisiones → Infraestructura), y `SmtpMailerTest`
+  lo lee sin red, como un cliente: asunto y las dos partes del cuerpo, más STARTTLS, autenticación y
+  remitente. Tests primero (fallaron los 3 de la codificación). **Falta mandar un correo real** y mirarlo en
+  el buzón: el envío y la negociación STARTTLS solo se prueban así
+- Hecho el 2026-12-07: `Router::resolve()` con una ruta sin barra (`''`, `auth`, `*`) lanzaba el aviso de PHP
+  "Undefined array key 1" antes del 404. Ahora sin segundo segmento es un contexto desconocido (una línea,
+  `?? ''`). Se quitó la marca de incompleto del test, que falló sin el arreglo. **Por HTTP no llegaba**,
+  aunque estaba anotado como algo que provoca cualquier visitante: probado con peticiones en crudo a `php -S`
+  arrancado como la app, un destino sin barra corta la conexión y `*` llega como `PATH_INFO = "/*"`; con
+  Apache o Nginx se rechaza antes (no probado) y `OPTIONS *` lo corta CORS. Se arregló para que el router no
+  dependa de eso. No se probó en una copia de la API
+- Hecho el 2026-12-07: **un User-Agent largo o que no es UTF-8 ya no da 500.** `refresh_tokens.userAgent` es
+  `VARCHAR(500)` en utf8mb4 y MySQL en modo estricto rechaza lo que no cabe (error 1406) o no es UTF-8 válido
+  (1366, también una "ñ" en Latin-1), así que el login y el refresh daban 500. Solo con la contraseña correcta
+  o una cookie válida: no lo provocaba un anónimo, pero sí cualquiera con su propia cuenta. Ahora `Request`
+  lo limpia a la entrada (ver Decisiones → HTTP). Tests primero, en proceso y con servidor real. Probado en una
+  copia de la API con su propia base y cuentas inventadas, antes y después: login con 501 caracteres o con un
+  byte `\xFF`, de 500 a 200, y el refresh con el mismo navegador también 200; se guardan 500 caracteres y
+  `Mozilla ? Firefox`; ningún 5xx en el log
+- Hecho el 2026-12-07: **cerrar sesión con una cookie robada y ya renovada saca al ladrón.** `Logout` solo
+  borraba esa fila: la sesión que el ladrón obtuvo al renovar seguía viva y ya nadie presentaba el token
+  viejo. Ahora se trata como reutilización y cierra todas las sesiones del usuario (ver Decisiones →
+  Autorización). Test primero. Probado en una copia de la API con su propia base `_wt_logout` y cuentas
+  inventadas, antes y después: el ladrón renueva con la cookie del portátil y la dueña pulsa "Cerrar sesión"
+  ahí; antes le quedaban 2 sesiones vivas y el ladrón seguía renovando (200); después 0 y el ladrón recibe
+  401. Las sesiones de otra cuenta siguen y un logout normal no cambia. Ningún 500
+- Hecho el 2026-12-07: **nadie puede quedarse con una cuenta registrando un email ajeno.** Quien registraba
+  el email de otro con su propia contraseña se quedaba con la cuenta en cuanto el dueño del buzón hacía
+  clic en el enlace de confirmación (el primero, o el de reenviar que trae el aviso de cuenta existente).
+  Ahora confirmar pide también la contraseña de la cuenta, y cambiar la contraseña con el enlace de
+  recuperación confirma la cuenta (ver Decisiones → Aplicación y → Frontend). Tests primero. Probado en una
+  copia de la API con su propia base `_wt_confirm` y cuentas inventadas, antes y después: antes, el enlace
+  confirmaba sin pedir nada y el atacante entraba con su contraseña; además, quien recuperaba la contraseña
+  de una cuenta sin confirmar seguía sin poder entrar (`NOT_VERIFIED`). Después, sin contraseña da 400, con
+  una que no es la de la cuenta 401 `BAD_CREDENTIALS` sin gastar el enlace, el atacante se queda en
+  `NOT_VERIFIED`, el dueño recupera la contraseña y entra, y quien sí se registró confirma con la suya. La
+  página nueva se probó en Node con un navegador de mentira (16 casos). **Falta recorrerla en el
+  navegador**: registrarse, abrir el enlace, escribir una contraseña equivocada (aviso y se puede repetir) y
+  después la buena
+- Hecho el 2026-12-07: **dos renovaciones a la vez con el mismo token ya se detectan.** Las dos leían la
+  sesión sin usar y renovaban, porque entre leerla y marcarla no había bloqueo; con un `logout-all`
+  simultáneo, la sesión nueva sobrevivía. Ahora `Refresh` marca la sesión con `markAsRotated()`, que es
+  atómico, y la petición que llega tarde se trata como reutilización (ver Decisiones → Aplicación y →
+  Infraestructura). Tests primero; uno lanza un segundo proceso que tiene que esperar el bloqueo de la fila
+  y recibir "no". Probado con una copia de la app en una carpeta temporal, su propia base `_wt_refresh` y
+  `PHP_CLI_SERVER_WORKERS=4`, 40 rondas de dos renovaciones a la vez: antes, en 31 renovaron las dos y
+  quedaron dos sesiones vivas; después, en las 40 renueva una, la otra recibe 401 y no queda ninguna
+  sesión. Ningún 500. La base y la copia se borraron al terminar. No se probó un `logout-all` simultáneo
+  por HTTP (lo cubren los tests)
+- Hecho el 2026-12-07: **nadie puede inventar entradas en el log** (CWE-117). `HandlerExceptions` copiaba
+  la ruta tal cual, y un `%0A` en la URL dejaba en el log líneas con la fecha y el formato que quisiera el
+  visitante. Ahora cada entrada ocupa una sola línea, con los caracteres de control escapados en toda la
+  entrada (ver Decisiones → Infraestructura). Tests primero (14 fallaron con el código anterior).
+  Probado en una copia de la API, antes y después: `GET /auth/x%0A[fecha] [200][OK] …` dejaba dos líneas
+  inventadas y ahora queda todo en la línea del 404, con `\n` visible; lo mismo con U+2028. No se provocó
+  un 500 real para ver su traza en una línea (lo cubren los tests)
+- Hecho el 2026-12-07: **una cookie mandada como lista ya no da 500.** Con `refreshTokenJKApp[]=x` (o
+  `[a]=x`) PHP entrega un array, y `CookieManager::get()` lo devolvía a un `?string`: `TypeError` en refresh
+  y en los dos logout. Ahora `get()` solo devuelve texto; lo demás cuenta como cookie ausente. Test primero
+  (el de servidor real dejó de estar marcado como incompleto). Probado en una copia de la API, antes y
+  después: con las dos formas de lista, refresh pasa de 500 a 401 `TOKEN_INVALID` y los dos logout de 500
+  a 200, lo mismo que con una cookie desconocida; ninguna línea de 5xx en el log
+- Hecho el 2026-12-07: **un cuerpo JSON que es un número, un texto o un booleano ya no da 500.**
+  `json_decode()` los devuelve tal cual y `Request::create()` los pasaba a un parámetro `?array`: `TypeError`
+  en cualquier ruta, también `/auth/me` y `refresh`, porque el contenedor crea la petición para todas.
+  Ahora se tratan como el JSON inválido: el cuerpo queda en `null` (ver Decisiones → HTTP). Test primero:
+  el de servidor real dejó de estar marcado como incompleto. Probado en una copia de la API, antes y
+  después: login y register con cuerpo `5`, `"hola"` y `true` pasan de 500 a 400 `INCOMPLETE_PAYLOAD`;
+  refresh y `/auth/me` sin credenciales, de 500 a 401 `TOKEN_INVALID`; ninguna línea de 5xx en el log
+- Hecho el 2026-12-07: **un campo que no es texto ya no da 500.** Una lista o un objeto donde va un texto
+  pasaba `PayloadValidator` (solo miraba presencia) y el DTO lanzaba `TypeError`: 500 `SERVER_ERROR` y una
+  traza en el log, al alcance de cualquier visitante anónimo en los 8 controllers que leen el cuerpo. Ahora
+  `PayloadValidator` exige texto y responde 400 `INVALID_INPUT` (ver Decisiones → HTTP), con los tests
+  primero. Probado en una copia de la API, antes y después: login con `email` o `rawPassword` como lista u
+  objeto, y register, request-new-password, resend-confirm-account, confirm, verify-reset-token y
+  reset-password con todos los campos como lista: antes 500 (8 `TypeError` en el log), después 400 y
+  ninguna línea de 5xx; un login normal con contraseña incorrecta sigue dando 401. El front solo manda
+  texto (los `.value` de los formularios y el token de `location.hash`). No se recorrió en el navegador
+- Hecho el 2026-12-07: **`UserRepository::save()` ya no pisa otra cuenta.** Hacía `INSERT … ON DUPLICATE
+  KEY UPDATE`, que también salta con el email único: guardar una cuenta nueva con un email ya usado le
+  dejaba a la cuenta existente el nombre, los apellidos, la contraseña y la confirmación de la nueva, sin
+  ningún error. Solo lo deshacía la transacción del registro. Ahora el adaptador mira si el id existe y
+  hace `UPDATE` por id o un `INSERT` normal (ver Decisiones → Infraestructura). Y el choque con el email
+  que solo aparece al guardar (dos registros simultáneos, que antes daban un 500) sale como
+  `EmailAlreadyExistsException`: el registro público responde su 201 y avisa a la cuenta, y el alta por
+  admin y el CLI dan su 409. Test primero, en el contrato: falló en el adaptador y en el fake, y pasa
+  con el arreglo. Ejecutado con los adaptadores de MySQL sobre la base de tests: alta, confirmar, login
+  con rehash (bcrypt → Argon2id) y cambiar contraseña guardan bien, y un segundo registro que no ve la
+  cuenta (carrera simulada) termina sin error, con el aviso a la cuenta existente y la cuenta intacta. No se
+  probó por HTTP contra la API ni con dos peticiones simultáneas de verdad
+- Hecho el 2026-12-07: `ResendConfirmationAccountToken` era el único caso de uso que llamaba a `begin()`
+  **dentro** del `try`. Si la transacción no se podía abrir, el `catch` pedía un rollback que también
+  fallaba ("There is no active transaction") y ese segundo error tapaba al primero en el log; el
+  cliente recibía un 500 igual. Ahora `begin()` va antes del `try`, con el test primero (ver Decisiones
+  → Aplicación). Ejecutado: el `rollback()` del adaptador real sin transacción lanza esa excepción; con
+  un gestor de transacciones que falla al abrir, antes salía el error del rollback y ahora el original.
+  Los otros ocho ya lo tenían fuera (leído en el código; ejecutado solo en `PasswordRecovery`), pero
+  ningún test lo fija en ellos
+
+- Hecho el 2026-12-07 (rama `seguridad/token-fuera-de-la-url`): **los tokens de confirmación y de
+  recuperación ya no viajan en la URL**, que el servidor web escribe en su registro de accesos. Van en el
+  cuerpo de un POST y el enlace del correo los lleva tras `#` (ver Decisiones → HTTP y → Frontend).
+  Probado en una copia de la API, antes y después: los GET con el token dan 404, confirmar, verificar y
+  cambiar la contraseña funcionan por POST, el login entra con la contraseña nueva y el registro de
+  `php -S` ya no contiene ningún token. El front se probó en Node con un DOM simulado. **Falta recorrerlo
+  en el navegador**: registrarse, abrir el enlace (la barra debe quedar sin `#confirmation=…`), recuperar
+  la contraseña y entrar con la nueva; en la pestaña Red, POST sin el token en la URL. Tampoco se probó un
+  correo real
+
+- Hecho el 2026-12-07: **`bin/cli.php` recortaba la contraseña** que se teclea en `create-admin`
+  (`trim()` al leerla y otra vez al armar el DTO). Ni el front ni el backend la recortan, así que una
+  contraseña que empezara o acabara en espacio se guardaba sin ellos y el admin recibía
+  `BAD_CREDENTIALS` al entrar con lo que tecleó. Ahora solo se le quita el salto de línea (ver
+  Decisiones → Infraestructura). El CLI no tiene tests, así que se probó ejecutando el `create-admin`
+  real con `abcdef` más dos espacios y un email ya registrado, para que se detuviera antes de escribir:
+  antes del cambio salía "contraseña de menos de 8 caracteres" y después "email ya registrado", con
+  las tablas iguales. Deshacer cualquiera de las dos mitades del cambio devuelve el fallo. No se probó
+  un alta completa ni el login posterior con una contraseña con espacios
+
+- Hecho el 2026-12-07: **si el admin pedía `user_role`, el rol base se asignaba dos veces** a la cuenta
+  nueva (una en `CreateUserService`, otra en `RegisterUserWithRole`). `user_roles` tiene clave primaria
+  `(roleId, userId)` y PDO lanza excepciones, así que el segundo `INSERT` fallaría, la transacción se
+  desharía y saldría un 500: un admin no podría crear un usuario normal. Ahora el caso de uso pregunta
+  con `hasRole()` antes de asignar, con el test primero (ver Decisiones → Aplicación). Para que el test
+  pudiera fallar, el fake pasó a rechazar la pareja repetida, como la base. Ejecutado en memoria: antes
+  se pedía dos veces la misma pareja y ahora una. Leídos de la base real, solo lectura: la clave primaria,
+  el modo de errores y que el `hasRole()` del adaptador real responde bien. **No ejecutado contra MySQL
+  el alta completa** (sería escribir en la base): falta crear un usuario con `user_role` desde una sesión
+  de admin. El front todavía no llama a `/auth/create-user`
+
+- Hecho el 2026-12-07 (rama `seguridad/registro-no-revela-email`): **el registro público responde el mismo
+  201 exista o no la cuenta**, y a la cuenta existente le llega un correo de aviso (ver Decisiones →
+  Aplicación). Probado en una copia de la API: antes, el segundo registro del mismo email daba 409;
+  después, las dos respuestas son idénticas byte a byte y el segundo no crea ninguna fila; nombre o
+  contraseña inválidos dan el mismo 400 en los dos casos; el `create-admin` real sigue rechazando el email
+  repetido. **No cierra la fuga del todo**: registrarse y después intentar entrar, y el tiempo de
+  respuesta, todavía la delatan (ver hallazgos del lote). No se probó un correo real
+
+- Hecho el 2026-12-07: `LogoutAll` no era idempotente, aunque la línea "Logout / LogoutAll (idempotente,
+  por cookie)" de arriba lo decía: sin cookie, o con una sesión que ya no existe, lanzaba `TOKEN_INVALID`
+  y no borraba la cookie. Ahora responde éxito en los dos casos, con el test primero (ver Decisiones →
+  Autorización). Probado en una copia de la API: sin cookie y con una cookie desconocida da 200, la
+  segunda con la cabecera que borra la cookie, y la sesión guardada en la base sigue ahí. No se probó
+  cerrar sesiones de verdad por HTTP (haría falta la cookie del usuario). El front todavía no llama a
+  `/auth/logout-all-sessions`
+
+- Hecho el 2026-12-07 (rama `seguridad/refresh-detecta-reutilizacion`): **la rotación detecta la
+  reutilización**. El token usado se queda guardado y marcado, y si vuelve a presentarse se cierran todas
+  las sesiones del usuario (estricto, sin margen; ver Decisiones → Aplicación). Probado en una copia de la
+  API, antes y después: antes, quien volvía con el token viejo recibía 401 y el que tenía el nuevo seguía
+  dentro; después, volver con el viejo deja cero sesiones, también en el otro navegador. Con dos
+  renovaciones a la vez apareció un deadlock (un 500 en 1 de cada 3 rondas), arreglado: 0 de 40; ningún
+  test lo fija. Migración `006` aplicada en la base de este equipo, comprobado después en una copia de la
+  API (login con contraseña incorrecta, refresh y logout-all con cookies desconocidas, sin ningún 500). No
+  se probó un login correcto ni una renovación real (harían falta la contraseña o la cookie del usuario)
+
+- Hecho el 2026-12-07: `Login` comprobaba la confirmación de la cuenta antes que la contraseña, así que
+  quien solo conocía un email podía saber, sin la contraseña, que la cuenta existía y estaba sin confirmar.
+  Ahora la contraseña va primero, con el test primero (ver Decisiones → Manejo de errores). Probado en una
+  copia de la API: contraseña incorrecta y email inexistente siguen dando el mismo 401 `BAD_CREDENTIALS`.
+  El caso "sin confirmar" solo lo cubren los tests: la base de este equipo no tiene cuentas sin confirmar
+
+- Hecho el 2026-12-07: `RawPassword::create()` medía bytes y dejaba pasar contraseñas de 4 caracteres con
+  "ñ" o tildes, o de 2 emojis. Corregido con el test primero (ver Decisiones → Dominio). Probado también
+  por el registro real en una copia de la API: 400 `INVALID_INPUT` y ningún usuario creado
+- Hecho el 2026-12-07: un hash guardado roto (`"abc"`, un MD5, la contraseña en texto plano) pasaba por
+  contraseña incorrecta (`BAD_CREDENTIALS`). Ahora `PasswordHash::verify()` lo trata como dato corrupto
+  (500), con el test primero (ver Decisiones → Dominio). Probado: el adaptador real con un hash roto sale
+  como 500 `CORRUPTED_DATA` por el manejador real, y el hash Argon2id del usuario real sigue pasando (login
+  con contraseña incorrecta en una copia de la API: 401). No se probó un login con un hash roto en la base
+- Hecho el 2026-12-07: `RoleId::equals()` pedía un `UserId` (comparar dos `RoleId` daba `TypeError`).
+  Ahora pide un `RoleId`, con el test primero. Se eligió frente a borrarlo, aunque nadie lo llama, para que
+  todos los ids tengan `equals()`. Sin camino real que probar: no tiene llamadores
+- Hecho el 2026-12-07: `UUIDv7::fromString()` aceptaba cualquier UUID (`Uuid::isValid()`): otra
+  versión, el nulo, entre llaves (se guardaba con las llaves) o en mayúsculas (y `equals()` no lo igualaba
+  al mismo id en minúsculas). Ahora exige el formato exacto de `generate()`, con el test primero (ver
+  Decisiones → Dominio). Antes se comprobó que los 9 ids guardados en la base de este equipo lo cumplen, y
+  después se cargaron con los repositorios reales el usuario, sus 2 roles y los 2 roles del sistema, y se
+  probó un login con contraseña incorrecta en una copia de la API (401). Los `refresh_tokens` no se
+  cargaron por su repositorio (pide el valor del token); sus ids se revisaron con la consulta de Comandos
+
+- Hecho el 2026-12-07: `UserName` y `LastName` medían bytes y aceptaban nombres de solo espacios.
+  Corregidos con el test primero (ver Decisiones → Dominio)
+- Hecho el 2026-12-07: `UserName::fromString()`, `LastName::fromString()` y `Email::fromString()` para
+  los valores guardados. `UserRepository::reconstitute()` ya no usa la regla del cliente en ningún campo
+  (ver Decisiones → Dominio)
+- Hecho el 2026-12-07: **el log podía copiar datos personales por la traza.** `HandlerExceptions` registra
+  la excepción previa entera, traza incluida, y con los valores de `php.ini-development` PHP pone en la
+  traza los argumentos de cada función (hasta 15 caracteres de cada texto). Ahora los dos bootstraps fijan
+  esos ajustes (ver Decisiones → Infraestructura). Comprobado con el `public/index.php` y el `bin/cli.php`
+  reales arrancados con los valores de desarrollo: antes del cambio un nombre inventado llegaba al log,
+  después no. No se probó con datos corruptos reales en la base
+- Hecho el 2026-12-07: `phpmailer/phpmailer` 7.1.1 → 7.5.0 por 8 avisos de seguridad (inyección de
+  cabeceras y de direcciones, ReDoS, lectura de datos tras el TLS). Solo cambió `composer.lock`; `composer
+  audit` queda limpio. Las 18 piezas de PHPMailer que usa `SmtpMailer` son idénticas en las dos versiones
+  y el mensaje que arma es el mismo (comprobado sin red, con `preSend()`). Falta enviar un correo real:
+  la negociación STARTTLS con el servidor SMTP solo se prueba así
+
+**Orden propuesto el 2026-12-04 (sin aprobar todavía por el usuario):** pendientes del guard (cerrados el
+2026-12-05) → terminar la vista de perfil (escrita el 2026-12-05) → tests automatizados (casos de uso, repositorios y capa HTTP, el 2026-12-07) → Training.
+
+**Bounded context Training — DIEZ ENTREGAS ESCRITAS (2026-12-07, 2026-12-11 y 2026-12-12) Y LA 11a (2026-12-14), falta la revisión del usuario.**
+Rutinas de ejercicio con ejercicios propios de cada usuario. Las decisiones están en Decisiones → Training.
+Entregas: 1) "Mis ejercicios", backend y front; 2) rutinas, backend; 3) páginas de rutinas; 4) entrenar una
+rutina (cronómetro, series marcadas y duración guardada); 5) ejercicios unilaterales; 6) guardar las series hechas
+y sus repeticiones; 7) el peso real de cada serie; 8) estadísticas y rachas; 9) progreso por
+ejercicio; 10) gráficas en SVG.
+
+- **Entrega 1 escrita (2026-12-07), falta la revisión del usuario.** CRUD de "Mis ejercicios": dominio,
+  cuatro casos de uso, `ExerciseRepository`, migración `009`, cuatro rutas protegidas, la página
+  `frontend/Training/Exercises/` y el enlace "Mis ejercicios" en `jk-navigation`. Tests primero en cada pieza,
+  con mutaciones. Las que sobreviven son equivalentes; tres de ellas por cómo se escribió el mutante. Probado
+  en una copia de la API (puerto 8001, base `_wt_training`, dos usuarios inventados y confirmados con SQL,
+  sin correos): CRUD completo; el otro usuario recibe 404 al editar o borrar y no ve los ejercicios ajenos;
+  nombre repetido en mayúsculas 409, y el mismo nombre en otro usuario 201; enlace `http:` o `javascript:`,
+  campos como lista u objeto y cuerpo `5` dan 400; id mal escrito o inexistente 404; sin token 401. Ningún
+  500 de Training. La página se probó en Node con un navegador de mentira (34 casos y 8 roturas detectadas).
+  **Falta**: aplicar la `009` en la base de este equipo y recorrer la página en el navegador con una cuenta
+  de verdad
+- Hecho el 2026-12-07 (visto en esa prueba, venía de Auth): **un access token cuyo JSON no vale ya no da
+  500.** Con `Bearer abc.def.ghi`, una cabecera o un cuerpo que no son JSON, JSON demasiado anidado o UTF-8
+  inválido, cualquier ruta protegida (`/auth/me` incluida) daba 500 `BAD_CONFIGURATION` y una traza en el
+  log: Firebase lanza `DomainException` también para "llave inválida o corta", y `JWTVerify` traducía toda
+  `DomainException` a configuración. Ahora la llave se comprueba al construir y esa excepción sale como 401
+  `TOKEN_INVALID` (ver Decisiones → Infraestructura). Tests primero (los 3 incompletos y 5 casos nuevos
+  fallaron); 7 mutaciones detectadas. Probado en una copia de la API con llaves nuevas y su propia base,
+  antes y después: los tres tokens rotos pasan de 500 a 401 y de 6 líneas 5xx a 0 en el log, un token
+  válido sigue dando 200 en `/auth/me` y en `/training/exercises`, y con una llave de 1024 bits la respuesta
+  es 500 `BAD_CONFIGURATION` con los bits en el log
+- **Entrega 2 escrita (2026-12-07, rama `feat/training-rutinas`), falta la revisión del usuario.** Rutinas en
+  el backend: agregado `Routine` con sus entradas (1 a 30), cuatro casos de uso más `RoutineEntriesOfOwner`,
+  `RoutineRepository`, migración `010`, cuatro rutas protegidas, y `DeleteExercise` que responde 409
+  `EXERCISE_IN_USE` con los nombres de las rutinas. Tests primero en cada pieza, con mutaciones: las que
+  sobreviven son equivalentes (el filtro por dueño de la consulta de entradas, que ya llegan filtradas por
+  rutina, y la salida temprana de `ListRoutines` con la lista vacía). Probado en una copia de la API (puerto
+  8001, base `_wt_training`, dos usuarios inventados y confirmados con SQL, sin correos): CRUD completo;
+  nombre repetido 409, y el mismo nombre en otro usuario 201; un ejercicio ajeno, inexistente o mal escrito,
+  0 o 31 entradas, mínimo > máximo, 3 decimales, números como texto, entradas como objeto o una entrada que
+  es texto dan 400; sin `entries`, `INCOMPLETE_PAYLOAD`; la rutina de otro usuario 404; borrar un ejercicio en
+  uso 409 con `["Pierna","Torso pesado"]`; MySQL no deja borrar la cuenta con rutinas (1451). Ningún 5xx en
+  el log y ningún nombre de rutina en él
+- **Entrega 3 escrita (2026-12-07), falta la revisión del usuario.** La página `frontend/Training/Routines/`
+  (lista + formulario con filas de entradas, ↑/↓, quitar), "Mis rutinas" en `jk-navigation` y el aviso de
+  `EXERCISE_IN_USE` con los nombres en "Mis ejercicios". Probada en Node con el navegador de mentira
+  (`tests/frontend/routines.test.mjs`, 41 comprobaciones) y 22 mutaciones, todas detectadas tras cerrar un
+  hueco. **Falta**: aplicar la `009` y la `010` en la base de este equipo y recorrer las dos páginas en el
+  navegador con una cuenta de verdad
+- **Entrega 4 escrita (2026-12-07, en `main` sin commit), falta la revisión del usuario.** Entrenar una
+  rutina: agregado `Workout` (sesión) con `WorkoutPeriod`, casos de uso `RecordWorkout` y `ListWorkouts`,
+  `WorkoutRepository`, migración `011`, `GET /training/workouts` y `POST /training/workouts/create`, la página
+  `frontend/Training/Workout/` (cronómetro de descanso, duración de la rutina, una casilla por serie, últimas
+  sesiones) y el botón "Entrenar" en cada tarjeta de "Mis rutinas". Tests primero en cada pieza, con
+  mutaciones: en el backend 37, todas detectadas tras quitar dos redundancias de `WorkoutPeriod` (una
+  expresión regular que ya cubría la vuelta de la fecha; el `!` de `createFromFormat` se deja, equivalente en
+  PHP 8.3); en el front 33, todas detectadas tras cerrar un hueco (descartar no comprobaba que se suelta la
+  pantalla). Probado en una copia de la API (puerto 8001, base `_wt_training`, dos usuarios inventados, sin
+  correos): guardar y listar (la más reciente primero); sin token 401; la rutina de otro, una que no existe o
+  un id mal escrito 404; fin antes del inicio, más de 6 h, fin en el futuro, inicio de hace 31 días, año 1900,
+  fecha sin `Z`, 30 de febrero y una fecha como número 400; sin un campo `INCOMPLETE_PAYLOAD`; otro usuario no
+  ve las sesiones ajenas; borrar la rutina deja la sesión con `routineId` nulo y su nombre. Ningún 5xx ni
+  nombres de rutina en el log. La página se probó en Node con un navegador de mentira y un reloj falso
+  (`tests/frontend/workout.test.mjs`, 67 comprobaciones desde el 2026-12-08). **Falta**: aplicar la `011` y recorrer la página
+  en el móvil y en el ordenador (vista dividida, cronómetro fijo arriba al bajar, pantalla que no se apaga)
+- **Entrega 5 escrita (2026-12-11, commit `44ece94` del usuario), falta recorrerla en el navegador.** Ejercicios
+  unilaterales (ver Decisiones → Training): `Exercise` con `unilateral`, migración `012`,
+  `PayloadValidator::validateBool()`, el campo en el alta, el cambio, el listado de ejercicios y el ejercicio de
+  cada entrada de `GET /training/routines`; en el front, la casilla y la etiqueta en "Mis ejercicios", el aviso
+  "× 2 lados = N" y "por lado" en "Mis rutinas", y las casillas izquierda/derecha al entrenar. Tests primero en
+  cada pieza; mutaciones: 19 en el backend y 21 en el front, todas detectadas. Probado en una copia de la API
+  (puerto 8001, base `_wt_unilateral` con 001-012, llaves nuevas, SMTP de relleno, dos usuarios inventados y
+  confirmados con SQL; la base y la copia se borraron al terminar): crear unilateral y bilateral; sin el campo o
+  en `null` 400 `INCOMPLETE_PAYLOAD`; `"true"`, `1`, `0` o una lista 400 `INVALID_INPUT`; editar en los dos
+  sentidos; el ejercicio de otro usuario 404; la rutina guarda 4 series y su listado trae `unilateral`, que
+  cambia al editar el ejercicio. Ningún 5xx tras arrancar. **Falta**: aplicar la `012` (y antes 009-011) y
+  recorrer las tres páginas en el navegador con una cuenta de verdad
+- **Entrega 6 escrita (2026-12-12, commit `2301e25` del usuario), falta recorrerla en el navegador.** Guardar las series hechas
+  y sus repeticiones (ver Decisiones → Training → "Qué se guarda"): en el dominio `RepCount`, el enum `Side`,
+  `CompletedSet`, `MarkedSet`, `WorkoutEntry` y `Workout` con sus entradas; `RecordWorkout` carga también los
+  ejercicios de la rutina; migración `013`; `CompletedSetsJson` y `completedSets` obligatorio en
+  `POST /training/workouts/create`; las entradas en la respuesta y en `GET /training/workouts`. En el front, un campo
+  de repeticiones junto a cada casilla, `completedSets` al guardar y el historial plegable. Tests primero en cada
+  pieza; mutaciones: 46 en el backend y 32 en el front. Las que sobrevivieron al principio destaparon tests débiles
+  (dos casillas que fallaban por el lado y no por lo que querían probar, y dos comprobaciones que faltaban en el
+  front) y se arreglaron. Queda una equivalente: quitar el `ORDER BY` de las entradas, porque InnoDB ya las da en el
+  orden de la clave primaria; se deja porque SQL no lo garantiza. Probado en una copia de la API (puerto 8001, base
+  `_wt_workout_sets` con 001-013, llaves nuevas, SMTP de relleno, dos usuarios inventados y confirmados con SQL; la
+  base y la copia se borraron al terminar), 31 casos:
+  - guardar con series y repeticiones (unilateral y bilateral) da 201 y la respuesta y el listado traen las
+    entradas copiadas con las series ordenadas; sin casillas, 201 con las entradas y ninguna serie;
+  - dan 400 `INVALID_INPUT`: lado en un bilateral, sin lado en un unilateral, entrada 2 o -1, serie 3, otro
+    ejercicio en esa entrada, id mal escrito, casilla repetida, reps 0, 101, `"10"` o 10.5, lado `"both"`, `entry`
+    como texto, una casilla que es un texto y `completedSets` como objeto; sin `completedSets`, 400
+    `INCOMPLETE_PAYLOAD`; ninguno guarda nada;
+  - cambiar después el ejercicio (nombre y a bilateral) y la rutina no cambia la sesión guardada; una pestaña con
+    la rutina vieja da 400 y con la nueva 201;
+  - otro usuario no ve las sesiones y con la rutina ajena recibe 404; borrar la rutina y el ejercicio deja la
+    sesión sin rutina y la entrada sin ejercicio, con sus nombres y series.
+
+  Ningún 5xx, y ningún nombre ni email en el log. La página se probó en Node (`workout.test.mjs`, 109
+  comprobaciones). **Falta**: aplicar la `013` (y antes 009-012) y recorrer la página en el móvil: marcar, escribir
+  repeticiones, recargar, una repetición inválida (en rojo y no deja terminar), terminar y desplegar el historial
+- **Entrega 7 escrita (2026-12-12, commit `e02bf92` del usuario), falta recorrerla en el navegador.** El peso que se levantó de
+  verdad en cada serie (ver Decisiones → Training → "Peso real por serie"): `CompletedSet` lleva un `?Weight` (el
+  mismo value object y la misma regla que el peso de una rutina), `weightKg` en cada casilla de `completedSets` y en
+  las series de la respuesta y del listado, migración `014`. En el front, un campo de kg junto a las repeticiones que
+  sale prellenado al marcar la serie, y el peso en el historial. Tests primero en cada pieza; mutaciones: 13 en el
+  backend y 25 en el front, todas detectadas. Una que sobrevivía (`\d{1,5}` en vez de `\d{1,4}` en la forma del peso)
+  era equivalente porque el rango ya limita la magnitud: se quitó el límite redundante de la expresión. Dos que
+  aceptaban `.5` y `12.` se cerraron con dos casos más en el test (un `type="number"` no las entrega, pero la regla
+  escrita las rechaza). Probado en una copia de la API (puerto 8001, base `_wt_workout_weight` con 001-014, llaves
+  nuevas, SMTP de relleno, dos usuarios inventados y confirmados con SQL; la base y la copia se borraron al
+  terminar), 18 casos: guardar con pesos distintos al de la rutina, enteros, con decimales, `null` y ausente (201, y
+  la respuesta y el listado traen cada uno; el peso planeado de la entrada no cambia); 0,01 y 1000 kg valen; 0, -5,
+  1000,01, 12,125, `1e300`, `"12.5"`, `true`, una lista y un objeto dan 400 `INVALID_INPUT` sin guardar nada; editar
+  después el peso de la rutina no cambia la sesión guardada; otro usuario no ve nada. En la base, `12.50`, `0.01`,
+  `1000.00` y `NULL`. Ningún 5xx, y ningún nombre ni email en el log. La página se probó en Node
+  (`workout.test.mjs`, 149 comprobaciones). **Falta**: aplicar la `014` (y antes 009-013) y recorrer la página en el
+  móvil: marcar una serie (sale con el peso de la rutina), cambiar el peso y marcar la siguiente (sale con el nuevo),
+  un peso inválido (en rojo y no deja terminar), terminar y desplegar el historial
+- **Entrega 8 escrita (2026-12-12, commit `edaaf2c` del usuario), falta recorrerla en el navegador.** Estadísticas y rachas (ver
+  Decisiones → Training → "Estadísticas y rachas"): en el dominio `UserTimeZone` (la zona IANA que manda el navegador y
+  el número de semana de lunes a domingo en esa zona), `WeeklyStreak` (racha actual y mejor), `TrainingStats` (el
+  resumen) y `WorkoutEntry::plannedSets()`; el caso de uso `GetTrainingStats`; `allByOwner()` en el puerto de sesiones
+  (fake y MySQL, con contrato); `GET /training/stats?timeZone=…`; la página `frontend/Training/Stats/` y "Estadísticas"
+  en `jk-navigation`. Sin migración. `Request::query()` pasa a declarar `array<string,mixed>` (lo que de verdad da
+  `$_GET`). Tests primero en cada pieza; mutaciones: 50 en el backend y 35 en el front. Las que sobrevivieron:
+  - destaparon un caso sin decidir (una sesión que por el margen de 5 minutos ya cae en la semana siguiente: ahora
+    cuenta como de esta, igual que en la racha), un caso de uso que habría servido con las 50 últimas sesiones (test con
+    51), y en el front la sesión sin comprobar, el redondeo de los minutos y un total que no es número (tests nuevos);
+  - una equivalente se simplificó: el día local se calcula con el desfase (`getTimestamp() + getOffset()`) en vez de
+    volver a leer la fecha; y el front decide la vuelta a UTC solo por el `code`, sin mirar el 400;
+  - quedan tres equivalentes: `in_array` sin modo estricto (ningún nombre de zona es numérico), `$previous !== null`
+    en `WeeklyStreak` (sin semanas la racha ya es 0) y `status !== 200` en el front (el servidor no manda `stats` con
+    un error).
+
+  Probado en una copia de la API (puerto 8001, base `_wt_stats` con 001-014, llaves nuevas, SMTP de relleno, dos
+  usuarios inventados y confirmados con SQL; la base y la copia se borraron al terminar), 16 casos: una sesión guardada
+  por la API y seis metidas con SQL (más viejas que los 30 días que deja la API) dan en `America/Mexico_City` esta
+  semana 1, media 0,5, racha 3 y mejor 4, 3 de 10 series y la duración media esperada; en `UTC` la del domingo a las
+  23:30 de México pasa a esta semana (2) y rompe la racha (1); otro usuario ve todo a cero y la duración en `null`;
+  sin token 401; sin la zona 400 `INCOMPLETE_PAYLOAD`; vacía, inexistente, en minúsculas, `+05:00`, como lista, con salto
+  de línea y `Asia/Calcutta` 400 `INVALID_INPUT`; por POST 404. Ningún 5xx, y ningún nombre ni email en el log. La página
+  se probó en Node (`stats.test.mjs`, 40 comprobaciones). **Falta**: recorrer la página en el móvil y en el ordenador
+  con una cuenta de verdad (las migraciones 009-014 ya están en la base de este equipo, desde el 2026-12-14)
+- **Entrega 9 escrita (2026-12-12, PRs #17 y #16, fusionados), falta recorrerla en el navegador.** Progreso por ejercicio
+  (ver Decisiones → Training → "Progreso por ejercicio y gráficas"):
+  - **backend (#17)**: en el dominio `ExerciseProgress`, `ExerciseProgressGroup` y `ExerciseProgressPoint`; el caso de uso
+    `GetExerciseProgress` (con `allByOwner()`, sin transacción) y sus DTO; `GET /training/exercise-progress`. Tests
+    primero; 31 mutaciones: tres destaparon tests débiles (desempate por id de sesión, prefijos `id:`/`name:` de la
+    clave del grupo, desempate final por clave) y se cerraron; quedan dos equivalentes (`>` → `>=` en el peso máximo, y
+    "los que tienen id antes", que ya da la clave porque `id:` < `name:`, dejado explícito). Probado en una copia de la
+    API (puerto 8011, base `_wt_progress` con 001-014; la base y la copia se borraron): el ejercicio renombrado sale con
+    su nombre nuevo, el borrado agrupado por nombre con `exerciseId: null`, un ejercicio repetido en la rutina da un solo
+    punto, los volúmenes con decimales cuadran, otro usuario recibe `[]`, sin token 401, por POST 404; ningún 5xx;
+  - **tabla (#16)**: `frontend/Training/Stats/progress.js` (`loadProgress()`), una sección "Progreso por ejercicio" con
+    un `<details>` por ejercicio y su tabla; `stats.js` pide estadísticas y progreso a la vez (`Promise.all`, cada uno
+    avisa de su propio fallo). 51 mutaciones; tres sobrevivieron: dos equivalentes que se simplificaron y una
+    (`exerciseId === null` → `!exerciseId`) que se cerró con un test.
+- **Entrega 10 escrita (2026-12-12, PR #15 fusionado, más la conexión en `main` sin commit), falta verla en el
+  navegador.** `frontend/Training/Stats/chart.js` (`lineChart({title, unit, points})`, SVG con `createElementNS`, sin
+  librerías) y `chart.css`; después, en `main`, cada `<details>` del progreso lleva la gráfica antes de la tabla y
+  `stats.html` enlaza `chart.css`. 38 mutaciones en la gráfica y 8 en la conexión, todas detectadas; la revisión de
+  código de la gráfica encontró cuatro fallos que se arreglaron con test primero (una fecha sola `AAAA-MM-DD` salía un día
+  antes al oeste de UTC, puntos en el mismo instante, el año cuando los puntos cruzan de año, y la línea del mismo color
+  que el fondo). Tests en Node: `chart.test.mjs` 63 comprobaciones, `progress.test.mjs` 73, `stats.test.mjs` 42. Con las
+  tres partes juntas en `main`: `composer test` 1625 tests, `composer test-frontend` y PHPStan en verde. **Falta**: ver
+  la página en el móvil y en el ordenador (SVG, tooltips, CSS y lector de pantalla no se han probado en un navegador)
+- Hecho el 2026-12-12: **el log ya no recibe un aviso por cada petición autenticada.** `JWTVerify::verify()` leía `iat` y
+  `JWTGenerate` no lo ponía en el token, así que cada una dejaba `PHP Warning: Undefined property: stdClass::$iat` (no
+  cambiaba ninguna respuesta; lo vio el agente del backend del progreso). Ahora el token lleva `iat` y el puerto devuelve
+  solo `sub` (ver Decisiones → Infraestructura). Tests primero: `JWTGenerateTest` (nuevo; `JWTGenerate` no tenía) y tres
+  casos en `JWTVerifyTest` (sin `iat` vale y sin aviso, con `iat` en el futuro 401); 8 mutaciones, todas detectadas.
+  Worktrees de los agentes borrados (también sus ramas locales; las del remoto siguen). Probado en una copia de la API
+  (puerto 8021, base `_wt_iat`, llaves nuevas, usuarios inventados; la base y la copia se borraron): el token del login
+  trae `sub`, `iat` y `exp` (15 min); `/auth/me`, `/training/stats`, `/training/exercise-progress` y
+  `/training/exercises` dan 200; un token sin `iat` (como los de antes) 200; uno con `iat` en el futuro 401
+  `TOKEN_INVALID`; el log sin ningún aviso, 5xx, nombre ni email
+- **Entrega 11a escrita (2026-12-14, en `main` sin commit), falta la revisión del usuario.** Guardar la sesión en curso en
+  el servidor para retomarla en otro dispositivo, hasta pulsar "Terminar rutina" (ver Decisiones → Training → "Sesión en
+  curso compartida"). Esta entrega es el backend y un cambio mínimo en el front; **la página todavía no sube ni recoge la
+  sesión en curso** (eso es la 11b). Backend: en el dominio el agregado `WorkoutInProgress`, `WorkoutStart` (las reglas
+  del inicio, con las de `WorkoutPeriod` hechas públicas), `WorkoutId::isWellFormed()` y dos excepciones; el puerto
+  `WorkoutInProgressRepositoryInterface` (fake y MySQL, con contrato); `WorkoutRepositoryInterface::findByIdAndOwner()` y
+  `save()`, que con un id repetido lanza `InvalidInputException`; los casos de uso `SaveWorkoutInProgress`,
+  `GetWorkoutInProgress` y `DiscardWorkoutInProgress`, y `RecordWorkout`, que recibe el id y la versión, es idempotente y
+  borra la sesión en curso; el servicio `MarkedSetsFromRequest` (sale de `RecordWorkout`); migración `015`; tres rutas
+  nuevas y `id` obligatorio en `POST /training/workouts/create`. Front: `frontend/shared/uuidv7.js`, y la página de
+  entrenar crea el id al pulsar "Iniciar rutina" (una sesión empezada sin id recibe uno al cargar) y lo manda al terminar,
+  con `version: null`; así "Guardar de nuevo" tras perder la respuesta ya no duplica la sesión. Tests primero en cada
+  pieza; mutaciones: 52 en el backend y 14 en el front. Cuatro sobrevivieron al principio y se cerraron:
+  - el "ahora" en otra zona: el test usaba UTC+N fijo, que da igual; ahora cruza un cambio de horario (Madrid, de abril a
+    marzo);
+  - el `WHERE version` del `UPDATE`: el test pedía una versión nueva igual a la guardada, y MySQL no cuenta como cambiada
+    una fila que no cambia;
+  - un `ORDER BY` de las casillas que sobraba (la entidad ya las ordena): se quitó;
+  - el GET con una sesión en curso no tenía test. El primero que se escribió esperaba `60.0` y JSON devuelve `60`:
+    fallaba solo, y la mutación parecía detectada sin estarlo. Se cambió a 62,5.
+
+  Probado en una copia de la API (puerto 8031, base `_wt_in_progress` con 001-015, llaves nuevas, SMTP de relleno, dos
+  usuarias inventadas y confirmadas con SQL; la base y la copia se borraron al terminar), 44 casos con dos dispositivos de
+  la misma usuaria:
+  - el móvil sube la primera vez (versión 1) y el portátil la ve igual y la sigue (versión 2); el móvil con la versión
+    vieja recibe 409 `WORKOUT_CONFLICT` sin pisar nada, y lo mismo al empezar otra mientras hay una;
+  - dan 400 `INVALID_INPUT` sin cambiar nada: la misma sesión con otra rutina, un id que no es v7 o es v4, versión 0 o
+    como texto, inicio en el futuro, de hace 31 días o sin `Z`, una casilla repetida, la entrada 30, reps 0 y
+    `completedSets` como objeto; una rutina mal escrita da 404 y sin campos, 400 `INCOMPLETE_PAYLOAD`;
+  - la otra usuaria no la ve, con la rutina ajena recibe 404 y descartar el id ajeno no la toca;
+  - terminar con la versión vieja da 409 y no guarda nada; con la buena, 201 con el mismo id y la sesión en curso
+    desaparece; repetirlo da la misma respuesta y una sola sesión guardada; seguirla después da 409 `WORKOUT_FINISHED`
+    y no la revive;
+  - descartar es idempotente, y terminar la descartada desde el otro dispositivo da 409; borrar la rutina borra su
+    sesión en curso; terminar sin `version` (lo que manda hoy el front) da 201.
+
+  Ningún 5xx de Training, y ningún nombre ni email en el log (los dos 500 son del registro con el SMTP de relleno). La
+  página se probó en Node (`workout.test.mjs`, 155 comprobaciones; `uuidv7.test.mjs`, 7). **Falta**: terminar una rutina
+  en el navegador con una cuenta de verdad (la `015` ya está aplicada)
+- **Entrega 11b escrita (2026-12-14, en `main` sin commit), falta recorrerla en el navegador.** La página de entrenar sube
+  la sesión en curso a la cuenta y la recoge en otro dispositivo (ver Decisiones → Training → "Sesión en curso
+  compartida"). Solo front: `workout.js`, un estado de la sincronización dentro del cronómetro y un aviso de la sesión en
+  curso de otra rutina (con enlace a ella y "Descartar esa sesión"), y sus estilos. Tests primero:
+  - `workout.test.mjs` pasa de 155 a 229 comprobaciones. El navegador de mentira tiene ahora un servidor falso de la sesión
+    en curso, con las reglas de versión de la API, y temporizadores que el test ejecuta (`runTimers()`), más una respuesta
+    que el test retiene para probar lo que pasa mientras va en camino;
+  - mutaciones: 58 en la sincronización. Las 18 que sobrevivieron al principio pedían casos sin probar (cambios mientras
+    sube, terminar o retomar otra mientras sube, un 400 que no se reintenta, sin red al abrir, un unilateral al retomar,
+    marcas que ya no tienen casilla…) y se cerraron con tests. Una era equivalente y se quitó (`clearSession()` cancelaba
+    una subida que, sin sesión en marcha, no hace nada);
+  - al escribirlos aparecieron dos fallos: uno del código (pulsar "Terminar" mientras subía hacía que se descartara la
+    versión nueva, y terminar recibía un 409) y uno del arnés (`toast.js` recuerda el id de su temporizador entre páginas y
+    cancelaba el de otra; ahora los ids no se reinician).
+
+  Probado también con la página de verdad (`workout.js` con un DOM de mentira, peticiones y temporizadores reales) contra
+  una copia de la API (puerto 8032, base `_wt_in_progress` con 001-015, llaves nuevas, una cuenta inventada con dos
+  access tokens; la base y la copia se borraron al terminar), como dos dispositivos que se turnan, 12 casos: el móvil
+  inicia y marca (versión 1); el portátil la retoma con sus repeticiones y la sigue (2); el cambio del móvil choca, carga
+  lo de la cuenta y avisa sin pisarla; el móvil vuelve a subir (3); el portátil ve esa serie al volver a la pestaña y
+  termina (una sola sesión guardada, con el mismo id y las 4 series); el móvil, al volver, la borra y avisa. Ningún 5xx de
+  Training ni datos personales en el log. **Falta**: recorrerla en el navegador, en el móvil y en el ordenador con tu
+  cuenta (el estado bajo los botones, el aviso de otra rutina y el CSS no se han visto)
+- **Entrega 11c escrita (2026-12-14, en `main` sin commit), falta verla en el navegador.** "Mis rutinas" pide la sesión en
+  curso de la cuenta: si es de una rutina de la lista, un aviso arriba ("Tienes una sesión en curso de «Torso», empezada el
+  7 dic, 16:50. Continuarla", con el nombre de ahora de la rutina y enlace a su página de entrenar) y su botón "Entrenar"
+  pasa a "Continuar", destacado. Se vuelve a mirar cada vez que se recarga la lista (al guardar o borrar una rutina). Si la
+  petición falla, no se avisa de nada: es un extra. Tests primero (`routines.test.mjs`, de 41 a 65 comprobaciones; el
+  arnés contesta aparte la ruta de la sesión en curso, así los tests de antes no cambian); 15 mutaciones, y las dos
+  equivalentes del principio (mirar el 200 y que la respuesta sea un objeto) se juntaron en una sola comprobación del
+  `routineId`. Probado con la página de verdad contra una copia de la API (puerto 8032, base borrada al terminar): sin
+  sesión en curso, con una de "Pierna" guardada por la API (aviso, "Continuarla" y "Continuar" solo en su tarjeta) y tras
+  descartarla. **Falta**: verla en el navegador
+- **Propuesto el 2026-12-12, sin aprobar todavía por el usuario**, para usar el historial: 1) el peso real por serie
+  (hecho, entrega 7); 2) estadísticas y rachas calculadas en el backend (hechos: entrega 8, y el progreso por ejercicio y
+  sus gráficas, entregas 9 y 10); 3) la regla de "doble
+  progresión" en el dominio (todas las series en el máximo del rango → subir el peso); 4) sugerencias con una API de IA
+  detrás de un puerto (`TrainingAdvisor`). **Aviso**: la 4 choca con "sin API externa" de Training (que se decidió para
+  los catálogos de ejercicios); también pide consentimiento, no mandar datos personales y limitar cuántas peticiones
+  se hacen (la app no limita peticiones). Datos que ayudarían y no se guardan: el esfuerzo de cada serie (RPE o RIR)
+
+---
+
+## Excepciones al modo de trabajo
+
+La regla general ("se trabaja en `main`, sin worktrees; Claude no hace commits") está en CLAUDE.md. Excepciones puntuales que pidió el usuario:
+
+- Excepción del 2026-12-07, pedida por el usuario con `/batch`: un lote de 8 ramas en worktrees, con
+  commits de Claude en ramas locales sin subir. Ninguna rama tocó CLAUDE.md: las notas se juntaron después
+  en `main`. Las fusionó Claude en `main` a petición del usuario. No cambia la regla general de arriba
+- Excepción del 2026-12-07, pedida por el usuario para Training: un worktree,
+  `.claude/worktrees/training-ejercicios`, en la rama `feat/training-ejercicios`, que sale del `main` local.
+  Es el único worktree abierto, así que CLAUDE.md se actualiza en él. Al terminar la entrega 1 el usuario
+  pidió a Claude el commit en la rama y la fusión en `main` (2026-12-07). Tampoco cambia la regla general
+- Excepción del 2026-12-07, pedida por el usuario ("un worktree con todos los pendientes, une todo en `main` y
+  haz el push"): worktree `.claude/worktrees/training-rutinas`, rama `feat/training-rutinas` desde `main`, un
+  commit de Claude por bloque (guard, deuda, rutinas backend, rutinas front, CLAUDE.md), fusión directa en
+  `main` y `git push origin main` solo si el remoto no se había movido. Es la primera vez que Claude sube a
+  `main`, y solo con ese permiso explícito. Tampoco cambia la regla general
+- Excepción del 2026-12-07, pedida por el usuario ("tú haz el commit y el push") para la entrega 4 de Training,
+  escrita en `main` sin worktree: commits de Claude por bloque (backend, front, CLAUDE.md) y `git push origin
+  main`. El 2026-12-08 lo pidió otra vez para el arreglo del descanso (un commit y push). Tampoco cambia la
+  regla general
+- Excepción del 2026-12-12, pedida por el usuario con `/batch` para las entregas 9 y 10 de Training: tres agentes,
+  cada uno en su worktree, con commit, push de su rama y un PR (#17 backend del progreso, #16 tabla, #15 gráfica).
+  Ninguna rama tocó CLAUDE.md. Los fusionó Claude en GitHub a petición del usuario ("FUSIONALOS"), con commits de
+  fusión y en ese orden. Conectar la gráfica a la tabla, el arreglo del `iat` y estas notas se hicieron después en
+  `main`; el usuario pidió a Claude su commit y el push ("haz el commit y el push"): un commit por bloque. Tampoco
+  cambia la regla general

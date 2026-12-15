@@ -1,0 +1,77 @@
+# Decisiones de diseño
+
+Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a `docs/decisiones/x.md`; el estado y los hallazgos, a `docs/estado.md`.
+
+### Frontend
+- Varias páginas, sin router: cada URL es un HTML y el navegador hace de router. El equivalente de un
+  guard de ruta es una función que cada página protegida llama al cargar (`me()`); es opt-in, igual que
+  los middlewares del backend
+- Componentes como Custom Elements **sin Shadow DOM**, para que `app.css` (global, BEM) los estilice.
+  Se construyen con `createElement` + `textContent`, nunca `innerHTML` con datos
+- Cada componente pinta en `connectedCallback` y empieza con `replaceChildren()`: puede ejecutarse varias
+  veces y debe dejar siempre lo mismo. Cada módulo importa sus propias dependencias
+- Los Custom Elements se reservan para lo que comparten varias páginas (header, footer, navegación). El
+  contenido propio de una página lo pinta su script: el perfil vive en `me.js`, no en un `<jk-profile>`.
+  Como la copia guardada solo se valida por estructura, la página tolera campos ausentes (pinta un guion).
+  `ROLE_LABELS` en `me.js` traduce los valores de `RoleType` a texto; un rol desconocido se muestra tal
+  cual (decidido el 2026-12-05)
+- **Menú de hamburguesa en `jk-header`** por debajo de 768px (el mismo corte que el resto del CSS, que es
+  mobile-first). El estado abierto/cerrado vive en un solo sitio, el `aria-expanded` del botón: lo escribe
+  el componente, lo lee `app.css` (`.header__toggle[aria-expanded="true"] + .header__menu`) y lo anuncian
+  los lectores de pantalla. Escape cierra y devuelve el foco al botón. No se cierra al hacer clic fuera.
+  El header marca su navegación con `header__nav` para plegar solo esa y no la del footer
+  (decidido el 2026-12-05)
+- En `app.css` el orden importa cuando dos clases pesan lo mismo: `.header__logout` va después de `.btn`
+  para poder cambiarle relleno y tamaño de letra, igual que `.form__btn--primary`
+- El botón de cerrar sesión vive en `jk-header`, no en `jk-navigation`: el footer también pinta la
+  navegación y el botón saldría dos veces. Se apaga mientras responde el servidor (decidido el 2026-12-05)
+- **El enlace del correo lleva el token tras `#`** (`…/confirm-account.html#confirmation=<token>`): el
+  navegador no manda el fragmento al servidor, así que tampoco queda en el registro del servidor del front.
+  La página lo lee de `location.hash`, limpia la barra con `history.replaceState` antes de pedir nada y
+  recarga ante `hashchange` (otro enlace pegado en la misma pestaña). Front y API se despliegan juntos: un
+  JS viejo en caché mandaría el token en la URL (decidido el 2026-12-07)
+- **El token del enlace se guarda en `sessionStorage` hasta usarlo** (`frontend/shared/link-token.js`, una
+  clave por página): una recarga no lo pierde (en el móvil, salir al gestor de contraseñas recarga). Se
+  borra al gastarlo o cuando el servidor responde 401; sin respuesta del servidor se queda. Un enlace nuevo
+  manda sobre el guardado. Se eligió frente a limpiar la barra solo tras usarlo (el token se quedaría a la
+  vista y en el historial). Precio: el token es legible por JS de la página durante 30 minutos como mucho,
+  igual que el access token (decidido el 2026-12-07)
+- **El refresh va de una pestaña en una** (`refreshOneTabAtATime()` en `api.js`): la petición se hace
+  dentro de un candado con nombre de la Web Locks API (`jkapp-refresh`), que comparten las pestañas del
+  mismo origen. La segunda espera; cuando le toca, el navegador ya guardó la cookie nueva y renueva con esa,
+  en vez de presentar la usada y cerrar todas las sesiones. Sin `navigator.locks` (navegador antiguo o http
+  fuera de localhost) se renueva sin candado. Precio: una renovación más por pestaña, y si un refresh se
+  cuelga las demás pestañas esperan (decidido el 2026-12-07)
+- **La página de confirmar cuenta pide la contraseña** antes de llamar a `/auth/confirm` (no confirma sola al
+  cargar). Decide por el `code`: con `BAD_CREDENTIALS`, o sin respuesta del servidor, avisa y deja el
+  formulario para repetir con el mismo enlace; con otro 401 (enlace que no vale) manda a pedir otro correo. El
+  enlace "Recupérala" es la salida de quien no conoce la contraseña (decidido el 2026-12-07)
+- Access token en `sessionStorage` (por pestaña). Una pestaña nueva lo recupera con `/auth/refresh`, que
+  solo necesita la cookie httpOnly. Se descartó `localStorage` para el token por la guía de OWASP
+- Copia del perfil en `localStorage` con fecha, solo para mostrar: nunca decide permisos. El guard no se
+  fía de ella si la pestaña no tiene access token. Se borra en login, logout y refresh fallido
+- Esa copia se valida por **estructura** (JSON válido, `saved_at` numérico, `profile` objeto), no por
+  campos: así `api.js` no necesita saber qué lleva un perfil. También se descarta si `saved_at` es una
+  fecha futura (reloj adelantado al guardar), porque no caducaría. La que no pasa se borra y se pide el
+  perfil al servidor (decidido el 2026-12-05)
+- **`me()` informa, la página decide.** Devuelve siempre `{ state }` y nunca lanza: `'ok'` (con `profile`),
+  `'no-session'` (401) o `'error'` (servidor caído, 500, respuesta ilegible; la sesión puede seguir viva).
+  Mismo estilo que `fetchAPI`. `api.js` no pinta interfaz: el aviso lo muestra cada página
+  (decidido el 2026-12-05)
+- **`refresh()` solo informa; quien manda al login es `fetchAPI`**, en un único lugar, para que cualquier
+  petición futura lo herede. `refresh()` es el único dueño de la nota `refreshInProgress` (no recibe
+  parámetros). El login usa `hasSession()`, que le pregunta a `refresh()` directamente y tampoco redirige:
+  la página decide ir a la app. No pasa por `me()` porque eso provocaba un bucle de recargas (decidido el
+  2026-12-05)
+- **`refresh()` distingue tres salidas** (`{ state, response }`): `'ok'` guarda el token; `'no-session'`
+  (solo un 401) limpia token y copia y `fetchAPI` manda al login; `'error'` (500, servidor caído) no borra
+  nada ni redirige, y `fetchAPI` devuelve esa respuesta fallida, así `me()` da `'error'` y la página avisa.
+  `hasSession()` con error deja a la persona en el login sin borrar nada. Se descartó dejarlo como estaba:
+  un 500 pasajero durante el refresh cerraba la sesión de la pestaña (decidido el 2026-12-07)
+- **Un 401 en la petición repetida justo después de renovar es sesión terminada**: `fetchAPI` limpia y manda
+  al login (solo reintenta una vez). Sigue siendo el único sitio que redirige; se descartó que lo hiciera
+  `me()` (decidido el 2026-12-07)
+- `fetchAPI` refresca ante `ACCESS_TOKEN_EXPIRED` en cualquier ruta, y ante `TOKEN_INVALID` **solo** en
+  `/auth/me`: el backend usa ese mismo `code` para los tokens de verificación (confirmar cuenta,
+  recuperar contraseña), y refrescar ahí mandaría al login a un visitante anónimo
+

@@ -1,0 +1,58 @@
+# Migraciones
+
+Movido de CLAUDE.md el 2026-12-14, sin cambios. Se aplican a mano, en orden numérico, sobre MySQL. Al añadir una migración, su nota va aquí.
+
+- **Migración `006`** (2026-12-07): añade `rotatedAt` a `refresh_tokens`. Sin ella el login y el refresh dan
+  500. Aplicada en la base de este equipo el 2026-12-07
+- **Migración `007`** (2026-12-07): corrige las fechas que la app escribió con la sesión de MySQL en la zona
+  del servidor. **Una sola vez y junto con el código que conecta en UTC** (`MySqlConnection`): aplicada dos
+  veces, o con el código viejo, mueve las fechas. Sin ella el código nuevo funciona, pero las fechas guardadas
+    antes quedan corridas el desfase del servidor (aquí 6 h: las sesiones viven 6 h de más). Aplicada en la
+  base de este equipo el 2026-12-07
+- **Migración `008`** (2026-12-07): `tokenValue` de `refresh_tokens` y `verification_tokens` pasa a
+  comparación exacta (`utf8mb4_0900_bin`) con índice único. Independiente de la `007`. Sin ella todo
+    funciona, pero buscar un token recorre la tabla y lo encuentra escrito en mayúsculas. Aplicada en la base
+  de este equipo el 2026-12-07
+- **Migración `009`** (2026-12-07): crea `training_exercises` ("Mis ejercicios"). Sin ella las rutas de
+  `/training/` dan 500. Aplicada en la base de este equipo antes del 2026-12-14 (encontrada así al revisarla ese día)
+- **Migración `010`** (2026-12-07): crea `training_routines` y `training_routine_entries`. Va después de la
+  `009` (sus entradas apuntan a `training_exercises`). Sin ella las rutas de rutinas y **borrar un ejercicio**
+  dan 500 (`DeleteExercise` pregunta a las rutinas). Aplicada en la base de este equipo antes del 2026-12-14 (encontrada así al revisarla ese día). Con
+  ella, MySQL no deja borrar a mano una cuenta que tenga rutinas (error 1451): antes hay que borrar sus
+  rutinas (ver Decisiones → Training)
+- **Migración `011`** (2026-12-07): crea `training_workouts` (sesiones de entrenamiento). Va después de la `010`
+  (apunta a `training_routines`). Sin ella entrenar una rutina da 500 al guardar y al pedir las últimas
+  sesiones. Aplicada en la base de este equipo antes del 2026-12-14 (encontrada así al revisarla ese día)
+- **Migración `012`** (2026-12-11): añade `unilateral` a `training_exercises` (`TINYINT(1) NOT NULL DEFAULT 0`:
+  los ejercicios que ya había quedan bilaterales). Va después de la `009`. Sin ella todas las rutas de ejercicios y
+  de rutinas dan 500 (el adaptador lee la columna). Aplicada en la base de este equipo antes del 2026-12-14 (encontrada así al revisarla ese día)
+- **Migración `013`** (2026-12-12): crea `training_workout_entries` (la copia de cada entrada de la rutina en una
+  sesión) y `training_workout_sets` (las series hechas, con su lado y sus repeticiones). Va después de la `011` y la
+  `012`. Sin ella guardar una sesión y pedir las últimas dan 500. Las sesiones guardadas antes no tienen entradas y
+  la página las pinta sin desplegable. Con ella, borrar un ejercicio deja sus entradas de sesión sin `exerciseId`
+  (`SET NULL`), con su nombre. Aplicada en la base de este equipo antes del 2026-12-14 (encontrada así al revisarla ese día)
+- **Migración `014`** (2026-12-12): añade `weightKg` (`DECIMAL(6,2) NULL`) a `training_workout_sets`, el peso que se
+  levantó en cada serie. Va después de la `013`. Sin ella guardar una sesión y pedir las últimas dan 500. Las series
+  guardadas antes quedan sin peso. Aplicada en la base de este equipo el 2026-12-14 por Claude, a petición del usuario, con una copia de seguridad antes (`mysqldump`); comprobado después leyendo con los casos de uso reales (ejercicios, rutinas, sesiones, estadísticas y progreso), sin errores
+- **Migración `015`** (2026-12-14): crea `training_workouts_in_progress` (la sesión en curso, una por usuario: índice único
+  en `ownerId`) y `training_workout_in_progress_sets` (sus casillas marcadas). Va después de la `014`. Sin ella **terminar
+  una rutina da 500** (`RecordWorkout` mira la sesión en curso) y también las tres rutas de `/training/workouts/in-progress`.
+  Borrar la rutina o la cuenta borra su sesión en curso (`CASCADE`); el `exerciseId` de las casillas no tiene clave
+  foránea, así que un ejercicio se puede borrar igual. Aplicada en la base de este equipo el 2026-12-14 por Claude, a
+  petición del usuario, con una copia de seguridad antes (`mysqldump`, en `~/jkapp-backups/`); comprobado después leyendo
+  con los casos de uso reales (ejercicios, rutinas, sesiones, estadísticas, progreso y sesión en curso), sin errores
+
+- Si el equipo usa una base que **ya tiene datos de antes del 2026-12-07**, revisar los ids: desde ese día
+  `UUIDv7::fromString()` solo acepta v7 canónicos, y uno distinto da 500 al cargarse. Cada fila debe salir
+  en 0 (consulta probada en MySQL 8.4; con la expresión en una variable `@v7` falla por mezcla de collations):
+
+```sql
+SELECT 'users.userId' AS columna, COUNT(*) AS fuera_de_regla FROM users WHERE NOT REGEXP_LIKE(userId, '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', 'c')
+UNION ALL SELECT 'roles.roleId', COUNT(*) FROM roles WHERE NOT REGEXP_LIKE(roleId, '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', 'c')
+UNION ALL SELECT 'user_roles.roleId', COUNT(*) FROM user_roles WHERE NOT REGEXP_LIKE(roleId, '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', 'c')
+UNION ALL SELECT 'user_roles.userId', COUNT(*) FROM user_roles WHERE NOT REGEXP_LIKE(userId, '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', 'c')
+UNION ALL SELECT 'verification_tokens.tokenId', COUNT(*) FROM verification_tokens WHERE NOT REGEXP_LIKE(tokenId, '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', 'c')
+UNION ALL SELECT 'verification_tokens.userId', COUNT(*) FROM verification_tokens WHERE NOT REGEXP_LIKE(userId, '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', 'c')
+UNION ALL SELECT 'refresh_tokens.tokenId', COUNT(*) FROM refresh_tokens WHERE NOT REGEXP_LIKE(tokenId, '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', 'c')
+UNION ALL SELECT 'refresh_tokens.userId', COUNT(*) FROM refresh_tokens WHERE NOT REGEXP_LIKE(userId, '^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', 'c');
+```
