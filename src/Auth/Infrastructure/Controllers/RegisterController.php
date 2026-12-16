@@ -25,7 +25,7 @@ final class RegisterController implements HandlerInterface{
             $data['rawPassword']
         );
         
-        $this->registerUser->execute($registerUserRequestDTO);
+        $this->registerUser->execute($registerUserRequestDTO, $this->req->ip());
         $response = new Response(
             msg: 'Usuario registrado, confirme su cuenta vía email.',
             status_code:201
