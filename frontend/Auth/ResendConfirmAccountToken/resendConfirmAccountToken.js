@@ -1,6 +1,7 @@
 import { toast } from "../../shared/toast.js";
 import { validations, validateField } from "../../shared/form-validations.js";
 import { fetchAPI } from "../../shared/api.js"
+import { errorMessage } from "../../shared/error-message.js";
 
 window.document.addEventListener('DOMContentLoaded', init);
 
@@ -41,7 +42,7 @@ function handleSubmit() {
             toast(null, "error", response.error);
         }
         if (!response.ok && response.status!==500) {
-            toast(null, "error", response.data.msg);
+            toast(null, "error", errorMessage(response.data));
         }
         if (response.ok) {
             toast(null, "success", response.data.msg);
