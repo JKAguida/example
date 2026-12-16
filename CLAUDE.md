@@ -139,7 +139,7 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   páginas de Training (entrenar en el móvil, estadísticas y gráficas, la sesión en curso entre dos
   dispositivos), confirmar la cuenta y recuperar la contraseña, el candado del refresh entre pestañas y un
   correo real (UTF-8, STARTTLS)
-- **Comando de migraciones (spec 01): escrito el 2026-12-15**, falta la revisión del usuario y registrar la base de este equipo
+- **Comando de migraciones (spec 01): escrito el 2026-12-15**; falta registrar la base de este equipo
   (`migrate --baseline=015`)
 - **Propuesto, sin aprobar**: la "doble progresión" en el dominio y sugerencias con una API de IA detrás de un
   puerto (choca con "sin API externa" de Training)

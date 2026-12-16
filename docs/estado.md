@@ -628,7 +628,7 @@ ejercicio; 10) gráficas en SVG.
   los catálogos de ejercicios); también pide consentimiento, no mandar datos personales y limitar cuántas peticiones
   se hacen (la app no limita peticiones). Datos que ayudarían y no se guardan: el esfuerzo de cada serie (RPE o RIR)
 
-## Comando de migraciones (spec 01) — escrito el 2026-12-15, falta la revisión del usuario
+## Comando de migraciones (spec 01) — escrito el 2026-12-15
 
 `migrate-status` y `migrate`, con `--baseline`, `--mark-applied` y `--mark-pending`. Alcance y criterios en
 `specs/01-migrate-command.md`; cómo se usan, en `docs/migraciones.md`; las decisiones, en Decisiones → Infraestructura.

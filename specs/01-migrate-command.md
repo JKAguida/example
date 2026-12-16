@@ -1,6 +1,6 @@
 # SPEC 01 — Comando para consultar y aplicar migraciones
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** ninguno
 > **Fecha:** 2026-12-14
 > **Objetivo:** Saber desde `bin/cli.php` qué migraciones están aplicadas y cuáles pendientes, y decidir una por una si se aplican.
@@ -165,38 +165,38 @@ Su nombre pasa por `TestDatabaseName`, y sus archivos `.sql` van en una carpeta 
 
 **Consultar**
 
-- [ ] `migrate-status` muestra cada archivo de `database/migrations/` con su estado, en orden numérico.
-- [ ] `migrate-status` en una base sin `schema_migrations` no crea la tabla.
-- [ ] Al cambiar un archivo ya registrado, sale como "modificada después de registrarse" y `migrate` sigue funcionando.
+- [x] `migrate-status` muestra cada archivo de `database/migrations/` con su estado, en orden numérico.
+- [x] `migrate-status` en una base sin `schema_migrations` no crea la tabla.
+- [x] Al cambiar un archivo ya registrado, sale como "modificada después de registrarse" y `migrate` sigue funcionando.
 
 **Primera vez**
 
-- [ ] `migrate` en una base con tablas y sin registro termina con código 1 y no ejecuta ninguna migración.
-- [ ] `migrate --baseline=015` registra quince filas `applied` y no ejecuta el SQL de ninguna.
-- [ ] Un segundo `--baseline` se niega y no cambia ninguna fila.
-- [ ] `--baseline=999` se niega porque ese archivo no existe.
-- [ ] En una base vacía, aceptar las quince migraciones crea las mismas tablas que aplicarlas a mano.
+- [x] `migrate` en una base con tablas y sin registro termina con código 1 y no ejecuta ninguna migración.
+- [x] `migrate --baseline=015` registra quince filas `applied` y no ejecuta el SQL de ninguna.
+- [x] Un segundo `--baseline` se niega y no cambia ninguna fila.
+- [x] `--baseline=999` se niega porque ese archivo no existe.
+- [x] En una base vacía, aceptar las quince migraciones crea las mismas tablas que aplicarlas a mano.
 
 **Decidir una por una**
 
-- [ ] Contestar `y` aplica la migración y la registra como `applied`.
-- [ ] Pulsar Enter no aplica nada y lleva a la pregunta de saltar.
-- [ ] Confirmar el salto pasa a la siguiente, y la saltada sigue saliendo como pendiente en `migrate-status`.
-- [ ] No confirmar el salto vuelve a preguntar por la misma migración.
-- [ ] `echo y | php bin/cli.php migrate` con pendientes termina con código 1 y no aplica nada.
+- [x] Contestar `y` aplica la migración y la registra como `applied`.
+- [x] Pulsar Enter no aplica nada y lleva a la pregunta de saltar.
+- [x] Confirmar el salto pasa a la siguiente, y la saltada sigue saliendo como pendiente en `migrate-status`.
+- [x] No confirmar el salto vuelve a preguntar por la misma migración.
+- [x] `echo y | php bin/cli.php migrate` con pendientes termina con código 1 y no aplica nada.
 
 **Fallos**
 
-- [ ] Si falla la segunda sentencia de una migración, queda `incomplete` y no se pregunta por las siguientes.
-- [ ] Con una incompleta, `migrate` termina con código 1 y muestra `--mark-applied` y `--mark-pending`.
-- [ ] `--mark-applied` la deja aplicada, y `--mark-pending` la devuelve a pendiente.
-- [ ] Las dos opciones se niegan con una migración que no está incompleta.
+- [x] Si falla la segunda sentencia de una migración, queda `incomplete` y no se pregunta por las siguientes.
+- [x] Con una incompleta, `migrate` termina con código 1 y muestra `--mark-applied` y `--mark-pending`.
+- [x] `--mark-applied` la deja aplicada, y `--mark-pending` la devuelve a pendiente.
+- [x] Las dos opciones se niegan con una migración que no está incompleta.
 
 **Lo que ya había**
 
-- [ ] `seed-roles`, `purge-expired-tokens`, `migrate` y `migrate-status` funcionan sin variables SMTP en el `.env`.
-- [ ] `create-admin` sigue enviando el correo de confirmación.
-- [ ] `composer test` termina en "OK" y `vendor/bin/phpstan analyse` no da errores.
+- [x] `seed-roles`, `purge-expired-tokens`, `migrate` y `migrate-status` funcionan sin variables SMTP en el `.env`.
+- [x] `create-admin` sigue enviando el correo de confirmación.
+- [x] `composer test` termina en "OK" y `vendor/bin/phpstan analyse` no da errores.
 
 ## Decisiones
 
