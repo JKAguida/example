@@ -88,11 +88,34 @@ try {
                 exit(0);
             }
 
+            $migrator->ensureNoneIsIncomplete();
             if ($migrator->lacksRegistry()) {
                 fwrite(STDERR, "Esta base tiene tablas, pero no consta qué migraciones se le aplicaron: no se aplica ninguna.\n".baselineHelp());
                 exit(1);
             }
-            printMigrations($migrator->status());
+            $migrations = $migrator->status();
+            printMigrations($migrations);
+
+            $pending = array_filter($migrations, fn(MigrationStatus $migration) => $migration->state() === MigrationState::Pending);
+            if ($pending === []) {
+                echo "No hay migraciones pendientes.\n";
+                exit(0);
+            }
+            // Cada una la decide una persona: un `echo y |` o un cron no pueden contestar por ella.
+            if (!stream_isatty(STDIN)) {
+                fwrite(STDERR, "`migrate` pregunta antes de aplicar cada migración y necesita una terminal. No se aplicó ninguna.\n");
+                exit(1);
+            }
+
+            $applied = 0;
+            foreach ($pending as $migration) {
+                if (!wantsToApply($migration->name())) continue;
+
+                $migrator->apply($migration->number());   // si falla, lanza y no se pregunta por las siguientes
+                echo "Aplicada: ".$migration->name()."\n";
+                $applied++;
+            }
+            echo "Aplicadas: ".$applied.". Saltadas: ".(count($pending) - $applied).".\n";
             exit(0);
         case "create-admin":
             // Solo aquí: es el único comando que manda un correo, y los demás tienen que funcionar sin SMTP. Va antes
@@ -209,6 +232,20 @@ function migrateOption(array $arguments):?array{
         exit(1);
     }
     return ["name" => $matches[1], "number" => $matches[2]];
+}
+
+/** Saltarse una migración pide una segunda confirmación; si no se da, se vuelve a preguntar por la misma. */
+function wantsToApply(string $fileName):bool{
+    while (true) {
+        if (confirms("¿Aplicar ".$fileName."?")) return true;
+        if (confirms("¿Seguro que quieres saltarte ".$fileName."? Las siguientes pueden depender de ella.")) return false;
+    }
+}
+
+// Solo "y" o "Y" es que sí: cualquier otra respuesta, también Enter, es que no.
+function confirms(string $question):bool{
+    echo $question." [y/N]\n";
+    return in_array(stdinIsCanceled(), ["y", "Y"], true);
 }
 
 function stdinIsCanceled():string{

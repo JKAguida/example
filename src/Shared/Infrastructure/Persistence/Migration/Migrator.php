@@ -111,8 +111,7 @@ final class Migrator {
         $this->registry->createTable();
         $this->registerAsStarted($file);
         try {
-            // Un archivo puede traer varias sentencias: exec() las ejecuta todas y falla si falla cualquiera.
-            $this->pdo->exec($file->sql());
+            $this->run($file->sql());
         } catch (\Throwable $th) {
             throw new MigrationException(
                 'La migración "'.$file->name().'" falló y quedó incompleta: '.$th->getMessage()."\n".self::howToResolve($file->number()),
@@ -179,6 +178,19 @@ final class Migrator {
                 $e
             );
         }
+    }
+
+    /**
+     * Ejecuta todas las sentencias y falla si falla cualquiera. Se recorre el resultado de cada una porque un SELECT
+     * deja filas por leer, y mientras queden MySQL no admite otra consulta en la conexión: con exec() la migración
+     * terminaba, pero no se podía registrar como aplicada.
+     */
+    private function run(string $sql):void {
+        $statement = $this->pdo->query($sql);
+        if($statement === false) throw new \RuntimeException('MySQL no aceptó el SQL del archivo.');
+
+        while($statement->nextRowset()){}
+        $statement->closeCursor();
     }
 
     private function fileWithNumber(string $number):MigrationFile {

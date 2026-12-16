@@ -15,6 +15,7 @@ use App\Shared\Infrastructure\Persistence\MySqlConnection;
 use PDO;
 use PDOException;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
@@ -270,6 +271,37 @@ final class MigratorTest extends TestCase
             ],
             $this->migrator()->status(),
         );
+    }
+
+    /** Las filas de un SELECT sin leer no dejaban registrarla: quedaba incompleta después de haber terminado. */
+    #[Test]
+    #[DataProvider('migrationsWithASelect')]
+    public function a_migration_that_returns_rows_is_also_registered_as_applied(string $sql): void
+    {
+        $this->folder->add('001_a.sql', $sql);
+
+        $this->migrator()->apply('001');
+
+        self::assertSame(MigrationState::Applied, $this->migrator()->status()[0]->state());
+        self::assertCount(1, Rows::read($this->pdo, "SHOW TABLES LIKE 'a'"));
+    }
+
+    /** @return array<string, array{string}> */
+    public static function migrationsWithASelect(): array
+    {
+        return [
+            'al final' => ['CREATE TABLE a (id INT); SELECT 1 UNION SELECT 2;'],
+            'al principio' => ['SELECT 1 UNION SELECT 2; CREATE TABLE a (id INT);'],
+        ];
+    }
+
+    #[Test]
+    public function a_statement_that_fails_after_a_select_is_not_missed(): void
+    {
+        $this->folder->add('001_a.sql', 'SELECT 1; INSERT INTO missing VALUES (1);');
+
+        self::assertStringContainsString('quedó incompleta', $this->refusal(fn() => $this->migrator()->apply('001')));
+        self::assertSame(MigrationState::Incomplete, $this->migrator()->status()[0]->state());
     }
 
     /** Las del proyecto, comparadas con la base que TestDatabase crea ejecutando los archivos por su cuenta. */
