@@ -2,10 +2,13 @@
 
 namespace App\Auth\Application\UseCase;
 
+use App\Auth\Application\DTO\ResendConfirmationRequestDTO;
+use App\Auth\Application\Security\AuthAttemptLimits;
 use App\Auth\Domain\ValueObject\Email;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
 use App\Auth\Domain\ValueObject\TokenType;
 use App\Auth\Domain\Entity\VerificationToken;
+use App\Shared\Application\Port\AttemptLimiterInterface;
 use App\Shared\Application\Port\TransactionManagerInterface;
 
 
@@ -18,11 +21,20 @@ final class ResendConfirmationAccountToken {
         private readonly UserRepositoryInterface $userRepository,
         private readonly VerificationTokenRepositoryInterface $verificationTokenRepository,
         private readonly TransactionManagerInterface $transactionManager,
-        private readonly EventDispatcherInterface $eventDispatcher
+        private readonly EventDispatcherInterface $eventDispatcher,
+        private readonly AttemptLimiterInterface $attemptLimiter
     ){}
 
-    public function execute(string $strEmail):void {
-        $email = Email::create($strEmail);
+    public function execute(ResendConfirmationRequestDTO $request):void {
+        $email = Email::create($request->email());
+
+        // Antes de buscar la cuenta: si no, el 429 diría qué emails tienen una cuenta sin confirmar. La ip va primero
+        // para que una ya bloqueada no gaste el cupo de direcciones ajenas.
+        $this->attemptLimiter->hit(
+            AuthAttemptLimits::emailsByIp($request->ip()),
+            AuthAttemptLimits::confirmationByEmail($email)
+        );
+
         $userExists = $this->userRepository->findByEmail($email);
         if(!$userExists) return;
         if($userExists->isVerified()) return;

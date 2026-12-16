@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Auth\Application\UseCase;
 
+use App\Auth\Application\DTO\ResendConfirmationRequestDTO;
+use App\Auth\Application\Security\AuthAttemptLimits;
 use App\Auth\Application\UseCase\ResendConfirmationAccountToken;
 use App\Auth\Domain\Entity\User;
 use App\Auth\Domain\Entity\VerificationToken;
@@ -18,11 +20,14 @@ use App\Auth\Domain\ValueObject\TokenValue;
 use App\Auth\Domain\ValueObject\UserId;
 use App\Auth\Domain\ValueObject\UserName;
 use App\Shared\Application\Port\TransactionManagerInterface;
+use App\Shared\Application\RateLimit\AttemptLimit;
+use App\Shared\Application\RateLimit\TooManyAttemptsException;
 use App\Shared\Domain\Event\DomainEventInterface;
 use App\Shared\Domain\Exception\InvalidInputException;
 use App\Shared\Domain\ValueObject\UUIDv7;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\CoversClass;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
@@ -31,15 +36,21 @@ use Tests\Doubles\Auth\Domain\Repository\InMemoryUserRepository;
 use Tests\Doubles\Auth\Domain\Repository\InMemoryVerificationTokenRepository;
 use Tests\Doubles\Auth\Domain\Service\FakePasswordHash;
 use Tests\Doubles\Shared\Application\Port\EventDispatcherSpy;
+use Tests\Doubles\Shared\Application\Port\InMemoryAttemptLimiter;
 use Tests\Doubles\Shared\Application\Port\TransactionManagerSpy;
 
 /**
  * Pedir otra vez el correo de confirmación de la cuenta. Solo hace algo si el email tiene una cuenta sin
  * confirmar: guarda un token de confirmación nuevo (el anterior deja de servir) y avisa con el evento
  * ConfirmationTokenResent, del que sale el correo. Si el email no tiene cuenta, o la cuenta ya está
- * confirmada, no pasa nada y no falla: la respuesta es la misma, para no revelar nada de la cuenta.
+ * confirmada, no pasa nada y no falla: la respuesta es la misma, para no revelar nada de la cuenta. Por lo
+ * mismo, los límites de intentos (por ip y por dirección) se cuentan antes de buscarla.
  */
 #[CoversClass(ResendConfirmationAccountToken::class)]
+#[UsesClass(ResendConfirmationRequestDTO::class)]
+#[UsesClass(AuthAttemptLimits::class)]
+#[UsesClass(AttemptLimit::class)]
+#[UsesClass(TooManyAttemptsException::class)]
 #[UsesClass(User::class)]
 #[UsesClass(VerificationToken::class)]
 #[UsesClass(ConfirmationTokenResent::class)]
@@ -57,11 +68,14 @@ final class ResendConfirmationAccountTokenTest extends TestCase
     private const USER_ID = '019aff3e-5a1b-7c2d-8e3f-4a5b6c7d8e9f';
     private const OTHER_USER_ID = '019aff3e-6b2c-7d3e-9f40-5b6c7d8e9fa0';
     private const EMAIL = 'ana@example.com';
+    private const IP = '203.0.113.7';
+    private const OTHER_IP = '198.51.100.23';
 
     private InMemoryUserRepository $users;
     private InMemoryVerificationTokenRepository $tokens;
     private TransactionManagerSpy $transaction;
     private EventDispatcherSpy $events;
+    private InMemoryAttemptLimiter $limiter;
 
     protected function setUp(): void
     {
@@ -69,6 +83,7 @@ final class ResendConfirmationAccountTokenTest extends TestCase
         $this->tokens = new InMemoryVerificationTokenRepository();
         $this->transaction = new TransactionManagerSpy();
         $this->events = new EventDispatcherSpy();
+        $this->limiter = new InMemoryAttemptLimiter();
     }
 
     #[Test]
@@ -194,6 +209,7 @@ final class ResendConfirmationAccountTokenTest extends TestCase
         $error = $this->failureOfResend('ana.example.com');
 
         self::assertInstanceOf(InvalidInputException::class, $error);
+        self::assertSame(0, $this->limiter->attemptsOf(AuthAttemptLimits::emailsByIp(self::IP)), 'lo mal escrito no cuenta');
         $this->assertNothingWasTouched();
     }
 
@@ -263,11 +279,11 @@ final class ResendConfirmationAccountTokenTest extends TestCase
             }
         };
         $this->storeUser(verified: false);
-        $useCase = new ResendConfirmationAccountToken($this->users, $this->tokens, $databaseDown, $this->events);
+        $useCase = new ResendConfirmationAccountToken($this->users, $this->tokens, $databaseDown, $this->events, $this->limiter);
 
         $error = null;
         try {
-            $useCase->execute(self::EMAIL);
+            $useCase->execute(new ResendConfirmationRequestDTO(self::EMAIL, self::IP));
         } catch (\Throwable $e) {
             $error = $e;
         }
@@ -278,17 +294,95 @@ final class ResendConfirmationAccountTokenTest extends TestCase
         self::assertSame([], $this->events->dispatched());
     }
 
-    private function resend(string $email): void
+    /** Cada petición manda un correo: a partir de la cuarta no se toca nada, y el último enlace sigue sirviendo. */
+    #[Test]
+    public function the_fourth_request_for_an_address_is_rejected_and_touches_nothing(): void
     {
-        $useCase = new ResendConfirmationAccountToken($this->users, $this->tokens, $this->transaction, $this->events);
+        $this->storeUser(verified: false);
+        $this->resend(self::EMAIL);
+        $this->resend('ANA@Example.COM');
+        $this->resend(self::EMAIL);
+        $lastToken = $this->storedConfirmationToken();
+        self::assertNotNull($lastToken);
 
-        $useCase->execute($email);
+        // Desde otra ip: el cupo es de la dirección, no de quien lo pide.
+        $error = $this->failureOfResend(self::EMAIL, self::OTHER_IP);
+
+        self::assertInstanceOf(TooManyAttemptsException::class, $error);
+        self::assertSame($lastToken->tokenValue()->value(), $this->storedConfirmationToken()?->tokenValue()->value());
+        self::assertSame(['begin', 'commit', 'begin', 'commit', 'begin', 'commit'], $this->transaction->calls());
+        self::assertCount(3, $this->events->dispatched());
     }
 
-    private function failureOfResend(string $email): \Throwable
+    /** Se cuenta antes de buscar la cuenta: si no, el rechazo diría qué emails la tienen sin confirmar. */
+    #[Test]
+    #[DataProvider('statesOfTheAccount')]
+    public function the_limit_is_reached_at_the_same_request_whatever_the_state_of_the_account(string $email, bool $verified): void
+    {
+        $this->storeUser($verified);
+
+        for ($i = 1; $i <= 3; $i++) {
+            $this->resend($email);
+        }
+
+        self::assertInstanceOf(TooManyAttemptsException::class, $this->failureOfResend($email));
+    }
+
+    /** @return iterable<string, array{string, bool}> */
+    public static function statesOfTheAccount(): iterable
+    {
+        yield 'una cuenta sin confirmar' => [self::EMAIL, false];
+        yield 'una cuenta ya confirmada' => [self::EMAIL, true];
+        yield 'un email sin cuenta' => ['nadie@example.com', false];
+    }
+
+    /**
+     * La ip se cuenta primero: si no, una ip ya bloqueada seguiría gastando el cupo de direcciones ajenas y
+     * dejaría a sus dueños sin poder pedir el correo.
+     */
+    #[Test]
+    public function the_eleventh_request_from_an_ip_is_rejected_without_spending_the_quota_of_the_address(): void
+    {
+        $this->storeUser(verified: false);
+        for ($i = 1; $i <= 10; $i++) {
+            $this->resend("persona{$i}@example.com");
+        }
+
+        $error = $this->failureOfResend(self::EMAIL);
+
+        self::assertInstanceOf(TooManyAttemptsException::class, $error);
+        self::assertSame(0, $this->limiter->attemptsOf(AuthAttemptLimits::confirmationByEmail(Email::create(self::EMAIL))));
+        self::assertNull($this->storedConfirmationToken());
+        self::assertSame([], $this->events->dispatched());
+
+        $this->resend(self::EMAIL, self::OTHER_IP);
+        self::assertNotNull($this->storedConfirmationToken(), 'desde otra ip se puede seguir pidiendo');
+    }
+
+    /** El contador por ip es el mismo para todos los correos; el de la dirección, propio de esta ruta. */
+    #[Test]
+    public function it_counts_in_the_shared_counter_of_the_ip_and_in_its_own_counter_of_the_address(): void
+    {
+        $this->resend(self::EMAIL);
+
+        $email = Email::create(self::EMAIL);
+        self::assertSame(1, $this->limiter->attemptsOf(AuthAttemptLimits::emailsByIp(self::IP)));
+        self::assertSame(1, $this->limiter->attemptsOf(AuthAttemptLimits::confirmationByEmail($email)));
+        self::assertSame(0, $this->limiter->attemptsOf(AuthAttemptLimits::recoveryByEmail($email)));
+        self::assertSame(0, $this->limiter->attemptsOf(AuthAttemptLimits::registrationByEmail($email)));
+    }
+
+    private function resend(string $email, string $ip = self::IP): void
+    {
+        $useCase = new ResendConfirmationAccountToken($this->users, $this->tokens, $this->transaction, $this->events, $this->limiter);
+
+        $useCase->execute(new ResendConfirmationRequestDTO($email, $ip));
+    }
+
+    private function failureOfResend(string $email, string $ip = self::IP): \Throwable
     {
         try {
-            $this->resend($email);
+            $this->resend($email, $ip);
         } catch (\Throwable $e) {
             return $e;
         }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Auth\Infrastructure\Controllers;
 
+use App\Auth\Application\DTO\PasswordRecoveryRequestDTO;
+use App\Auth\Application\Security\AuthAttemptLimits;
 use App\Auth\Application\UseCase\PasswordRecovery;
 use App\Auth\Domain\Entity\User;
 use App\Auth\Domain\Entity\VerificationToken;
@@ -18,6 +20,8 @@ use App\Auth\Domain\ValueObject\TokenValue;
 use App\Auth\Domain\ValueObject\UserId;
 use App\Auth\Domain\ValueObject\UserName;
 use App\Auth\Infrastructure\Controllers\PasswordRecoveryController;
+use App\Shared\Application\RateLimit\AttemptLimit;
+use App\Shared\Application\RateLimit\TooManyAttemptsException;
 use App\Shared\Domain\Exception\InvalidInputException;
 use App\Shared\Domain\ValueObject\UUIDv7;
 use App\Shared\Infrastructure\Http\Exception\IncompletePayloadException;
@@ -35,6 +39,7 @@ use Tests\Doubles\Auth\Domain\Repository\InMemoryUserRepository;
 use Tests\Doubles\Auth\Domain\Repository\InMemoryVerificationTokenRepository;
 use Tests\Doubles\Auth\Domain\Service\FakePasswordHash;
 use Tests\Doubles\Shared\Application\Port\EventDispatcherSpy;
+use Tests\Doubles\Shared\Application\Port\InMemoryAttemptLimiter;
 use Tests\Doubles\Shared\Application\Port\TransactionManagerSpy;
 
 /**
@@ -48,6 +53,10 @@ use Tests\Doubles\Shared\Application\Port\TransactionManagerSpy;
  */
 #[CoversClass(PasswordRecoveryController::class)]
 #[UsesClass(PasswordRecovery::class)]
+#[UsesClass(PasswordRecoveryRequestDTO::class)]
+#[UsesClass(AuthAttemptLimits::class)]
+#[UsesClass(AttemptLimit::class)]
+#[UsesClass(TooManyAttemptsException::class)]
 #[UsesClass(User::class)]
 #[UsesClass(VerificationToken::class)]
 #[UsesClass(PasswordRecoveryRequested::class)]
@@ -72,10 +81,12 @@ final class PasswordRecoveryControllerTest extends TestCase
     private const BETO = '019aff3e-6b2c-7d3e-9f40-5b6c7d8e9fa0';
     private const ANAS_EMAIL = 'ana@example.com';
     private const BETOS_EMAIL = 'beto@example.com';
+    private const IP = '203.0.113.7';
 
     private InMemoryUserRepository $users;
     private InMemoryVerificationTokenRepository $tokens;
     private EventDispatcherSpy $events;
+    private InMemoryAttemptLimiter $limiter;
 
     /** Dos cuentas, para comprobar que el token es de la del email recibido y no de otra. */
     protected function setUp(): void
@@ -85,6 +96,7 @@ final class PasswordRecoveryControllerTest extends TestCase
         $this->users = new InMemoryUserRepository();
         $this->tokens = new InMemoryVerificationTokenRepository();
         $this->events = new EventDispatcherSpy();
+        $this->limiter = new InMemoryAttemptLimiter();
         $this->storeUser(self::ANA, 'Ana', self::ANAS_EMAIL);
         $this->storeUser(self::BETO, 'Beto', self::BETOS_EMAIL);
     }
@@ -165,15 +177,33 @@ final class PasswordRecoveryControllerTest extends TestCase
         self::assertSame([], $this->events->dispatched());
     }
 
+    /**
+     * La ip es la de la petición, y el rechazo sale tal cual (429 TOO_MANY_ATTEMPTS), sin responder nada antes.
+     */
+    #[Test]
+    public function it_counts_the_attempt_for_the_ip_of_the_request_and_lets_the_rejection_out(): void
+    {
+        for ($i = 1; $i <= 3; $i++) {
+            $this->responseTo($this->request(['email' => self::ANAS_EMAIL]));
+        }
+        self::assertSame(3, $this->limiter->attemptsOf(AuthAttemptLimits::emailsByIp(self::IP)));
+        self::assertSame(3, $this->limiter->attemptsOf(AuthAttemptLimits::recoveryByEmail(Email::create(self::ANAS_EMAIL))));
+
+        $error = $this->failureOf($this->request(['email' => self::ANAS_EMAIL]));
+
+        self::assertInstanceOf(TooManyAttemptsException::class, $error);
+        self::assertCount(3, $this->events->dispatched());
+    }
+
     /** @param ?array<string, mixed> $body */
     private function request(?array $body): Request
     {
-        return Request::reconstitute('POST', '/auth/request-new-password', $body, null, '203.0.113.7', null, 'Firefox');
+        return Request::reconstitute('POST', '/auth/request-new-password', $body, null, self::IP, null, 'Firefox');
     }
 
     private function controller(Request $request): PasswordRecoveryController
     {
-        $passwordRecovery = new PasswordRecovery($this->tokens, $this->users, new TransactionManagerSpy(), $this->events);
+        $passwordRecovery = new PasswordRecovery($this->tokens, $this->users, new TransactionManagerSpy(), $this->events, $this->limiter);
 
         return new PasswordRecoveryController($passwordRecovery, $request);
     }
