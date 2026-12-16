@@ -20,9 +20,14 @@ final class AttemptLimiter implements AttemptLimiterInterface {
         }
     }
 
+    // Caduca el contador en vez de borrar la fila: el siguiente intento empieza de cero igual. Borrarla mientras otras
+    // peticiones cuentan en ella provoca deadlocks (error 1213), o sea un 500. La fila la quita después deleteExpired().
     public function clear(AttemptLimit $limit):void{
-        $stmt = $this->pdo->prepare("DELETE FROM attempt_counters WHERE counterKey = :counterKey");
-        $stmt->execute(["counterKey"=>$limit->key()]);
+        $stmt = $this->pdo->prepare("UPDATE attempt_counters SET expiresAt = :now WHERE counterKey = :counterKey");
+        $stmt->execute([
+            "now"=>(new DateTimeImmutable())->format("Y-m-d H:i:s"),
+            "counterKey"=>$limit->key(),
+        ]);
     }
 
     // En dos pasos, como RefreshTokenRepository::deleteAllExpired(): se buscan las claves y se borran por clave primaria,
@@ -74,7 +79,7 @@ final class AttemptLimiter implements AttemptLimiterInterface {
         $stmt = $this->pdo->prepare("SELECT expiresAt FROM attempt_counters WHERE counterKey = :counterKey");
         $stmt->execute(["counterKey"=>$limit->key()]);
         $expiresAt = $stmt->fetchColumn();
-        // Otra petición lo borró en medio (un login correcto o la limpieza): ya se puede volver a intentar.
+        // La limpieza lo borró en medio: ya se puede volver a intentar.
         if(!is_string($expiresAt)) return 1;
         return (new DateTimeImmutable($expiresAt))->getTimestamp() - $now->getTimestamp();
     }

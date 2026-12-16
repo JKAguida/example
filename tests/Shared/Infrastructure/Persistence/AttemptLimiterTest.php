@@ -79,10 +79,30 @@ final class AttemptLimiterTest extends AttemptLimiterContractTestCase
     #[Test]
     public function of_twelve_simultaneous_attempts_exactly_the_maximum_gets_through(): void
     {
+        $results = self::resultsOfTwelveProcesses('una-vez');
+
+        sort($results);
+        self::assertSame([...array_fill(0, 5, 'pasa'), ...array_fill(0, 7, 'rechazado')], $results);
+        self::assertSame(1, Rows::count($this->pdo, 'attempt_counters'));
+    }
+
+    /**
+     * Contar y poner a cero el mismo contador a la vez (varios logins correctos con la misma cuenta). Con un DELETE en
+     * clear(), MySQL aborta alguna de las peticiones por deadlock (error 1213) y el login respondería 500.
+     */
+    #[Test]
+    public function counting_and_clearing_at_the_same_time_does_not_deadlock(): void
+    {
+        self::assertSame(array_fill(0, 12, 'sin errores'), self::resultsOfTwelveProcesses('contar-y-borrar'));
+    }
+
+    /** @return list<string> lo que escribió cada proceso */
+    private static function resultsOfTwelveProcesses(string $mode): array
+    {
         $startAt = sprintf('%.6F', microtime(true) + 1.0);
         $children = [];
         for ($i = 0; $i < 12; $i++) {
-            $children[] = self::startChild($startAt);
+            $children[] = self::startChild($startAt, $mode);
         }
 
         $results = [];
@@ -92,18 +112,16 @@ final class AttemptLimiterTest extends AttemptLimiterContractTestCase
             proc_close($process);
         }
 
-        sort($results);
-        self::assertSame([...array_fill(0, 5, 'pasa'), ...array_fill(0, 7, 'rechazado')], $results);
-        self::assertSame(1, Rows::count($this->pdo, 'attempt_counters'));
+        return $results;
     }
 
     /** @return array{0: resource, 1: resource} el proceso y su salida */
-    private static function startChild(string $startAt): array
+    private static function startChild(string $startAt, string $mode): array
     {
         $env = getenv();
         $env['DB_TEST_NAME'] = TestDatabase::nameInUse();
         $process = proc_open(
-            [PHP_BINARY, dirname(__DIR__, 3) . '/Support/Database/fixtures/hit-attempt-limit.php', $startAt],
+            [PHP_BINARY, dirname(__DIR__, 3) . '/Support/Database/fixtures/hit-attempt-limit.php', $startAt, $mode],
             [1 => ['pipe', 'w']],
             $pipes,
             null,
