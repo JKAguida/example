@@ -8,6 +8,9 @@ use App\Shared\Infrastructure\EventDispatcher\EventDispatcher;
 use App\Shared\Application\Port\TransactionManagerInterface; 
 use App\Shared\Infrastructure\Persistence\TransactionManager;
 
+use App\Shared\Application\Port\AttemptLimiterInterface;
+use App\Shared\Infrastructure\Persistence\AttemptLimiter;
+
 use App\Shared\Application\Port\CookieManagerInterface;
 use App\Shared\Infrastructure\Http\CookieManager;
 
@@ -28,6 +31,7 @@ final class SharedContainerConfig {
         $classToInstance = [
             EventDispatcherInterface::class => EventDispatcher::class,
             TransactionManagerInterface::class => TransactionManager::class,
+            AttemptLimiterInterface::class => AttemptLimiter::class,
             CookieManagerInterface::class => CookieManager::class,
             
             Request::class  =>  function () { return Request::create(); },
