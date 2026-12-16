@@ -2,8 +2,11 @@
 
 namespace App\Auth\Application\UseCase;
 
+use App\Auth\Application\DTO\PasswordRecoveryRequestDTO;
+use App\Auth\Application\Security\AuthAttemptLimits;
 use App\Auth\Domain\Repository\VerificationTokenRepositoryInterface;
 use App\Auth\Domain\Repository\UserRepositoryInterface;
+use App\Shared\Application\Port\AttemptLimiterInterface;
 use App\Shared\Application\Port\TransactionManagerInterface;
 use App\Shared\Application\Port\EventDispatcherInterface;
 use App\Auth\Domain\Events\PasswordRecoveryRequested;
@@ -16,11 +19,20 @@ final class PasswordRecovery {
         private readonly VerificationTokenRepositoryInterface $verificationTokenRepository,
         private readonly UserRepositoryInterface $userRepository,
         private readonly TransactionManagerInterface $transactionManager,
-        private readonly EventDispatcherInterface $eventDispatcher
+        private readonly EventDispatcherInterface $eventDispatcher,
+        private readonly AttemptLimiterInterface $attemptLimiter
     ) {}
 
-    public function passwordRecoveryRequest(string $email):void{
-        $emailVO = Email::create($email);
+    public function passwordRecoveryRequest(PasswordRecoveryRequestDTO $request):void{
+        $emailVO = Email::create($request->email());
+
+        // Antes de buscar la cuenta: si no, el 429 diría qué emails tienen cuenta. La ip va primero para que una ya
+        // bloqueada no gaste el cupo de direcciones ajenas.
+        $this->attemptLimiter->hit(
+            AuthAttemptLimits::emailsByIp($request->ip()),
+            AuthAttemptLimits::recoveryByEmail($emailVO)
+        );
+
         $user = $this->userRepository->findByEmail($emailVO);
         if(!$user) return;
 

@@ -59,11 +59,11 @@ dominio (value objects y entidades), los quince casos de uso de Auth, `CreateUse
 repositorios de MySQL y `TransactionManager`, la capa HTTP (`Request`, `Response`, `PayloadValidator`,
 `HandlerExceptions`, `CookieManager`, `CORSMiddleware`, routers, `CheckAuthMiddleware` y los doce
 controllers), los cuatro listeners de correo, el mensaje que
-arma `SmtpMailer`, `PasswordHash` y las migraciones (`Migrator` y lo que usa). De Training (desde el 2026-12-07): su dominio, sus quince casos de uso
+arma `SmtpMailer`, `PasswordHash`, el límite de intentos (`AttemptLimiter`, `AuthAttemptLimits`) y las migraciones (`Migrator` y lo que usa). De Training (desde el 2026-12-07): su dominio, sus quince casos de uso
 (ejercicios, rutinas, sesiones, sesión en curso, estadísticas y progreso) con `RoutineEntriesOfOwner` y `MarkedSetsFromRequest`,
 `ExerciseRepository`, `RoutineRepository`, `WorkoutRepository`, `WorkoutInProgressRepository`, `TrainingRouter` y sus quince
 controllers. Del front, en Node (`composer test-frontend`): el
-guard de `api.js`, el candado del refresh, el token de los enlaces, el generador de UUIDv7 y las páginas de confirmar cuenta,
+guard de `api.js`, el candado del refresh, el token de los enlaces, el generador de UUIDv7, el aviso de demasiados intentos y las páginas de confirmar cuenta,
 ejercicios, rutinas, entrenar y estadísticas (con el progreso y la gráfica). Lo demás se prueba levantando la app.
 
 ```bash
@@ -88,7 +88,7 @@ php -S localhost:3000 -t frontend   # front estático (sirve cualquier servidor 
 
 php bin/cli.php seed-roles          # antes de crear cualquier usuario; se puede repetir (guarda los que faltan)
 php bin/cli.php create-admin        # interactivo
-php bin/cli.php purge-expired-tokens   # para un cron (p. ej. diario): borra sesiones y tokens caducados
+php bin/cli.php purge-expired-tokens   # para un cron (p. ej. diario): borra sesiones, tokens y contadores de intentos caducados
 php bin/cli.php migrate-status      # qué migraciones están aplicadas; no escribe en la base
 php bin/cli.php migrate             # pregunta por cada pendiente; opciones en docs/migraciones.md
 ```
@@ -122,7 +122,7 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   Tests) y la salida lo explica
 - Cada migración (qué cambia, de cuál depende, qué falla sin ella y si está aplicada en este equipo) está en
   `docs/migraciones.md`, junto con la consulta para revisar los ids de una base con datos de antes del
-  2026-12-07. En la base de este equipo están aplicadas hasta la `015`
+  2026-12-07. En la base de este equipo están aplicadas hasta la `015`; falta la `016`, sin la que el login da 500
 - `composer.json` declara PHP ≥ 8.1 y las extensiones que se usan (`mbstring`, `openssl`, `pdo_mysql`; en
   desarrollo `curl`): `composer install` avisa si falta alguna. PHPUnit corre en UTC (`phpunit.xml`), venga
   como venga el `php.ini`
@@ -141,6 +141,8 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   correo real (UTF-8, STARTTLS)
 - **Comando de migraciones (spec 01): escrito el 2026-12-15**; falta registrar la base de este equipo
   (`migrate --baseline=015`)
+- **Límite de intentos en login, registro, recuperar y reenviar: escrito el 2026-12-15** (429 `TOO_MANY_ATTEMPTS`). Falta aplicar la migración
+  `016` y verlo en el navegador. Antes de publicar detrás de un proxy, leer `docs/deuda.md`
 - **Propuesto, sin aprobar**: la "doble progresión" en el dominio y sugerencias con una API de IA detrás de un
   puerto (choca con "sin API externa" de Training)
 
@@ -153,7 +155,8 @@ src/
   Shared/
     Domain/           UUIDv7, DomainEventInterface, excepciones compartidas,
                       ExceptionContextInterface
-    Application/Port/ Mailer, EventDispatcher, TransactionManager, CookieManager
+    Application/Port/ Mailer, EventDispatcher, TransactionManager, CookieManager, AttemptLimiter
+    Application/RateLimit/ AttemptLimit, TooManyAttemptsException
     Infrastructure/   Http (Request, Response, HandlerExceptions, PayloadValidator,
                         CookieManager, excepciones HTTP)
                       Di (Container, ContainerConfig, SharedContainerConfig)
@@ -165,7 +168,7 @@ src/
                       repositorios (interfaces), servicios de dominio, eventos,
                       excepciones de dominio
     Application/      UseCase (uno por intención), Service (CreateUserService), DTO,
-                      Security (TokenGenerator/TokenValidator + excepciones)
+                      Security (TokenGenerator/TokenValidator + excepciones, AuthAttemptLimits)
     Infrastructure/   Controllers (uno por ruta), Persistence, Security (JWT, Argon2id),
                       EventListener, Router, Middleware, Di
   Training/
@@ -189,7 +192,7 @@ bin/cli.php           bootstrap CLI (seed-roles, create-admin, purge-expired-tok
 config/auth.php       rutas de las llaves RSA
 database/migrations/  SQL numerado (MySQL)
 frontend/             Auth/{Register,Login,Me,...} + Training/{Exercises,Routines,Workout,Stats}
-                      + shared/{api,toast,form-validations,logout,link-token,uuidv7}
+                      + shared/{api,toast,error-message,form-validations,logout,link-token,uuidv7}
 tests/frontend/       tests del front en Node (run.mjs + un .test.mjs por pieza)
 ```
 
@@ -238,7 +241,7 @@ Están en `docs/decisiones/`, un archivo por tema, con lo decidido, su precio ac
 | escribir o cambiar un caso de uso, transacciones o eventos | `docs/decisiones/aplicacion.md` |
 | añadir una excepción o un `code` | `docs/decisiones/errores.md` (la tabla de errores y el mapa por clase exacta) |
 | tocar `Request`, controllers, `PayloadValidator` o rutas | `docs/decisiones/http.md` |
-| tocar sesiones, roles o permisos | `docs/decisiones/autorizacion.md` |
+| tocar sesiones, roles, permisos o los límites de intentos | `docs/decisiones/autorizacion.md` |
 | tocar el contenedor de DI | `docs/decisiones/di.md` |
 | tocar `frontend/` | `docs/decisiones/frontend.md` |
 | escribir tests (PHP o Node) | `docs/decisiones/tests.md` |

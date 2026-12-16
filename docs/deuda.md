@@ -25,7 +25,24 @@ Movido de CLAUDE.md el 2026-12-14, sin cambios. Cada punto es un riesgo aceptado
   buzón (el aviso de cuenta existente al dueño real), así que es lenta y se nota. Se descartaron responder
   `BAD_CREDENTIALS` a una cuenta sin confirmar (mensaje engañoso para quien no confirmó) y una respuesta
   genérica en el login (cambia lo que ve cualquiera que se equivoca de contraseña). La defensa de verdad es
-  limitar las peticiones, que la app no tiene
+  limitar las peticiones: desde el 2026-12-15, 10 registros por hora y por ip
+- **Límite de intentos: la ip es `REMOTE_ADDR`** (2026-12-15). Detrás de un proxy inverso sería la del proxy y **todos los usuarios
+  compartirían los contadores por ip**: 30 logins cada 15 minutos para todo el sitio. Ajustarlo antes de publicar. No se lee
+  `X-Forwarded-For` porque el cliente puede inventarla; solo vale si la escribe un proxy de confianza. Una oficina con una sola ip
+  comparte cupo por lo mismo, y los logins correctos también lo gastan
+- **Límite de intentos: se puede dejar fuera a otra persona** (2026-12-15). Con unas 3 ip en una hora se gastan los 50 intentos de un
+  email y su dueño recibe 429 aunque acierte; con 3 peticiones se gasta el cupo de correos de una dirección. Es el precio de frenar a
+  quien ataca desde muchas ip. Dura como mucho una ventana
+- **Límite de intentos: insistir gasta otros cupos** (2026-12-15). Los correos que rechaza el límite por dirección suman también en el de la
+  ip, y un envío que falla porque el SMTP está caído cuenta igual. Cambiar la contraseña no borra el contador del login
+- **Límite de intentos: una ip bloqueada sigue creando filas** en `attempt_counters`, una por cada email distinto que pruebe, porque email +
+  ip se cuenta antes que la ip. Las borra `purge-expired-tokens`, así que conviene tener el cron puesto (2026-12-15)
+- **Pedir enlaces a la vez para la misma cuenta puede dar 500** (encontrado el 2026-12-15, ya pasaba antes): si la cuenta no tiene token
+  guardado, las transacciones que borran y guardan el token chocan (error 1213) en `PasswordRecovery` y
+  `ResendConfirmationAccountToken`. Solo ocurre con emails que tienen cuenta, así que ese 500 la delata. El límite lo hace más raro
+  (de 66 a 5 en 240 peticiones), pero no lo quita. Sin decidir
+- **Reenviar confirmación con el servidor caído** (encontrado el 2026-12-15, ya pasaba antes): sale el aviso, pero el formulario no vuelve,
+  porque la página lee `response.data` cuando es `null`; y ante un 500 no avisa. Sin decidir
 - **Copia del perfil compartida, token por pestaña**: si dos personas usan el mismo navegador a la vez en
   dos pestañas, una puede ver el perfil de la otra mientras sus peticiones salen con su propio token. Se
   aceptó a cambio de no guardar el token en `localStorage`

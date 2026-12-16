@@ -90,7 +90,8 @@ Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a 
   (`tests/Support/Database/fixtures/`), que se conecta a la base de tests con
   `TestDatabase::connectionForAChildProcess()`: el nombre le llega en `DB_TEST_NAME` y pasa el mismo seguro,
   sin pedir el turno ni reconstruir la base. El test espera a verlo parado en la lista de procesos de MySQL
-  antes de confirmar su propia transacción (2026-12-07)
+  antes de confirmar su propia transacción (2026-12-07). `AttemptLimiterTest` lanza doce procesos que empiezan a la misma hora: con máximo
+  5 pasan exactamente 5, y contar y poner a cero a la vez no da deadlocks (2026-12-15)
 - `error_log` se desvía dentro del método de test, no en `setUp()`: PHPUnit 12.5 lo desvía antes de cada
   test y pisa el de `setUp()`. Un test cuyo código escribe en el log sin desviarlo sale "risky"
 - La tabla de errores se prueba con una fila por excepción y una guarda que lee `HandlerExceptions::$code_map`:

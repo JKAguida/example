@@ -16,6 +16,7 @@ distintas determinó cuántas excepciones crear.
 | payload incompleto | 400 | INCOMPLETE_PAYLOAD (+ campos en `data`) |
 | valor inválido del cliente | 400 | INVALID_INPUT |
 | ruta no encontrada | 404 | NOT_FOUND |
+| demasiados intentos (login, registro, recuperar contraseña, reenviar confirmación) | 429 | TOO_MANY_ATTEMPTS (+ segundos de espera en `data.retryAfterSeconds`) |
 | ejercicio que no existe, ajeno o con el id mal escrito (Training) | 404 | NOT_FOUND (colapsados, como los tokens) |
 | nombre de ejercicio que el usuario ya usa (Training) | 409 | UNIQUE_EXCEPTION |
 | rutina que no existe, ajena o con el id mal escrito (Training) | 404 | NOT_FOUND |
@@ -47,5 +48,6 @@ Principios que sostienen esa tabla:
 - **El front actúa sobre el `code`, muestra el `msg`.** Ramificar leyendo texto no es contrato
 - `ExceptionContextInterface` (en `Shared/Domain/`): el handler pregunta *"¿traes contexto?"* sin
   conocer ninguna clase concreta. La **excepción** etiqueta sus datos (`['missingFields' => ...]`),
-  no el handler
+  no el handler. Admite listas de textos y, desde el 2026-12-15, números: los segundos de `TooManyAttemptsException`. Van en `data` y
+  no en la cabecera `Retry-After` porque `Response` no sabe mandar cabeceras y el front ya lee el cuerpo
 - Los adaptadores traducen las excepciones de sus librerías (`JWTVerify` no deja escapar Firebase)

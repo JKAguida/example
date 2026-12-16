@@ -4,6 +4,7 @@ namespace App\Shared\Infrastructure\Http;
 
 use App\Shared\Infrastructure\Http\Response;
 
+use App\Shared\Application\RateLimit\TooManyAttemptsException;
 use App\Shared\Domain\Exception\CorruptedPersistedDataException;
 use App\Shared\Domain\Exception\InvalidInputException;
 
@@ -46,6 +47,12 @@ final class HandlerExceptions {
             'status_code' => 400,
             'code' => 'INVALID_INPUT',
             'msg' => 'El valor recibido no es válido, ingrese un valor correcto.'
+        ],
+        // Lleva en `data` los segundos que hay que esperar (ExceptionContextInterface).
+        TooManyAttemptsException::class => [
+            'status_code' => 429,
+            'code' => 'TOO_MANY_ATTEMPTS',
+            'msg' => 'Demasiados intentos. Vuelve a intentarlo más tarde.'
         ],
         AccountNotVerifiedException::class => [
             'status_code' => 401,

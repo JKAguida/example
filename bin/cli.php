@@ -45,10 +45,11 @@ try {
             exit(0);
         case "purge-expired-tokens":
             // Para un cron (por ejemplo, una vez al día): borra las sesiones y los tokens de verificación
-            // caducados de todos los usuarios.
+            // caducados de todos los usuarios, y los contadores de intentos cuya ventana ya pasó.
             $purged = $container->get(PurgeExpiredTokens::class)->execute();
             echo "Sesiones caducadas borradas: ".$purged->sessions()."\n";
             echo "Tokens de verificación caducados borrados: ".$purged->verificationTokens()."\n";
+            echo "Contadores de intentos caducados borrados: ".$purged->attemptCounters()."\n";
             exit(0);
         case "migrate-status":
             // Solo consulta: no pregunta ni escribe en la base.

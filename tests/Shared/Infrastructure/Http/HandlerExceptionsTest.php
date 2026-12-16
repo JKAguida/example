@@ -11,6 +11,7 @@ use App\Auth\Domain\Exception\InvalidCredentialsException;
 use App\Auth\Domain\Exception\InvalidTokenException;
 use App\Auth\Domain\Exception\InvalidTokenTypeException;
 use App\Auth\Domain\Exception\TokenExpiredException;
+use App\Shared\Application\RateLimit\TooManyAttemptsException;
 use App\Shared\Domain\Exception\CorruptedPersistedDataException;
 use App\Shared\Domain\Exception\ExceptionContextInterface;
 use App\Shared\Domain\Exception\InvalidInputException;
@@ -68,6 +69,7 @@ use Throwable;
 #[UsesClass(RoutineNameAlreadyExistsException::class)]
 #[UsesClass(WorkoutInProgressConflictException::class)]
 #[UsesClass(WorkoutAlreadyFinishedException::class)]
+#[UsesClass(TooManyAttemptsException::class)]
 final class HandlerExceptionsTest extends TestCase
 {
     /** Mensaje que llevan las excepciones de estos tests: va al log y el cliente no debe leerlo nunca. */
@@ -196,6 +198,10 @@ final class HandlerExceptionsTest extends TestCase
                 new WorkoutAlreadyFinishedException($log), 409, 'WORKOUT_FINISHED',
                 'Esta sesión ya se terminó y no se puede continuar.',
             ],
+            'demasiados intentos' => [
+                new TooManyAttemptsException($log, 60), 429, 'TOO_MANY_ATTEMPTS',
+                'Demasiados intentos. Vuelve a intentarlo más tarde.',
+            ],
             'dato corrupto' => [
                 new CorruptedPersistedDataException($log), 500, 'CORRUPTED_DATA',
                 self::INTERNAL_ERROR,
@@ -227,6 +233,16 @@ final class HandlerExceptionsTest extends TestCase
         sort($registered);
         sort($tested);
         self::assertSame($registered, $tested);
+    }
+
+    /** Un número, no un texto: el front calcula los minutos con él. */
+    #[Test]
+    public function too_many_attempts_sends_the_seconds_to_wait_in_data(): void
+    {
+        $handled = self::handle(new TooManyAttemptsException('login: ip', 754));
+
+        self::assertSame(['retryAfterSeconds' => 754], $handled['envelope']['data']);
+        self::assertStringContainsString('login: ip', $handled['log']);
     }
 
     /**

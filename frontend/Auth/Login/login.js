@@ -1,6 +1,7 @@
 import { validations, validateField } from "../../shared/form-validations.js";
 import { fetchAPI, hasSession, ACCESS_TOKEN_KEY, clearProfileCached } from "../../shared/api.js";
 import { toast } from "../../shared/toast.js";
+import { errorMessage } from "../../shared/error-message.js";
 
 window.document.addEventListener('DOMContentLoaded', init);
 
@@ -63,7 +64,7 @@ function handleSubmit() {
         }
 
         if (!response.ok && response.status) {
-            toast(null, 'error', response.data.msg);
+            toast(null, 'error', errorMessage(response.data));
             if (response.data.code === 'NOT_VERIFIED') {
                 if(!window.document.getElementById("btn-resend-email")){
                     const link = document.createElement('a');

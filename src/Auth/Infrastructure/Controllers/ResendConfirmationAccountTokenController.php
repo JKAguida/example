@@ -2,6 +2,7 @@
 
 namespace App\Auth\Infrastructure\Controllers;
 
+use App\Auth\Application\DTO\ResendConfirmationRequestDTO;
 use App\Auth\Application\UseCase\ResendConfirmationAccountToken;
 use App\Shared\Infrastructure\Http\Response;
 use App\Shared\Infrastructure\Http\PayloadValidator;
@@ -19,7 +20,7 @@ final class ResendConfirmationAccountTokenController implements HandlerInterface
         $data = $this->req->body();
         PayloadValidator::validate($data,['email']);
 
-        $this->useCase->execute($data['email']);
+        $this->useCase->execute(new ResendConfirmationRequestDTO($data['email'], $this->req->ip()));
         $response = new Response(
             msg:"Si los datos son correctos, recibirás un email para que confirmes tu cuenta"
         );

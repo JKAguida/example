@@ -6,6 +6,7 @@ namespace Tests\Auth\Infrastructure\Controllers;
 
 use App\Auth\Application\DTO\LoginRequestDTO;
 use App\Auth\Application\DTO\LoginResponseDTO;
+use App\Auth\Application\Security\AuthAttemptLimits;
 use App\Auth\Application\UseCase\Login;
 use App\Auth\Domain\Entity\RefreshToken;
 use App\Auth\Domain\Entity\User;
@@ -20,6 +21,8 @@ use App\Auth\Domain\ValueObject\TokenValue;
 use App\Auth\Domain\ValueObject\UserId;
 use App\Auth\Domain\ValueObject\UserName;
 use App\Auth\Infrastructure\Controllers\LoginController;
+use App\Shared\Application\RateLimit\AttemptLimit;
+use App\Shared\Application\RateLimit\TooManyAttemptsException;
 use App\Shared\Domain\Exception\InvalidInputException;
 use App\Shared\Domain\ValueObject\UUIDv7;
 use App\Shared\Infrastructure\Http\Exception\IncompletePayloadException;
@@ -38,6 +41,7 @@ use Tests\Doubles\Auth\Domain\Repository\InMemoryRefreshTokenRepository;
 use Tests\Doubles\Auth\Domain\Repository\InMemoryUserRepository;
 use Tests\Doubles\Auth\Domain\Service\FakePasswordHash;
 use Tests\Doubles\Shared\Application\Port\CookieManagerSpy;
+use Tests\Doubles\Shared\Application\Port\InMemoryAttemptLimiter;
 use Tests\Doubles\Shared\Application\Port\TransactionManagerSpy;
 
 /**
@@ -70,6 +74,9 @@ use Tests\Doubles\Shared\Application\Port\TransactionManagerSpy;
 #[UsesClass(Response::class)]
 #[UsesClass(PayloadValidator::class)]
 #[UsesClass(IncompletePayloadException::class)]
+#[UsesClass(AuthAttemptLimits::class)]
+#[UsesClass(AttemptLimit::class)]
+#[UsesClass(TooManyAttemptsException::class)]
 final class LoginControllerTest extends TestCase
 {
     use RunsControllers;
@@ -85,6 +92,7 @@ final class LoginControllerTest extends TestCase
     private InMemoryUserRepository $users;
     private InMemoryRefreshTokenRepository $sessions;
     private CookieManagerSpy $cookies;
+    private InMemoryAttemptLimiter $limiter;
 
     protected function setUp(): void
     {
@@ -93,6 +101,7 @@ final class LoginControllerTest extends TestCase
         $this->users = new InMemoryUserRepository();
         $this->sessions = new InMemoryRefreshTokenRepository();
         $this->cookies = new CookieManagerSpy();
+        $this->limiter = new InMemoryAttemptLimiter();
     }
 
     /** El status que deja el controller es estado global del proceso: no se le deja puesto a la clase siguiente. */
@@ -218,6 +227,22 @@ final class LoginControllerTest extends TestCase
         self::assertSame(0, $this->sessions->count());
     }
 
+    /** Tampoco atrapa el límite de intentos (429 TOO_MANY_ATTEMPTS), que se cuenta con la ip de la petición. */
+    #[Test]
+    public function too_many_attempts_come_out_as_the_exception_of_the_use_case(): void
+    {
+        $this->storeUser();
+        for ($i = 0; $i < 5; $i++) {
+            $this->failureOf($this->request(['email' => self::EMAIL, 'rawPassword' => 'otra contraseña distinta']));
+        }
+
+        $error = $this->failureOf($this->request(['email' => self::EMAIL, 'rawPassword' => self::PASSWORD]));
+
+        self::assertInstanceOf(TooManyAttemptsException::class, $error);
+        self::assertSame(5, $this->limiter->attemptsOf(AuthAttemptLimits::loginByIp(self::IP)));
+        self::assertSame(0, $this->sessions->count());
+    }
+
     /**
      * Un campo que llega con otro tipo JSON (una lista o un objeto donde va un texto) es culpa del cliente:
      * 400 INVALID_INPUT, lo rechaza PayloadValidator. Hasta el 2026-12-07 pasaba la validación, el DTO pedía
@@ -249,6 +274,7 @@ final class LoginControllerTest extends TestCase
             $this->sessions,
             new TransactionManagerSpy(),
             $this->cookies,
+            $this->limiter,
         );
 
         return new LoginController($login, $request);

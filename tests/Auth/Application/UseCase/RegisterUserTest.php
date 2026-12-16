@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Auth\Application\UseCase;
 
 use App\Auth\Application\DTO\RegisterUserRequestDTO;
+use App\Auth\Application\Security\AuthAttemptLimits;
 use App\Auth\Application\Service\CreateUserService;
 use App\Auth\Application\UseCase\RegisterUser;
 use App\Auth\Domain\Entity\Role;
@@ -26,6 +27,8 @@ use App\Auth\Domain\ValueObject\TokenType;
 use App\Auth\Domain\ValueObject\TokenValue;
 use App\Auth\Domain\ValueObject\UserId;
 use App\Auth\Domain\ValueObject\UserName;
+use App\Shared\Application\RateLimit\AttemptLimit;
+use App\Shared\Application\RateLimit\TooManyAttemptsException;
 use App\Shared\Domain\Event\DomainEventInterface;
 use App\Shared\Domain\Exception\InvalidInputException;
 use App\Shared\Domain\ValueObject\UUIDv7;
@@ -43,6 +46,7 @@ use Tests\Doubles\Auth\Domain\Repository\InMemoryUserRoleRepository;
 use Tests\Doubles\Auth\Domain\Repository\InMemoryVerificationTokenRepository;
 use Tests\Doubles\Auth\Domain\Service\FakePasswordHash;
 use Tests\Doubles\Shared\Application\Port\EventDispatcherSpy;
+use Tests\Doubles\Shared\Application\Port\InMemoryAttemptLimiter;
 use Tests\Doubles\Shared\Application\Port\TransactionManagerSpy;
 
 /**
@@ -55,9 +59,15 @@ use Tests\Doubles\Shared\Application\Port\TransactionManagerSpy;
  * nada y avisa a la cuenta que ya existía con el evento RegistrationAttemptedWithExistingEmail, del que
  * sale un correo. Quien intenta registrarse recibe la misma respuesta en los dos casos. El alta por un
  * admin y el CLI sí conservan el error (RegisterUserWithRoleTest, CreateAdminUserTest).
+ *
+ * También limita los intentos, por ip y por dirección, porque cada registro manda un correo. Cuenta antes de
+ * mirar si el email tiene cuenta: el rechazo llega igual en los dos casos.
  */
 #[CoversClass(RegisterUser::class)]
 #[UsesClass(CreateUserService::class)]
+#[UsesClass(AuthAttemptLimits::class)]
+#[UsesClass(AttemptLimit::class)]
+#[UsesClass(TooManyAttemptsException::class)]
 #[UsesClass(RegisterUserRequestDTO::class)]
 #[UsesClass(VerifyEmailExist::class)]
 #[UsesClass(User::class)]
@@ -80,6 +90,7 @@ final class RegisterUserTest extends TestCase
 {
     private const NAME = 'Ana María';
     private const EMAIL = 'ana@example.com';
+    private const IP = '203.0.113.7';
 
     /** La cuenta que ya existía cuando alguien intenta registrarse con su email. Su nombre no es NAME. */
     private const EXISTING_ID = '019aff3e-5a1b-7c2d-8e3f-4a5b6c7d8e9f';
@@ -92,6 +103,7 @@ final class RegisterUserTest extends TestCase
     private InMemoryVerificationTokenRepository $tokens;
     private TransactionManagerSpy $transaction;
     private EventDispatcherSpy $events;
+    private InMemoryAttemptLimiter $limiter;
 
     /** Los roles del sistema ya están guardados, como después de `seed-roles`. */
     protected function setUp(): void
@@ -104,6 +116,7 @@ final class RegisterUserTest extends TestCase
         $this->userRoles = new InMemoryUserRoleRepository($this->roles);
         $this->transaction = new TransactionManagerSpy();
         $this->events = new EventDispatcherSpy();
+        $this->limiter = new InMemoryAttemptLimiter();
     }
 
     #[Test]
@@ -239,12 +252,12 @@ final class RegisterUserTest extends TestCase
     }
 
     #[Test]
-    public function invalid_data_is_rejected_rolled_back_and_not_announced(): void
+    public function invalid_data_is_rejected_without_opening_a_transaction_or_announcing(): void
     {
         $error = $this->failureOfRegister(self::dto(email: 'ana.example.com'));
 
         self::assertInstanceOf(InvalidInputException::class, $error);
-        self::assertSame(['begin', 'rollback'], $this->transaction->calls());
+        self::assertSame([], $this->transaction->calls());
         self::assertSame([], $this->events->dispatched());
     }
 
@@ -267,7 +280,7 @@ final class RegisterUserTest extends TestCase
         self::assertInstanceOf(InvalidInputException::class, $withoutAccount);
         self::assertInstanceOf(InvalidInputException::class, $withAccount);
         self::assertSame($withoutAccount->getMessage(), $withAccount->getMessage());
-        self::assertSame(['begin', 'rollback'], $this->transaction->calls());
+        self::assertSame([], $this->transaction->calls());
         self::assertSame([], $this->events->dispatched(), 'ni aviso de registro ni aviso a la cuenta existente');
     }
 
@@ -394,9 +407,171 @@ final class RegisterUserTest extends TestCase
         self::assertSame([], $this->events->dispatched());
     }
 
+    /**
+     * Tres registros por dirección cada media hora. Si el rechazo llegara antes o después según haya cuenta,
+     * bastaría con contar respuestas para saber qué emails están registrados.
+     */
+    #[Test]
+    public function the_fourth_attempt_with_an_address_is_rejected_the_same_with_and_without_an_account(): void
+    {
+        $withoutAccount = $this->outcomesOfRegistering(5);
+
+        $this->setUp();
+        $this->storeAccount();
+        $withAccount = $this->outcomesOfRegistering(5);
+
+        self::assertSame(
+            ['registrado', 'registrado', 'registrado', 'registro: email', 'registro: email'],
+            $withoutAccount,
+        );
+        self::assertSame($withoutAccount, $withAccount);
+    }
+
+    /** Ni cuenta, ni transacción, ni evento (del que saldría un correo). */
+    #[Test]
+    #[DataProvider('exhaustedLimits')]
+    public function past_a_limit_nothing_is_created_or_announced(AttemptLimit $limit): void
+    {
+        $writes = $this->logWrites();
+        $this->exhaust($limit);
+
+        $error = $this->failureOfRegister(self::dto());
+
+        self::assertInstanceOf(TooManyAttemptsException::class, $error);
+        self::assertSame([], $writes->getArrayCopy());
+        self::assertSame([], $this->transaction->calls());
+        self::assertSame([], $this->events->dispatched());
+    }
+
+    /** @return iterable<string, array{AttemptLimit}> */
+    public static function exhaustedLimits(): iterable
+    {
+        yield 'el de la ip' => [AuthAttemptLimits::emailsByIp(self::IP)];
+        yield 'el de la dirección' => [AuthAttemptLimits::registrationByEmail(Email::create(self::EMAIL))];
+    }
+
+    /** Cambiar de dirección no evita el límite: cada registro manda un correo a alguien. */
+    #[Test]
+    public function one_ip_registers_ten_addresses_and_not_an_eleventh(): void
+    {
+        foreach (range(1, 10) as $i) {
+            $this->register(self::dto(email: "persona$i@example.com"));
+        }
+
+        $error = $this->failureOfRegister(self::dto());
+
+        self::assertInstanceOf(TooManyAttemptsException::class, $error);
+        self::assertCount(10, $this->events->dispatched());
+        self::assertNull($this->users->findByEmail(Email::create(self::EMAIL)));
+    }
+
+    /** Si contara, una ip ya bloqueada podría seguir gastando el cupo de direcciones ajenas. */
+    #[Test]
+    public function a_blocked_ip_does_not_use_up_the_attempts_of_the_address(): void
+    {
+        $this->exhaust(AuthAttemptLimits::emailsByIp(self::IP));
+
+        $this->failureOfRegister(self::dto());
+
+        self::assertSame(0, $this->limiter->attemptsOf(AuthAttemptLimits::registrationByEmail(Email::create(self::EMAIL))));
+    }
+
+    /** Dentro de la transacción, el rollback de un email que ya tiene cuenta desharía la cuenta de intentos. */
+    #[Test]
+    public function the_attempt_is_counted_before_opening_the_transaction(): void
+    {
+        $limiter = new class($this->transaction) extends InMemoryAttemptLimiter {
+            /** @var ?list<string> null si no se contó nada */
+            public ?array $transactionWhenCounted = null;
+
+            public function __construct(private readonly TransactionManagerSpy $transaction)
+            {
+            }
+
+            public function hit(AttemptLimit ...$limits): void
+            {
+                $this->transactionWhenCounted = $this->transaction->calls();
+                parent::hit(...$limits);
+            }
+        };
+        $this->limiter = $limiter;
+
+        $this->register();
+
+        self::assertSame([], $limiter->transactionWhenCounted);
+    }
+
+    /** Buscar la cuenta antes de rechazar haría que el tiempo del 429 dependiera de si existe. */
+    #[Test]
+    public function past_the_limit_the_account_is_not_even_looked_up(): void
+    {
+        $this->users = new class extends InMemoryUserRepository {
+            public function findByEmail(Email $email): ?User
+            {
+                throw new RuntimeException('se buscó la cuenta');
+            }
+        };
+        $this->exhaust(AuthAttemptLimits::registrationByEmail(Email::create(self::EMAIL)));
+
+        self::assertInstanceOf(TooManyAttemptsException::class, $this->failureOfRegister(self::dto()));
+    }
+
+    /** Equivocarse al rellenar el formulario no manda ningún correo: no gasta cupo. */
+    #[Test]
+    #[DataProvider('invalidDataWithAValidEmail')]
+    #[DataProvider('invalidEmail')]
+    public function invalid_data_does_not_count_as_an_attempt(RegisterUserRequestDTO $data): void
+    {
+        $error = $this->failureOfRegister($data);
+
+        self::assertInstanceOf(InvalidInputException::class, $error);
+        self::assertSame(0, $this->limiter->attemptsOf(AuthAttemptLimits::emailsByIp(self::IP)));
+        self::assertSame(0, $this->limiter->attemptsOf(AuthAttemptLimits::registrationByEmail(Email::create(self::EMAIL))));
+    }
+
+    /** @return iterable<string, array{RegisterUserRequestDTO}> */
+    public static function invalidEmail(): iterable
+    {
+        yield 'email sin arroba' => [self::dto(email: 'ana.example.com')];
+    }
+
+    /**
+     * El caso de uso valida lo mismo que CreateUserService, y en el mismo orden: con varios campos mal, el
+     * error es el que ya daba el alta.
+     */
+    #[Test]
+    #[DataProvider('severalInvalidFields')]
+    public function with_several_invalid_fields_the_error_is_the_one_of_the_account_creation(
+        RegisterUserRequestDTO $data,
+    ): void {
+        $expected = null;
+        try {
+            $this->createUserService()->execute($data);
+        } catch (InvalidInputException $e) {
+            $expected = $e->getMessage();
+        }
+
+        self::assertNotNull($expected);
+        self::assertSame($expected, $this->failureOfRegister($data)->getMessage());
+    }
+
+    /** @return iterable<string, array{RegisterUserRequestDTO}> */
+    public static function severalInvalidFields(): iterable
+    {
+        yield 'nombre y apellido' => [self::dto(userName: 'A', lastName: 'B')];
+        yield 'apellido y email' => [self::dto(lastName: 'B', email: 'ana.example.com')];
+        yield 'email y contraseña' => [self::dto(email: 'ana.example.com', rawPassword: '1234567')];
+    }
+
     private function register(?RegisterUserRequestDTO $data = null): void
     {
-        $createUser = new CreateUserService(
+        (new RegisterUser($this->createUserService(), $this->users, $this->events, $this->transaction, $this->limiter))
+            ->execute($data ?? self::dto(), self::IP);
+    }
+
+    private function createUserService(): CreateUserService
+    {
+        return new CreateUserService(
             $this->users,
             $this->roles,
             $this->userRoles,
@@ -404,8 +579,34 @@ final class RegisterUserTest extends TestCase
             new FakePasswordHash(),
             new VerifyEmailExist($this->users),
         );
+    }
 
-        (new RegisterUser($createUser, $this->users, $this->events, $this->transaction))->execute($data ?? self::dto());
+    /** Gasta los intentos de ese límite: el siguiente ya no cabe. */
+    private function exhaust(AttemptLimit $limit): void
+    {
+        for ($i = 0; $i < $limit->maxAttempts(); $i++) {
+            $this->limiter->hit($limit);
+        }
+    }
+
+    /**
+     * Lo que ve quien se registra varias veces seguidas con el mismo email.
+     *
+     * @return list<string> "registrado" o el nombre del límite superado, en orden
+     */
+    private function outcomesOfRegistering(int $times): array
+    {
+        $outcomes = [];
+        for ($i = 0; $i < $times; $i++) {
+            try {
+                $this->register();
+                $outcomes[] = 'registrado';
+            } catch (TooManyAttemptsException $e) {
+                $outcomes[] = str_replace('Límite de intentos superado: ', '', $e->getMessage());
+            }
+        }
+
+        return $outcomes;
     }
 
     private function failureOfRegister(RegisterUserRequestDTO $data): \Throwable

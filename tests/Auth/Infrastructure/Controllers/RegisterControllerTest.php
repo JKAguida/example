@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Auth\Infrastructure\Controllers;
 
 use App\Auth\Application\DTO\RegisterUserRequestDTO;
+use App\Auth\Application\Security\AuthAttemptLimits;
 use App\Auth\Application\Service\CreateUserService;
 use App\Auth\Application\UseCase\RegisterUser;
 use App\Auth\Domain\Entity\Role;
@@ -25,6 +26,8 @@ use App\Auth\Domain\ValueObject\TokenValue;
 use App\Auth\Domain\ValueObject\UserId;
 use App\Auth\Domain\ValueObject\UserName;
 use App\Auth\Infrastructure\Controllers\RegisterController;
+use App\Shared\Application\RateLimit\AttemptLimit;
+use App\Shared\Application\RateLimit\TooManyAttemptsException;
 use App\Shared\Domain\Exception\InvalidInputException;
 use App\Shared\Domain\ValueObject\UUIDv7;
 use App\Shared\Infrastructure\Http\Exception\IncompletePayloadException;
@@ -43,6 +46,7 @@ use Tests\Doubles\Auth\Domain\Repository\InMemoryUserRoleRepository;
 use Tests\Doubles\Auth\Domain\Repository\InMemoryVerificationTokenRepository;
 use Tests\Doubles\Auth\Domain\Service\FakePasswordHash;
 use Tests\Doubles\Shared\Application\Port\EventDispatcherSpy;
+use Tests\Doubles\Shared\Application\Port\InMemoryAttemptLimiter;
 use Tests\Doubles\Shared\Application\Port\TransactionManagerSpy;
 
 /**
@@ -56,6 +60,9 @@ use Tests\Doubles\Shared\Application\Port\TransactionManagerSpy;
 #[CoversClass(RegisterController::class)]
 #[UsesClass(RegisterUser::class)]
 #[UsesClass(CreateUserService::class)]
+#[UsesClass(AuthAttemptLimits::class)]
+#[UsesClass(AttemptLimit::class)]
+#[UsesClass(TooManyAttemptsException::class)]
 #[UsesClass(RegisterUserRequestDTO::class)]
 #[UsesClass(VerifyEmailExist::class)]
 #[UsesClass(User::class)]
@@ -83,6 +90,7 @@ final class RegisterControllerTest extends TestCase
     use RunsControllers;
 
     private const EMAIL = 'ana@example.com';
+    private const IP = '203.0.113.7';
     private const FIELDS = ['userName', 'lastName', 'email', 'rawPassword'];
 
     private InMemoryUserRepository $users;
@@ -91,6 +99,7 @@ final class RegisterControllerTest extends TestCase
     private InMemoryVerificationTokenRepository $tokens;
     private TransactionManagerSpy $transaction;
     private EventDispatcherSpy $events;
+    private InMemoryAttemptLimiter $limiter;
 
     /** Los roles del sistema ya están guardados, como después de `seed-roles`. */
     protected function setUp(): void
@@ -102,6 +111,7 @@ final class RegisterControllerTest extends TestCase
         $this->userRoles = new InMemoryUserRoleRepository($this->roles);
         $this->transaction = new TransactionManagerSpy();
         $this->events = new EventDispatcherSpy();
+        $this->limiter = new InMemoryAttemptLimiter();
         $this->startCapturing();
     }
 
@@ -202,6 +212,30 @@ final class RegisterControllerTest extends TestCase
         self::assertInstanceOf(InvalidInputException::class, $error);
     }
 
+    /** Con otra ip, o con una fija, el límite frenaría a quien no es o a todos a la vez. */
+    #[Test]
+    public function the_attempt_is_counted_for_the_ip_of_the_request(): void
+    {
+        $this->post(self::payload());
+
+        self::assertSame(1, $this->limiter->attemptsOf(AuthAttemptLimits::emailsByIp(self::IP)));
+    }
+
+    /** El controller no captura el límite superado: del 429 se encarga el manejador. */
+    #[Test]
+    public function past_the_limit_the_error_goes_up_and_nothing_is_answered(): void
+    {
+        foreach (range(1, 3) as $ignored) {
+            $this->post(self::payload());
+        }
+
+        $this->startCapturing();
+        $error = $this->failureOfPost(self::payload());
+
+        self::assertInstanceOf(TooManyAttemptsException::class, $error);
+        $this->assertNothingWasSent();
+    }
+
     /**
      * Hace la petición como la haría el bootstrap y devuelve lo que saldría por HTTP. El estado vuelve a
      * empezar en cada petición para que no se quede el de la anterior.
@@ -236,8 +270,8 @@ final class RegisterControllerTest extends TestCase
         );
 
         return new RegisterController(
-            new RegisterUser($createUser, $this->users, $this->events, $this->transaction),
-            Request::reconstitute('POST', '/auth/register', $body, [], '203.0.113.7', null, 'PHPUnit'),
+            new RegisterUser($createUser, $this->users, $this->events, $this->transaction, $this->limiter),
+            Request::reconstitute('POST', '/auth/register', $body, [], self::IP, null, 'PHPUnit'),
         );
     }
 
