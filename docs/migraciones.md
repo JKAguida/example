@@ -1,6 +1,30 @@
 # Migraciones
 
-Movido de CLAUDE.md el 2026-12-14, sin cambios. Se aplican a mano, en orden numérico, sobre MySQL. Al añadir una migración, su nota va aquí.
+Movido de CLAUDE.md el 2026-12-14. Desde el 2026-12-15 se consultan y se aplican con `bin/cli.php` (spec `specs/01-migrate-command.md`;
+el porqué, en `docs/decisiones/infraestructura.md`). Al añadir una migración, su nota va aquí.
+
+## Cómo se usan
+
+```bash
+php bin/cli.php migrate-status                # qué hay aplicado y qué falta; no escribe en la base
+php bin/cli.php migrate                       # pregunta por cada pendiente, en orden; necesita una terminal
+php bin/cli.php migrate --baseline=NNN        # una vez, en una base que ya existía: registra hasta NNN sin ejecutar nada
+php bin/cli.php migrate --mark-applied=NNN    # resuelve una incompleta: la terminaste a mano
+php bin/cli.php migrate --mark-pending=NNN    # resuelve una incompleta: deshiciste a mano lo que se hizo
+```
+
+- **Equipo nuevo, base vacía**: `migrate` y aceptar todas. No hace falta SMTP ni `--baseline`
+- **Base que ya tenía tablas** (aplicadas a mano): mirar cuál fue la última aplicada y registrarla con `--baseline`. El comando no
+  puede comprobar el número. Si se puso uno demasiado alto: `DROP TABLE schema_migrations` y repetirlo
+- **Antes de aplicar, copia de seguridad** con `mysqldump`: el comando no la hace
+- **Una saltada sigue pendiente** y se vuelve a preguntar por ella. Antes de aplicarla más tarde, fuera de orden, leer su nota aquí abajo
+- **Una que falla queda incompleta** y bloquea las demás. MySQL no deshace un `CREATE` ni un `ALTER`: revisar qué llegó a hacerse y
+  elegir `--mark-applied` o `--mark-pending`
+- **Archivo nuevo**: `NNN_descripcion.sql`, con tres cifras y un número que no exista. Si cambia la sesión de MySQL (`SET time_zone`),
+  que la restaure: las siguientes usan la misma conexión
+- **En la base de este equipo** las quince están aplicadas, pero sin registrar todavía: falta ejecutar una vez `migrate --baseline=015`
+
+## Qué hace cada una
 
 - **Migración `006`** (2026-12-07): añade `rotatedAt` a `refresh_tokens`. Sin ella el login y el refresh dan
   500. Aplicada en la base de este equipo el 2026-12-07

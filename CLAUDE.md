@@ -54,12 +54,12 @@ error recurrentes. Sirve como contexto, ya no como regla
 
 ## Comandos
 
-No hay build ni runner de migraciones. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07): el
+No hay build. Verificación automática: PHPStan y PHPUnit (desde 2026-12-07): el
 dominio (value objects y entidades), los quince casos de uso de Auth, `CreateUserService`, los cinco
 repositorios de MySQL y `TransactionManager`, la capa HTTP (`Request`, `Response`, `PayloadValidator`,
 `HandlerExceptions`, `CookieManager`, `CORSMiddleware`, routers, `CheckAuthMiddleware` y los doce
 controllers), los cuatro listeners de correo, el mensaje que
-arma `SmtpMailer` y `PasswordHash`. De Training (desde el 2026-12-07): su dominio, sus quince casos de uso
+arma `SmtpMailer`, `PasswordHash` y las migraciones (`Migrator` y lo que usa). De Training (desde el 2026-12-07): su dominio, sus quince casos de uso
 (ejercicios, rutinas, sesiones, sesión en curso, estadísticas y progreso) con `RoutineEntriesOfOwner` y `MarkedSetsFromRequest`,
 `ExerciseRepository`, `RoutineRepository`, `WorkoutRepository`, `WorkoutInProgressRepository`, `TrainingRouter` y sus quince
 controllers. Del front, en Node (`composer test-frontend`): el
@@ -89,6 +89,8 @@ php -S localhost:3000 -t frontend   # front estático (sirve cualquier servidor 
 php bin/cli.php seed-roles          # antes de crear cualquier usuario; se puede repetir (guarda los que faltan)
 php bin/cli.php create-admin        # interactivo
 php bin/cli.php purge-expired-tokens   # para un cron (p. ej. diario): borra sesiones y tokens caducados
+php bin/cli.php migrate-status      # qué migraciones están aplicadas; no escribe en la base
+php bin/cli.php migrate             # pregunta por cada pendiente; opciones en docs/migraciones.md
 ```
 
 Puesta en marcha en un equipo nuevo (PHP ≥ 8.1 por enums y `readonly`; aquí corre 8.3):
@@ -102,7 +104,8 @@ openssl pkey -in src/Auth/Infrastructure/Security/keys/private.pem -pubout \
 chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
 ```
 
-- Las migraciones de `database/migrations/` se aplican a mano, en orden numérico, sobre MySQL
+- Las migraciones de `database/migrations/` se aplican con `migrate`, que pregunta una por una. En una base que ya tenía tablas,
+  antes hay que registrar lo aplicado con `migrate --baseline=NNN`. La copia de seguridad (`mysqldump`) sigue siendo manual
 - Usar `localhost`, no `127.0.0.1`: CORS compara el origen contra `ORIGIN_ONE` de forma exacta, y los
   enlaces de los correos se arman con ese mismo valor
 - `create-admin` pasa por el mismo flujo que el registro: la cuenta nace sin verificar y manda el correo de
@@ -126,7 +129,7 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
 
 ---
 
-## Estado (resumen al 2026-12-14; la bitácora completa, con qué se probó en cada cambio, en `docs/estado.md`)
+## Estado (resumen al 2026-12-15; la bitácora completa, con qué se probó en cada cambio, en `docs/estado.md`)
 
 - **Auth: terminado**, con front de punta a punta. Casos de uso, repositorios, capa HTTP y listeners con tests
 - **Training: entregas 1 a 10 y 11a-11c escritas**: ejercicios, rutinas, entrenar una rutina, unilaterales,
@@ -136,7 +139,8 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   páginas de Training (entrenar en el móvil, estadísticas y gráficas, la sesión en curso entre dos
   dispositivos), confirmar la cuenta y recuperar la contraseña, el candado del refresh entre pestañas y un
   correo real (UTF-8, STARTTLS)
-- **Pospuesto por el usuario**: un comando `migrate` en `bin/cli.php`
+- **Comando de migraciones (spec 01): escrito el 2026-12-15**, falta la revisión del usuario y registrar la base de este equipo
+  (`migrate --baseline=015`)
 - **Propuesto, sin aprobar**: la "doble progresión" en el dominio y sugerencias con una API de IA detrás de un
   puerto (choca con "sin API externa" de Training)
 
@@ -181,7 +185,7 @@ src/
                       WorkoutInProgressJson), Persistence, Router, Di
 
 public/index.php      bootstrap HTTP
-bin/cli.php           bootstrap CLI (seed-roles, create-admin, purge-expired-tokens)
+bin/cli.php           bootstrap CLI (seed-roles, create-admin, purge-expired-tokens, migrate-status, migrate)
 config/auth.php       rutas de las llaves RSA
 database/migrations/  SQL numerado (MySQL)
 frontend/             Auth/{Register,Login,Me,...} + Training/{Exercises,Routines,Workout,Stats}
@@ -213,8 +217,8 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
 - `Router::$routers`: prefijo de URL → clase del router
 - `ContainerConfig::create()`: llamada al `register()` de su config de DI
 - `HandlerExceptions::$code_map`: sus excepciones (ver la nota bajo la tabla de errores, en `docs/decisiones/errores.md`)
-- `public/index.php`: sus `addListener()`. También `bin/cli.php` si un comando dispara el evento (hoy solo
-  registra `UserRegistered`)
+- `public/index.php`: sus `addListener()`. También `bin/cli.php` si un comando dispara el evento, dentro de
+  su `case` y no en el arranque (hoy solo `create-admin`, con `UserRegistered`)
 - `database/migrations/`: siguiente número
 - `phpunit.xml`: sus carpetas `tests/<Contexto>/Domain` en la suite `domain`, `Application` en
   `application` e `Infrastructure` en `integration`; y `RouterTest::knownRoutes()`: un caso con una ruta suya

@@ -94,3 +94,22 @@ Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a 
   fila que recorre, también las sesiones que otra petición está renovando (decidido el 2026-12-07)
 - Experimento planeado: MySQL en un equipo y PostgreSQL en otro. Nota: las migraciones **ya no son
   portables** (`ENGINE=InnoDB`, `UNIQUE KEY`) — la arquitectura aísla el dominio, no el SQL
+- **Migraciones con `migrate-status` y `migrate`** (`Shared/Infrastructure/Persistence/Migration/`; decidido por el usuario en
+  `specs/01-migrate-command.md`, escrito el 2026-12-15). Lo aplicado se guarda en `schema_migrations`, que crea el propio comando:
+  - **Sin caso de uso ni puertos**: archivos SQL y tablas son detalle técnico, sin regla de negocio. `bin/cli.php` solo lee argumentos,
+    pregunta e imprime; las reglas están en `Migrator`. Precio: se prueba contra MySQL, sin fakes
+  - **Una base que ya existía se marca a mano** con `--baseline=NNN`. Se descartaron deducirlo del esquema (la `007` solo cambia datos) y
+    dar todas por aplicadas (un equipo atrasado se saltaría migraciones en silencio). `schema_migrations` no cuenta como tabla al
+    decidir si la base está vacía: si falla la primera migración y se devuelve a pendiente, la base sigue vacía
+  - **Se pregunta por cada una** y saltarla pide una segunda confirmación. La saltada sigue pendiente, sin otro estado. Sin terminal se
+    niega: un `echo y |` no puede decidir
+  - **La fila se guarda antes de ejecutar, como incompleta**. Si el SQL falla o el proceso muere, consta que se empezó y nada más se
+    aplica hasta resolverla. Se descartó reintentar sola: puede chocar con lo ya creado o mover otra vez las fechas de la `007`. No hay
+    transacción alrededor del SQL porque MySQL confirma solo cada `CREATE` y `ALTER`
+  - **Un archivo modificado después de registrarse avisa y no bloquea** (SHA-256). Precio: corregir un comentario también avisa
+  - **El SQL se ejecuta con `query()` y se recorren todos los resultados**, no con `exec()`: un `SELECT` deja filas por leer y MySQL rechaza
+    la consulta siguiente, así que la migración terminaba y quedaba incompleta
+  - `TestDatabase` comparte solo el listado (`MigrationDirectory`): un fallo al registrar o aplicar no tumba los demás tests
+  - `--mark-applied` se niega si el archivo ya no existe (no hay checksum que guardar); `--mark-pending` no lo necesita (decidido el 2026-12-15)
+- **El listener del correo se registra solo en `create-admin`**, al principio de su `case`: construirlo exige las variables SMTP, y los demás
+  comandos tienen que funcionar sin ellas. Sin SMTP, `create-admin` falla antes de preguntar nada (2026-12-15)

@@ -39,3 +39,6 @@ Movido de CLAUDE.md el 2026-12-14, sin cambios. Cada punto es un riesgo aceptado
 - **El cliente HTTP conoce una ruta**: el caso especial de `/auth/me` en `fetchAPI` existe porque
   "no traes access token" y "tu enlace de verificación no vale" comparten `code`. La salida limpia es un
   `code` propio para "no autenticado" en el middleware
+- **`TestDatabase` ejecuta las migraciones con `exec()`** (2026-12-15): si una lleva un `SELECT`, puede dejar filas sin leer y la siguiente
+  falla con el error 2014, que nombra a la migración equivocada. Ninguna de las quince lleva uno. `Migrator::run()` ya lo resuelve; no se
+  comparte a propósito, para que un fallo al aplicar no tumbe todos los tests. La salida, si pasa: recorrer los resultados también aquí

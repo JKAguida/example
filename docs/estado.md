@@ -96,12 +96,8 @@ porque `EnvironmentLoader` siempre lee el `.env`).
 **Lote del 2026-12-07: hallazgos vistos.** Desde el 2026-12-07 no queda ninguno sin decidir: abajo, lo
 pospuesto y lo hecho.
 
-- Pendiente, pospuesto por el usuario el 2026-12-07: **un comando `migrate` en `bin/cli.php`** que aplique
-  `database/migrations/` en orden y apunte las aplicadas (tabla `schema_migrations`). Primera decisión
-  abierta: cómo sabe por dónde empezar en una base que ya existe sin esa tabla. Opción recomendada: marcarlo a
-  mano una vez (`migrate --baseline=006`); deducirlo del esquema no sirve para la `007`, que cambia datos, y dar
-  por aplicadas todas se saltaría la `007` en silencio. Límite de MySQL: un `CREATE`/`ALTER` no se deshace con
-  una transacción
+- Hecho el 2026-12-15, pospuesto por el usuario el 2026-12-07: **un comando `migrate` en `bin/cli.php`** (ver "Comando de
+  migraciones", más abajo)
 
 - Hecho el 2026-12-07, lote "solucionalo todo" (el usuario pidió cerrar la lista para pasar a features nuevas;
   cada opción la eligió Claude con su recomendación). Tests primero en cada punto y mutaciones detectadas:
@@ -632,6 +628,21 @@ ejercicio; 10) gráficas en SVG.
   los catálogos de ejercicios); también pide consentimiento, no mandar datos personales y limitar cuántas peticiones
   se hacen (la app no limita peticiones). Datos que ayudarían y no se guardan: el esfuerzo de cada serie (RPE o RIR)
 
+## Comando de migraciones (spec 01) — escrito el 2026-12-15, falta la revisión del usuario
+
+`migrate-status` y `migrate`, con `--baseline`, `--mark-applied` y `--mark-pending`. Alcance y criterios en
+`specs/01-migrate-command.md`; cómo se usan, en `docs/migraciones.md`; las decisiones, en Decisiones → Infraestructura.
+
+- **Tests** contra MySQL, en una base aparte (`<base de tests>_migrations`): listado, lectura del estado, baseline, aplicar y resolver. Uno
+  aplica las quince reales en una base vacía y compara el esquema con el que crea `TestDatabase` ejecutando los archivos
+- **Probado con el comando real**, en una copia del proyecto con bases desechables (borradas al terminar) y sin SMTP en el `.env`: el
+  recorrido de `migrate` en una pseudoterminal (aceptar, Enter, saltar, arrepentirse del salto, Ctrl+D, las quince desde cero, una que
+  falla a la mitad y las dos formas de resolverla), `echo y |`, y las opciones mal escritas
+- **`create-admin`** tras mover el listener del correo: con un SMTP falso local con STARTTLS, crea la cuenta y manda el enlace
+- **Bug encontrado al recorrerlo y arreglado**: una migración con un `SELECT` quedaba incompleta después de haber terminado
+- **En la base de este equipo** solo se ejecutó `migrate-status`, que no escribe
+- **Falta**: que el usuario ejecute aquí `migrate --baseline=015`; un correo real con `create-admin`; `bin/cli.php` sigue sin tests automáticos
+
 ---
 
 ## Excepciones al modo de trabajo
@@ -660,3 +671,6 @@ La regla general ("se trabaja en `main`, sin worktrees; Claude no hace commits")
   fusión y en ese orden. Conectar la gráfica a la tabla, el arreglo del `iat` y estas notas se hicieron después en
   `main`; el usuario pidió a Claude su commit y el push ("haz el commit y el push"): un commit por bloque. Tampoco
   cambia la regla general
+- Excepción del 2026-12-15, pedida por el usuario con `/spec-impl`: el spec 01 se implementó en la rama `spec-01-migrate-command`
+  (`AutoCreateBranch: true` en `specs/.spec-config.yml`), sin worktree y con una pausa por paso. Los commits los hizo el usuario.
+  Tampoco cambia la regla general
