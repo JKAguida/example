@@ -645,6 +645,25 @@ ejercicio; 10) gráficas en SVG.
 
 ---
 
+## Límite de intentos — escrito el 2026-12-15
+
+Login, registro, recuperar contraseña y reenviar confirmación. Reglas y números en `docs/decisiones/autorizacion.md`; riesgos aceptados en
+`docs/deuda.md`. Tres entregas pedidas juntas: el limitador y el login; las tres rutas que mandan correo; el tiempo de espera en el front.
+
+- **Tests**: dominio de los límites, contrato del limitador (MySQL y fake), los cuatro casos de uso y sus controllers, la limpieza y, en Node,
+  las cuatro páginas con un 429. Doce procesos a la vez contra MySQL: con máximo 5 pasan exactamente 5
+- **Probado por HTTP** en una copia con base desechable y sin correos, desde dos ip (`127.0.0.1` y `::1`): 5 contraseñas malas y la sexta, la
+  buena, da 429; desde la otra ip se entra; un email sin cuenta da la misma secuencia; 20 a la vez → 5 con 401 y 15 con 429; el cupo de
+  correos por ip es común a las tres rutas; los límites por email y por ip del login; la limpieza; el texto del front con un 429 real. 0
+  respuestas 5xx y ningún email en el log
+- **Bug encontrado al revisarlo y arreglado**: poner a cero un contador mientras otras peticiones contaban en él daba deadlocks
+- **Bugs anteriores encontrados, sin decidir** (en `docs/deuda.md`): 500 al pedir varios enlaces a la vez para la misma cuenta; la página de
+  reenviar se queda sin formulario con el servidor caído
+- **Falta**: aplicar la `016` en este equipo (sin ella el login da 500); verlo en un navegador; un correo real; el límite de 50 por email solo
+  se probó adelantando el contador, y el paso real de los 15 minutos, caducándolo a mano
+
+---
+
 ## Excepciones al modo de trabajo
 
 La regla general ("se trabaja en `main`, sin worktrees; Claude no hace commits") está en CLAUDE.md. Excepciones puntuales que pidió el usuario:
@@ -674,3 +693,7 @@ La regla general ("se trabaja en `main`, sin worktrees; Claude no hace commits")
 - Excepción del 2026-12-15, pedida por el usuario con `/spec-impl`: el spec 01 se implementó en la rama `spec-01-migrate-command`
   (`AutoCreateBranch: true` en `specs/.spec-config.yml`), sin worktree y con una pausa por paso. Los commits los hizo el usuario.
   Tampoco cambia la regla general
+- Excepción del 2026-12-15, pedida por el usuario con `/batch` ("Haz las tres entregas") para el límite de intentos: rama
+  `feat/limite-intentos` en el worktree `.trees/limite-intentos`, con la base común escrita primero, y cinco agentes en sus worktrees con
+  commit, push y PR contra esa rama (#18 a #22). Claude los fusionó ahí, con el plan aprobado, y abrió un solo PR a `main`, que fusiona el
+  usuario. Tampoco cambia la regla general

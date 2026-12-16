@@ -29,3 +29,29 @@ Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a 
 - `RegisterUserWithRole` sí recibe el rol, pero verifica `hasRole(Admin)` del solicitante
 - Un admin lleva también el rol de usuario (redundancia en datos a cambio de comprobaciones simples)
 
+## Límite de intentos (decidido por el usuario el 2026-12-15: contar por email + ip, por ip y por email)
+
+| Qué se cuenta | Máximo | Ventana |
+|---|---|---|
+| Login: email + ip | 5 | 15 min |
+| Login: ip | 30 | 15 min |
+| Login: email, desde cualquier ip | 50 | 1 h |
+| Registro, recuperar contraseña y reenviar confirmación: ip (un contador para las tres) | 10 | 1 h |
+| Registro / recuperar / reenviar: dirección (un contador por ruta) | 3 | 30 min, lo que vive un enlace |
+
+Los números están en `AuthAttemptLimits` (Application de Auth). Quien cuenta es el puerto `AttemptLimiterInterface`
+(`Shared/Application/Port`), y lo llaman los casos de uso `Login`, `RegisterUser`, `PasswordRecovery` y
+`ResendConfirmationAccountToken`. No es un middleware porque un middleware no sabe si el login acertó.
+
+- **Se cuenta antes de buscar la cuenta y de mirar la contraseña**, y fuera de la transacción. Así el 429 no dice qué emails tienen
+  cuenta, dos peticiones a la vez no se cuelan y un rollback no deshace la cuenta. Lo mal escrito (400) no cuenta
+- **El orden importa**: el limitador se para en el primer límite superado y los de detrás no cuentan ese intento. En el login va
+  email + ip → ip → email: si una ip ya bloqueada sumara en el contador del email, ella sola dejaría fuera al dueño. En los correos va
+  ip → dirección: si no, una ip bloqueada seguiría gastando el cupo de direcciones ajenas
+- **Con el límite superado se rechaza también la contraseña correcta.** Acertarla borra solo el contador de email + ip: si borrara el de
+  la ip, un atacante lo pondría a cero entrando en su propia cuenta
+- **Ventana fija**: insistir no la alarga. Precio: en el cambio de ventana caben hasta el doble de intentos
+- **IPv6 se cuenta por red /64**, que es lo que recibe una casa; una IPv4 escrita como IPv6 (`::ffff:a.b.c.d`) cuenta como la IPv4
+- `RegisterUser` recibe la ip como parámetro y no en su DTO: ese DTO lo comparten el alta por un admin y el CLI, que no limitan nada
+- Confirmar la cuenta, cambiar la contraseña y `refresh` no llevan límite: piden un token imposible de adivinar
+- Los riesgos que quedan (proxy, dejar fuera a otro, cupos que se gastan insistiendo) están en `docs/deuda.md`

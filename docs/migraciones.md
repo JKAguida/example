@@ -22,7 +22,8 @@ php bin/cli.php migrate --mark-pending=NNN    # resuelve una incompleta: deshici
   elegir `--mark-applied` o `--mark-pending`
 - **Archivo nuevo**: `NNN_descripcion.sql`, con tres cifras y un número que no exista. Si cambia la sesión de MySQL (`SET time_zone`),
   que la restaure: las siguientes usan la misma conexión
-- **En la base de este equipo** las quince están aplicadas, pero sin registrar todavía: falta ejecutar una vez `migrate --baseline=015`
+- **En la base de este equipo** están aplicadas las quince primeras, pero sin registrar todavía: falta ejecutar una vez
+  `migrate --baseline=015` y después `migrate`, que preguntará por la `016`
 
 ## Qué hace cada una
 
@@ -65,6 +66,9 @@ php bin/cli.php migrate --mark-pending=NNN    # resuelve una incompleta: deshici
   foránea, así que un ejercicio se puede borrar igual. Aplicada en la base de este equipo el 2026-12-14 por Claude, a
   petición del usuario, con una copia de seguridad antes (`mysqldump`, en `~/jkapp-backups/`); comprobado después leyendo
   con los casos de uso reales (ejercicios, rutinas, sesiones, estadísticas, progreso y sesión en curso), sin errores
+- **Migración `016`** (2026-12-15): crea `attempt_counters` (los contadores del límite de intentos). Independiente de las demás: no apunta a
+  `users`, porque también se cuentan emails sin cuenta. **Sin ella dan 500 el login, el registro, recuperar la contraseña y reenviar la
+  confirmación**, y `purge-expired-tokens` acaba en error. **Sin aplicar todavía** en la base de este equipo
 
 - Si el equipo usa una base que **ya tiene datos de antes del 2026-12-07**, revisar los ids: desde ese día
   `UUIDv7::fromString()` solo acepta v7 canónicos, y uno distinto da 500 al cargarse. Cada fila debe salir

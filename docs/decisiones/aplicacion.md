@@ -14,7 +14,10 @@ Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a 
   borrado vale por sí solo y repetirlos completa lo que faltó. `SeedRoles` guarda los roles de
   `RoleType::cases()` que no están; los que están conservan su id. `PurgeExpiredTokens` borra las sesiones y
   los tokens de verificación caducados de todos los usuarios; las sesiones usadas y vigentes se quedan,
-  porque delatan una reutilización (decidido el 2026-12-07)
+  porque delatan una reutilización (decidido el 2026-12-07). Desde el 2026-12-15 borra también los contadores de intentos caducados;
+  el comando conserva su nombre para no romper un cron
+- `RegisterUser` valida los cuatro value objects antes de contar el intento, aunque `CreateUserService` los vuelva a validar: lo mal
+  escrito no debe gastar cupo. Mismo orden en los dos sitios, para que el error sea el mismo (2026-12-15)
 - `CreateUserService` asigna siempre `RoleType::User` → invariante "todo usuario tiene rol base",
   imposible de saltarse desde cualquier punto de entrada
 - **Asignar un rol que el usuario ya tiene es un error de quien llama**, no algo que el repositorio

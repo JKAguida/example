@@ -73,4 +73,6 @@ Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a 
 - `fetchAPI` refresca ante `ACCESS_TOKEN_EXPIRED` en cualquier ruta, y ante `TOKEN_INVALID` **solo** en
   `/auth/me`: el backend usa ese mismo `code` para los tokens de verificación (confirmar cuenta,
   recuperar contraseña), y refrescar ahí mandaría al login a un visitante anónimo
-
+- **`shared/error-message.js` da el texto de un error**: el `msg` del servidor, salvo con `TOO_MANY_ATTEMPTS`, que enseña los minutos de
+  espera ("Vuelve a intentarlo en 13 minutos."). Decide por el `code` y redondea hacia arriba, para que quien vuelva a la hora indicada no
+  siga bloqueado. Lo usan login, registro, recuperar y reenviar. Sin cuenta atrás ni reintentos (2026-12-15)

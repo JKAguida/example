@@ -113,3 +113,10 @@ Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a 
   - `--mark-applied` se niega si el archivo ya no existe (no hay checksum que guardar); `--mark-pending` no lo necesita (decidido el 2026-12-15)
 - **El listener del correo se registra solo en `create-admin`**, al principio de su `case`: construirlo exige las variables SMTP, y los demás
   comandos tienen que funcionar sin ellas. Sin SMTP, `create-admin` falla antes de preguntar nada (2026-12-15)
+- **`AttemptLimiter` suma y lee el contador en una sola sentencia** (`INSERT … ON DUPLICATE KEY UPDATE` con `LAST_INSERT_ID(expr)`): leer y
+  después sumar dejaría pasar de más con peticiones simultáneas. `ON DUPLICATE KEY UPDATE` es seguro aquí porque `attempt_counters` solo
+  tiene una clave única. La hora la pone PHP. La clave es un SHA-256 de qué se limita y a quién: el email y la ip no quedan escritos, pero
+  no es anonimato (quien tenga la tabla y un email puede calcular su clave) (2026-12-15)
+- **`AttemptLimiter::clear()` caduca la fila en vez de borrarla.** Con un `DELETE`, varias peticiones contando a la vez en esa fila se
+  bloqueaban entre sí (error 1213) y el login habría respondido 500. La fila la borra después `purge-expired-tokens`. Ese borrado
+  podría chocar igual si coincide con varias peticiones sobre un contador ya caducado; es tan raro que se descartó reintentar (2026-12-15)
