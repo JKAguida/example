@@ -229,7 +229,7 @@ final class MigratorTest extends TestCase
         $this->folder->add('001_a.sql');
 
         foreach (['999', '1', ''] as $number) {
-            $this->assertBaselineIsRefused($number, 'Ninguna migración tiene el número "' . $number . '"');
+            $this->assertBaselineIsRefused($number, 'Ningún archivo de migración tiene el número "' . $number . '"');
         }
 
         self::assertFalse(MigrationRows::tableExists($this->pdo));
@@ -252,6 +252,198 @@ final class MigratorTest extends TestCase
             self::assertSame(0, Rows::count($this->pdo, 'schema_migrations'));
             self::assertFalse($this->pdo->inTransaction());
         }
+    }
+
+    #[Test]
+    public function applying_a_migration_runs_all_its_statements_and_registers_it(): void
+    {
+        $this->folder->add('001_a.sql', "CREATE TABLE a (id INT);\nINSERT INTO a VALUES (7);\n");
+        $this->folder->add('002_b.sql');
+
+        $this->migrator()->apply('001');
+
+        self::assertSame([['id' => '7']], Rows::read($this->pdo, 'SELECT id FROM a'));
+        self::assertEquals(
+            [
+                new MigrationStatus('001', '001_a.sql', MigrationState::Applied),
+                new MigrationStatus('002', '002_b.sql', MigrationState::Pending),
+            ],
+            $this->migrator()->status(),
+        );
+    }
+
+    /** Las del proyecto, comparadas con la base que TestDatabase crea ejecutando los archivos por su cuenta. */
+    #[Test]
+    public function applying_every_migration_of_the_project_gives_the_same_schema_as_running_the_files(): void
+    {
+        $migrator = new Migrator(
+            $this->pdo,
+            new MigrationDirectory(dirname(__DIR__, 5) . '/database/migrations'),
+            new MigrationRegistry($this->pdo),
+        );
+
+        foreach ($migrator->status() as $migration) {
+            $migrator->apply($migration->number());
+        }
+
+        $expected = self::schemaOf(TestDatabase::withEmptyTables());
+        self::assertNotSame([], $expected);
+        $actual = self::schemaOf($this->pdo);
+        unset($actual['schema_migrations']);
+        self::assertSame($expected, $actual);
+    }
+
+    #[Test]
+    public function if_the_second_statement_fails_the_migration_is_left_incomplete(): void
+    {
+        $this->folder->add('001_a.sql', 'CREATE TABLE a (id INT); INSERT INTO missing VALUES (1); CREATE TABLE c (id INT);');
+
+        $message = $this->refusal(fn() => $this->migrator()->apply('001'));
+
+        self::assertStringContainsString('001_a.sql', $message);
+        self::assertStringContainsString("missing' doesn't exist", $message, 'el error de MySQL');
+        self::assertStringContainsString('--mark-applied=001', $message);
+        self::assertStringContainsString('--mark-pending=001', $message);
+        self::assertSame(MigrationState::Incomplete, $this->migrator()->status()[0]->state());
+        self::assertCount(1, Rows::read($this->pdo, "SHOW TABLES LIKE 'a'"), 'MySQL no deshace la primera');
+        self::assertSame([], Rows::read($this->pdo, "SHOW TABLES LIKE 'c'"), 'la tercera no se ejecuta');
+    }
+
+    /** PHP lo rechaza antes de llegar a MySQL, con otra excepción: tiene que quedar igual de claro. */
+    #[Test]
+    public function an_empty_file_also_leaves_the_migration_incomplete(): void
+    {
+        $this->folder->add('001_a.sql', '');
+
+        self::assertStringContainsString('quedó incompleta', $this->refusal(fn() => $this->migrator()->apply('001')));
+        self::assertSame(MigrationState::Incomplete, $this->migrator()->status()[0]->state());
+    }
+
+    #[Test]
+    public function with_an_incomplete_migration_no_other_is_applied(): void
+    {
+        $this->addRegistered('001_a.sql', 'incomplete');
+        $this->folder->add('002_b.sql', 'CREATE TABLE b (id INT);');
+
+        $message = $this->refusal(fn() => $this->migrator()->apply('002'));
+
+        self::assertStringContainsString('"001_a.sql" está incompleta', $message);
+        self::assertStringContainsString('--mark-applied=001', $message);
+        self::assertStringContainsString('--mark-pending=001', $message);
+        self::assertSame([], Rows::read($this->pdo, "SHOW TABLES LIKE 'b'"));
+    }
+
+    #[Test]
+    public function without_incomplete_migrations_there_is_nothing_to_resolve(): void
+    {
+        $this->addRegistered('001_a.sql', 'applied');
+        $this->folder->add('002_b.sql');
+
+        $this->expectNotToPerformAssertions();
+
+        $this->migrator()->ensureNoneIsIncomplete();
+    }
+
+    #[Test]
+    public function nothing_is_applied_in_a_database_that_lacks_registry(): void
+    {
+        $this->pdo->exec('CREATE TABLE things (id INT)');
+        $this->folder->add('001_a.sql', 'CREATE TABLE a (id INT);');
+
+        self::assertStringContainsString('--baseline', $this->refusal(fn() => $this->migrator()->apply('001')));
+        self::assertSame([], Rows::read($this->pdo, "SHOW TABLES LIKE 'a'"));
+        self::assertFalse(MigrationRows::tableExists($this->pdo));
+    }
+
+    /** Lo mismo que pasa si otro `migrate` la registró un momento antes. */
+    #[Test]
+    public function a_migration_that_is_already_registered_is_not_run_again(): void
+    {
+        $this->folder->add('001_a.sql', 'CREATE TABLE IF NOT EXISTS a (id INT); INSERT INTO a VALUES (1);');
+        $this->migrator()->apply('001');
+
+        self::assertStringContainsString('ya está registrada', $this->refusal(fn() => $this->migrator()->apply('001')));
+
+        self::assertSame(1, Rows::count($this->pdo, 'a'));
+        self::assertSame(MigrationState::Applied, $this->migrator()->status()[0]->state());
+    }
+
+    /** Suele arreglarse también el archivo: se guarda el checksum de ahora y no sale como modificada. */
+    #[Test]
+    public function marking_as_applied_keeps_the_current_checksum_and_runs_nothing(): void
+    {
+        $this->addRegistered('001_a.sql', 'incomplete');
+        $this->folder->add('001_a.sql', 'CREATE TABLE a (id INT);');
+
+        $this->migrator()->markApplied('001');
+
+        self::assertEquals([new MigrationStatus('001', '001_a.sql', MigrationState::Applied)], $this->migrator()->status());
+        self::assertSame([], Rows::read($this->pdo, "SHOW TABLES LIKE 'a'"));
+    }
+
+    #[Test]
+    public function marking_as_applied_is_refused_if_the_file_is_gone(): void
+    {
+        $this->folder->add('001_a.sql');
+        (new MigrationRegistry($this->pdo))->createTable();
+        MigrationRows::add($this->pdo, '002', '002_gone.sql', 'incomplete', str_repeat('a', 64));
+
+        self::assertStringContainsString('Ningún archivo', $this->refusal(fn() => $this->migrator()->markApplied('002')));
+        self::assertSame(MigrationState::Incomplete, $this->migrator()->status()[1]->state());
+    }
+
+    #[Test]
+    public function marking_as_pending_lets_it_be_applied_again(): void
+    {
+        $this->folder->add('001_a.sql', 'INSERT INTO missing VALUES (1);');
+        $this->refusal(fn() => $this->migrator()->apply('001'));
+
+        $this->migrator()->markPending('001');
+        self::assertSame(MigrationState::Pending, $this->migrator()->status()[0]->state());
+
+        $this->folder->add('001_a.sql', 'CREATE TABLE a (id INT);');
+        $this->migrator()->apply('001');
+        self::assertSame(MigrationState::Applied, $this->migrator()->status()[0]->state());
+    }
+
+    /** Aplicada, pendiente e inexistente: ninguna de las dos opciones las toca. */
+    #[Test]
+    public function only_an_incomplete_migration_can_be_resolved(): void
+    {
+        $this->addRegistered('001_a.sql', 'applied');
+        $this->folder->add('002_b.sql');
+        $before = $this->migrator()->status();
+
+        foreach (['001', '002', '999'] as $number) {
+            self::assertStringContainsString('no está incompleta', $this->refusal(fn() => $this->migrator()->markApplied($number)));
+            self::assertStringContainsString('no está incompleta', $this->refusal(fn() => $this->migrator()->markPending($number)));
+        }
+
+        self::assertEquals($before, $this->migrator()->status());
+    }
+
+    /** El mensaje con el que se niega. */
+    private function refusal(\Closure $action): string
+    {
+        try {
+            $action();
+        } catch (MigrationException $e) {
+            return $e->getMessage();
+        }
+        self::fail('tenía que negarse');
+    }
+
+    /** @return array<string, ?string> cada tabla con su definición, sin el contador de AUTO_INCREMENT */
+    private static function schemaOf(PDO $pdo): array
+    {
+        $schema = [];
+        foreach (Rows::read($pdo, "SELECT TABLE_NAME AS name FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() ORDER BY TABLE_NAME") as $table) {
+            $name = (string) $table['name'];
+            $definition = Rows::read($pdo, 'SHOW CREATE TABLE `' . $name . '`')[0]['Create Table'] ?? null;
+            $schema[$name] = preg_replace('/ AUTO_INCREMENT=\d+/', '', (string) $definition);
+        }
+
+        return $schema;
     }
 
     private function assertBaselineIsRefused(string $number, string $reason): void

@@ -70,8 +70,21 @@ try {
             $migrator = $container->get(Migrator::class);
 
             if ($option !== null) {
-                $registered = $migrator->baseline($option["number"]);
-                echo "Migraciones registradas como aplicadas, sin ejecutarlas: ".$registered.".\n";
+                $number = $option["number"];
+                switch ($option["name"]) {
+                    case "baseline":
+                        $registered = $migrator->baseline($number);
+                        echo "Migraciones registradas como aplicadas, sin ejecutarlas: ".$registered.".\n";
+                        break;
+                    case "mark-applied":
+                        $migrator->markApplied($number);
+                        echo "La migración ".$number." queda como aplicada.\n";
+                        break;
+                    case "mark-pending":
+                        $migrator->markPending($number);
+                        echo "La migración ".$number." queda como pendiente: `migrate` volverá a preguntar por ella.\n";
+                        break;
+                }
                 exit(0);
             }
 
@@ -186,13 +199,13 @@ function baselineHelp():string{
  * estuviera haría otra cosa distinta de la que se pidió.
  *
  * @param list<string> $arguments lo que va detrás de `migrate`
- * @return ?array{name:string, number:string}
+ * @return ?array{name:'baseline'|'mark-applied'|'mark-pending', number:string}
  */
 function migrateOption(array $arguments):?array{
     if ($arguments === []) return null;
 
-    if (count($arguments) > 1 || preg_match('/\A--(baseline)=(.*)\z/', $arguments[0], $matches) !== 1) {
-        fwrite(STDERR, "Opción no válida. `migrate` va solo o con una de estas opciones:\n  --baseline=NNN\n");
+    if (count($arguments) > 1 || preg_match('/\A--(baseline|mark-applied|mark-pending)=(.*)\z/', $arguments[0], $matches) !== 1) {
+        fwrite(STDERR, "Opción no válida. `migrate` va solo o con una de estas opciones:\n  --baseline=NNN\n  --mark-applied=NNN\n  --mark-pending=NNN\n");
         exit(1);
     }
     return ["name" => $matches[1], "number" => $matches[2]];

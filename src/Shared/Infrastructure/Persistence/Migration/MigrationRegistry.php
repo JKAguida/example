@@ -64,6 +64,24 @@ final class MigrationRegistry {
         ]);
     }
 
+    /** Pasa su fila a aplicada, con el checksum que tiene ahora el archivo. */
+    public function markApplied(MigrationFile $file):void {
+        $statement = $this->pdo->prepare(
+            'UPDATE '.self::TABLE.' SET status = :status, checksum = :checksum WHERE number = :number'
+        );
+        $statement->execute([
+            'status' => MigrationState::Applied->value,
+            'checksum' => $file->checksum(),
+            'number' => $file->number(),
+        ]);
+    }
+
+    /** Borra su fila: sin ella, la migración vuelve a estar pendiente. */
+    public function remove(string $number):void {
+        $statement = $this->pdo->prepare('DELETE FROM '.self::TABLE.' WHERE number = :number');
+        $statement->execute(['number' => $number]);
+    }
+
     private function tableExists():bool {
         $statement = $this->pdo->prepare(
             'SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = :name'
