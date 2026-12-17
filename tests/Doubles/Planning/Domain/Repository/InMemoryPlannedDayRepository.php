@@ -6,6 +6,8 @@ namespace Tests\Doubles\Planning\Domain\Repository;
 
 use App\Planning\Domain\Entity\PlannedDay;
 use App\Planning\Domain\Repository\PlannedDayRepositoryInterface;
+use App\Planning\Domain\ValueObject\AppliedTemplate;
+use App\Planning\Domain\ValueObject\DayTemplateId;
 use App\Planning\Domain\ValueObject\OwnerId;
 use App\Planning\Domain\ValueObject\PlanDate;
 
@@ -39,6 +41,20 @@ class InMemoryPlannedDayRepository implements PlannedDayRepositoryInterface
         usort($found, static fn(PlannedDay $a, PlannedDay $b): int => $a->date()->value() <=> $b->date()->value());
 
         return array_map(self::copy(...), $found);
+    }
+
+    public function datesUsingTemplateFrom(OwnerId $ownerId, DayTemplateId $templateId, PlanDate $from): array
+    {
+        $dates = [];
+        foreach ($this->days as $day) {
+            $applied = array_filter($day->templates(), static fn(AppliedTemplate $t) => $t->templateId()->equals($templateId));
+            if ($applied !== [] && $day->ownerId()->equals($ownerId) && $day->date()->value() >= $from->value()) {
+                $dates[] = $day->date();
+            }
+        }
+        usort($dates, static fn(PlanDate $a, PlanDate $b): int => $a->value() <=> $b->value());
+
+        return $dates;
     }
 
     public function save(PlannedDay $day): void

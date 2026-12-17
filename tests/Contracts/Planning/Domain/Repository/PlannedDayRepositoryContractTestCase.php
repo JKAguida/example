@@ -121,6 +121,25 @@ abstract class PlannedDayRepositoryContractTestCase extends TestCase
         self::assertSame([['2026-12-13'], [], ['2026-12-19']], array_map(self::titles(...), $days));
     }
 
+    /**
+     * Desde la fecha, incluida, y por fecha. Salen también los retocados (la regla la aplica el día) y los de una
+     * plantilla que ya no existe: los días no tienen clave foránea hacia ella.
+     */
+    #[Test]
+    public function the_dates_using_a_template_from_a_date_on_include_the_customized_ones(): void
+    {
+        $this->days->save(self::day(self::ANA, '2026-12-20', [self::OFFICE => false], []));
+        $this->days->save(self::day(self::ANA, self::DAY, [self::OFFICE => true, self::GYM => false], []));
+        $this->days->save(self::day(self::ANA, '2026-12-17', [self::GYM => false], []));
+        $this->days->save(self::day(self::ANA, '2026-12-15', [self::OFFICE => false], []));
+        $this->days->save(self::day(self::BETO, '2026-12-18', [self::OFFICE => false], []));
+
+        $dates = $this->days->datesUsingTemplateFrom(OwnerId::fromString(self::ANA), DayTemplateId::fromString(self::OFFICE), PlanDate::create(self::DAY));
+
+        self::assertSame([self::DAY, '2026-12-20'], array_map(static fn(PlanDate $d) => $d->value(), $dates));
+        self::assertSame([], $this->days->datesUsingTemplateFrom(OwnerId::fromString(self::ANA), DayTemplateId::fromString(self::OFFICE), PlanDate::create('2026-12-21')));
+    }
+
     /** Al volver a guardarlo: algo cambia, algo se va y algo entra, en las plantillas y en las actividades. */
     #[Test]
     public function saving_it_again_replaces_what_it_had(): void

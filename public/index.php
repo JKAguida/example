@@ -19,6 +19,10 @@ use App\Auth\Domain\Events\ConfirmationTokenResent;
 use App\Auth\Infrastructure\EventListener\ResendEmailConfirmationToken;
 use App\Auth\Domain\Events\RegistrationAttemptedWithExistingEmail;
 use App\Auth\Infrastructure\EventListener\SendExistingAccountNotice;
+use App\Planning\Domain\Events\DayTemplateUpdated;
+use App\Planning\Infrastructure\EventListener\SyncDaysOnTemplateUpdated;
+use App\Planning\Domain\Events\DayTemplateDeleted;
+use App\Planning\Infrastructure\EventListener\ClearDaysOnTemplateDeleted;
 use App\Shared\Application\Port\EventDispatcherInterface;
 use App\Shared\Infrastructure\Middleware\RequiresAuthenticationInterface;
 use App\Shared\Infrastructure\Exception\BadConfigurationException;
@@ -36,6 +40,8 @@ try {
     $dispatcher->addListener(PasswordRecoveryRequested::class,$container->get(SendPasswordRecoveryEmail::class));
     $dispatcher->addListener(ConfirmationTokenResent::class,$container->get(ResendEmailConfirmationToken::class));
     $dispatcher->addListener(RegistrationAttemptedWithExistingEmail::class,$container->get(SendExistingAccountNotice::class));
+    $dispatcher->addListener(DayTemplateUpdated::class,$container->get(SyncDaysOnTemplateUpdated::class));
+    $dispatcher->addListener(DayTemplateDeleted::class,$container->get(ClearDaysOnTemplateDeleted::class));
 
     $req = $container->get(Request::class);
     $controller_data = Router::resolve($req->method(),$req->path());    

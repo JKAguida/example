@@ -156,6 +156,11 @@ final class ApplyTemplateWhileTheDayChangesTest extends TestCase
                 return $this->days->findBetween($ownerId, $from, $to);
             }
 
+            public function datesUsingTemplateFrom(OwnerId $ownerId, DayTemplateId $templateId, PlanDate $from): array
+            {
+                return $this->days->datesUsingTemplateFrom($ownerId, $templateId, $from);
+            }
+
             public function save(PlannedDay $day): void
             {
                 $this->days->save($day);

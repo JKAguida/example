@@ -35,6 +35,18 @@ final class PlannedDayRepository implements PlannedDayRepositoryInterface {
         return $this->read($ownerId, $from, $to);
     }
 
+    public function datesUsingTemplateFrom(OwnerId $ownerId, DayTemplateId $templateId, PlanDate $from):array {
+        // Va por el índice (ownerId, templateId, planDate): solo recorre los días de esa plantilla desde esa fecha.
+        $stmt = $this->pdo->prepare(
+            "SELECT planDate FROM planning_applied_templates
+             WHERE ownerId = :ownerId AND templateId = :templateId AND planDate >= :from ORDER BY planDate"
+        );
+        $stmt->execute(["ownerId"=>$ownerId->value(), "templateId"=>$templateId->value(), "from"=>$from->value()]);
+        /** @var list<string> $dates */
+        $dates = $stmt->fetchAll(PDO::FETCH_COLUMN);
+        return array_map(PlanDate::fromString(...), $dates);
+    }
+
     public function save(PlannedDay $day):void {
         $this->createOrLock($day->ownerId(), $day->date());
         $this->saveTemplates($day);
