@@ -120,3 +120,11 @@ Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a 
 - **`AttemptLimiter::clear()` caduca la fila en vez de borrarla.** Con un `DELETE`, varias peticiones contando a la vez en esa fila se
   bloqueaban entre sí (error 1213) y el login habría respondido 500. La fila la borra después `purge-expired-tokens`. Ese borrado
   podría chocar igual si coincide con varias peticiones sobre un contador ya caducado; es tan raro que se descartó reintentar (2026-12-15)
+- **`beginReadingLatest()`: una transacción en `READ COMMITTED`, solo donde hace falta.** La conexión sigue en `REPEATABLE READ`: la primera
+  lectura hace una foto y las siguientes la repiten. Aplicar una plantilla bloquea primero la plantilla y después el día, y con la foto leía
+  el día atrasado: una actividad marcada como hecha entre los dos bloqueos se perdía. El método pone el nivel con `SET TRANSACTION`, que
+  MySQL aplica solo a la transacción siguiente. Lo usa quien bloquea una cosa y después lee otra para escribirla
+  - Se descartó cambiar el nivel de toda la conexión, que es una sola para toda la app. Comprobado: editar un ejercicio mientras otra
+    petición lo borra lo volvía a crear, y dos enlaces de recuperar contraseña pedidos a la vez quedaban válidos los dos
+  - Se descartó bloquear todo antes de cualquier lectura: una lectura nueva puesta delante devolvería el fallo sin avisar
+  - Precio: hay que acordarse de usarlo. Lo vigila `ApplyTemplateWhileTheDayChangesTest`, con dos conexiones (decidido el 2026-12-16)

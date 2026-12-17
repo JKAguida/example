@@ -212,6 +212,61 @@ final class TransactionManagerTest extends TestCase
         self::assertSame([self::USER_ROLE_ID], $this->roleIdsSeenFrom($this->outside));
     }
 
+    /**
+     * begin() trabaja con la foto que hace su primera lectura. beginReadingLatest() ve lo que otra petición confirme
+     * entre medias, y la transacción siguiente vuelve a la foto: la conexión es la misma para toda la app.
+     */
+    #[Test]
+    public function only_a_transaction_that_reads_the_latest_sees_what_others_commit_meanwhile(): void
+    {
+        $this->transaction->begin();
+        self::assertFalse($this->seesWhatIsCommittedMeanwhile(1), 'begin()');
+        $this->transaction->commit();
+
+        $this->transaction->beginReadingLatest();
+        self::assertTrue($this->seesWhatIsCommittedMeanwhile(2), 'beginReadingLatest()');
+        $this->transaction->commit();
+
+        $this->transaction->begin();
+        self::assertFalse($this->seesWhatIsCommittedMeanwhile(3), 'begin() después de beginReadingLatest()');
+        $this->transaction->commit();
+    }
+
+    #[Test]
+    public function a_transaction_that_reads_the_latest_can_be_rolled_back(): void
+    {
+        $this->transaction->beginReadingLatest();
+        Rows::role($this->pdo, self::ADMIN_ROLE_ID, 'admin_role');
+        $this->transaction->rollback();
+
+        self::assertSame([], $this->roleIdsSeenFrom($this->outside));
+    }
+
+    /** Como begin() dos veces: falla, y la que estaba abierta sigue pudiendo deshacer lo suyo. */
+    #[Test]
+    public function reading_the_latest_cannot_be_asked_inside_a_transaction(): void
+    {
+        $this->transaction->begin();
+        Rows::role($this->pdo, self::ADMIN_ROLE_ID, 'admin_role');
+
+        try {
+            $this->transaction->beginReadingLatest();
+            self::fail('Se esperaba PDOException: ya hay una transacción abierta');
+        } catch (PDOException) {
+            $this->transaction->rollback();
+        }
+
+        self::assertSame([], $this->roleIdsSeenFrom($this->outside));
+    }
+
+    private function seesWhatIsCommittedMeanwhile(int $number): bool
+    {
+        $before = Rows::count($this->pdo, 'users');
+        Rows::user($this->outside, "019aff3e-5a1b-7c2d-8e3f-00000000000$number", "user$number@example.com");
+
+        return Rows::count($this->pdo, 'users') > $before;
+    }
+
     /** @return list<?string> los ids de los roles que ve esa conexión */
     private function roleIdsSeenFrom(PDO $connection): array
     {

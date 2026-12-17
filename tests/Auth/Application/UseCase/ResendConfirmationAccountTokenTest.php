@@ -269,6 +269,11 @@ final class ResendConfirmationAccountTokenTest extends TestCase
                 throw new RuntimeException('la base no responde');
             }
 
+            public function beginReadingLatest(): void
+            {
+                $this->begin();
+            }
+
             public function commit(): void
             {
             }

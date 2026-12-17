@@ -11,6 +11,12 @@ final class TransactionManager implements TransactionManagerInterface {
         $this->pdo->beginTransaction();
     }
 
+    public function beginReadingLatest():void{
+        // Sin SESSION ni GLOBAL, MySQL lo aplica solo a la transacción siguiente: las demás siguen en REPEATABLE READ.
+        $this->pdo->exec("SET TRANSACTION ISOLATION LEVEL READ COMMITTED");
+        $this->pdo->beginTransaction();
+    }
+
     public function commit():void{
         $this->pdo->commit();
     }

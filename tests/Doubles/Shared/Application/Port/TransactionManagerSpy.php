@@ -22,6 +22,11 @@ final class TransactionManagerSpy implements TransactionManagerInterface
         $this->calls[] = 'begin';
     }
 
+    public function beginReadingLatest(): void
+    {
+        $this->calls[] = 'beginReadingLatest';
+    }
+
     public function commit(): void
     {
         $this->calls[] = 'commit';
