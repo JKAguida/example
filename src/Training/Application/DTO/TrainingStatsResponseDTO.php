@@ -1,8 +1,8 @@
 <?php
 
 namespace App\Training\Application\DTO;
+use App\Shared\Domain\ValueObject\UserTimeZone;
 use App\Training\Domain\ValueObject\TrainingStats;
-use App\Training\Domain\ValueObject\UserTimeZone;
 
 /** Las estadísticas tal como salen hacia fuera, con la zona en que se contaron las semanas. */
 final class TrainingStatsResponseDTO {

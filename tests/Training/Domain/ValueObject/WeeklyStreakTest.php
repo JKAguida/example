@@ -15,7 +15,7 @@ use PHPUnit\Framework\TestCase;
  * semana entera sin sesiones, sí. La semana en curso no la rompe mientras no termina: si todavía no entrenaste, la
  * racha actual es la que llega hasta la semana pasada.
  *
- * Las semanas llegan como números (UserTimeZone::weekOf()), así que aquí no hay fechas.
+ * Las semanas llegan como números (TrainingWeek::number()), así que aquí no hay fechas.
  */
 #[CoversClass(WeeklyStreak::class)]
 final class WeeklyStreakTest extends TestCase

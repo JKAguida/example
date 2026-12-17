@@ -185,7 +185,8 @@ Decidido por el usuario el 2026-12-07, salvo lo marcado como de Claude.
     desfases (`+05:00`), abreviaturas, minúsculas ni espacios, que `DateTimeZone` sí acepta. Límite conocido: la
     lista depende de la base de zonas del equipo; aquí (PHP 8.3 con la del sistema) no están los alias viejos como
     `Asia/Calcutta`, que Chrome todavía da para la India. Por eso **el front, si recibe `INVALID_INPUT`, pide otra vez
-    en UTC una sola vez y lo dice** en la página;
+    en UTC una sola vez y lo dice** en la página. Esa misma lista puede traer archivos de la base que no son zonas
+    (`leapseconds`, `tzdata.zi`): se rechazan igual, con 400 `INVALID_INPUT` (antes daban 500; corregido el 2026-12-16);
   - **se calcula en PHP cargando todas las sesiones** (`allByOwner()`, sin límite, mismo orden que el listado): unos
     cientos al año por persona. Se descartó sumar en SQL, que es más rápido pero deja la regla de las semanas por zona
     en consultas difíciles de probar. Solo lee: sin transacción;

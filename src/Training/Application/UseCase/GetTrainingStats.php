@@ -2,12 +2,12 @@
 
 namespace App\Training\Application\UseCase;
 use App\Shared\Domain\Exception\InvalidInputException;
+use App\Shared\Domain\ValueObject\UserTimeZone;
 use App\Training\Application\DTO\GetTrainingStatsRequestDTO;
 use App\Training\Application\DTO\TrainingStatsResponseDTO;
 use App\Training\Domain\Repository\WorkoutRepositoryInterface;
 use App\Training\Domain\ValueObject\OwnerId;
 use App\Training\Domain\ValueObject\TrainingStats;
-use App\Training\Domain\ValueObject\UserTimeZone;
 use DateTimeImmutable;
 use DateTimeZone;
 

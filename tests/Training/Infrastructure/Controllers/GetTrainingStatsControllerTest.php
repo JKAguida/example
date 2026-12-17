@@ -6,6 +6,7 @@ namespace Tests\Training\Infrastructure\Controllers;
 
 use App\Shared\Domain\Exception\InvalidInputException;
 use App\Shared\Domain\ValueObject\UUIDv7;
+use App\Shared\Domain\ValueObject\UserTimeZone;
 use App\Shared\Infrastructure\Http\Exception\IncompletePayloadException;
 use App\Shared\Infrastructure\Http\PayloadValidator;
 use App\Shared\Infrastructure\Http\Request;
@@ -17,7 +18,7 @@ use App\Training\Domain\Entity\Workout;
 use App\Training\Domain\ValueObject\OwnerId;
 use App\Training\Domain\ValueObject\RoutineName;
 use App\Training\Domain\ValueObject\TrainingStats;
-use App\Training\Domain\ValueObject\UserTimeZone;
+use App\Training\Domain\ValueObject\TrainingWeek;
 use App\Training\Domain\ValueObject\WeeklyStreak;
 use App\Training\Domain\ValueObject\WorkoutId;
 use App\Training\Domain\ValueObject\WorkoutPeriod;
@@ -36,6 +37,7 @@ use PHPUnit\Framework\Attributes\UsesClass;
 #[UsesClass(GetTrainingStatsRequestDTO::class)]
 #[UsesClass(TrainingStatsResponseDTO::class)]
 #[UsesClass(TrainingStats::class)]
+#[UsesClass(TrainingWeek::class)]
 #[UsesClass(UserTimeZone::class)]
 #[UsesClass(WeeklyStreak::class)]
 #[UsesClass(PayloadValidator::class)]

@@ -6,6 +6,7 @@ namespace Tests\Training\Application\UseCase;
 
 use App\Shared\Domain\Exception\InvalidInputException;
 use App\Shared\Domain\ValueObject\UUIDv7;
+use App\Shared\Domain\ValueObject\UserTimeZone;
 use App\Training\Application\DTO\GetTrainingStatsRequestDTO;
 use App\Training\Application\DTO\TrainingStatsResponseDTO;
 use App\Training\Application\UseCase\GetTrainingStats;
@@ -18,7 +19,7 @@ use App\Training\Domain\ValueObject\RoutineName;
 use App\Training\Domain\ValueObject\Sets;
 use App\Training\Domain\ValueObject\Side;
 use App\Training\Domain\ValueObject\TrainingStats;
-use App\Training\Domain\ValueObject\UserTimeZone;
+use App\Training\Domain\ValueObject\TrainingWeek;
 use App\Training\Domain\ValueObject\WeeklyStreak;
 use App\Training\Domain\ValueObject\WorkoutEntry;
 use App\Training\Domain\ValueObject\WorkoutId;
@@ -38,6 +39,7 @@ use Tests\Doubles\Training\Domain\Repository\InMemoryWorkoutRepository;
 #[CoversClass(GetTrainingStatsRequestDTO::class)]
 #[CoversClass(TrainingStatsResponseDTO::class)]
 #[UsesClass(TrainingStats::class)]
+#[UsesClass(TrainingWeek::class)]
 #[UsesClass(UserTimeZone::class)]
 #[UsesClass(WeeklyStreak::class)]
 #[UsesClass(Workout::class)]

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Training\Domain\ValueObject;
 
 use App\Shared\Domain\ValueObject\UUIDv7;
+use App\Shared\Domain\ValueObject\UserTimeZone;
 use App\Training\Domain\Entity\Workout;
 use App\Training\Domain\ValueObject\CompletedSet;
 use App\Training\Domain\ValueObject\ExerciseName;
@@ -14,7 +15,7 @@ use App\Training\Domain\ValueObject\RoutineName;
 use App\Training\Domain\ValueObject\Sets;
 use App\Training\Domain\ValueObject\Side;
 use App\Training\Domain\ValueObject\TrainingStats;
-use App\Training\Domain\ValueObject\UserTimeZone;
+use App\Training\Domain\ValueObject\TrainingWeek;
 use App\Training\Domain\ValueObject\WeeklyStreak;
 use App\Training\Domain\ValueObject\WorkoutEntry;
 use App\Training\Domain\ValueObject\WorkoutId;
@@ -34,6 +35,7 @@ use PHPUnit\Framework\TestCase;
  * El "ahora" es fijo: el miércoles 9 de diciembre de 2026 a las 12:00 UTC. La semana en curso empezó el lunes 7.
  */
 #[CoversClass(TrainingStats::class)]
+#[UsesClass(TrainingWeek::class)]
 #[UsesClass(UserTimeZone::class)]
 #[UsesClass(WeeklyStreak::class)]
 #[UsesClass(Workout::class)]

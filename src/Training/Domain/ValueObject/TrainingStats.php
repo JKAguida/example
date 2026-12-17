@@ -1,6 +1,7 @@
 <?php
 
 namespace App\Training\Domain\ValueObject;
+use App\Shared\Domain\ValueObject\UserTimeZone;
 use App\Training\Domain\Entity\Workout;
 use DateTimeImmutable;
 
@@ -32,7 +33,7 @@ final class TrainingStats {
      * @param DateTimeImmutable $now el "ahora" (lo pasa el caso de uso), para saber qué semana es la de ahora
      */
     public static function of(array $workouts, UserTimeZone $zone, DateTimeImmutable $now) : self {
-        $currentWeek = $zone->weekOf($now);
+        $currentWeek = TrainingWeek::of($now, $zone)->number();
         $weeks = [];
         $thisWeek = 0;
         $lastWeeks = 0;
@@ -40,7 +41,7 @@ final class TrainingStats {
         $done = 0;
         $planned = 0;
         foreach ($workouts as $workout) {
-            $week = $zone->weekOf($workout->period()->startedAt());
+            $week = TrainingWeek::of($workout->period()->startedAt(), $zone)->number();
             $weeks[] = $week;
             // >=: una sesión puede terminar hasta 5 minutos en el futuro (WorkoutPeriod) y caer ya en la semana
             // siguiente; cuenta como de esta, igual que en la racha.

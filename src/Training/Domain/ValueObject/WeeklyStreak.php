@@ -16,7 +16,7 @@ final class WeeklyStreak {
     ){}
 
     /**
-     * @param list<int> $weeks las semanas con alguna sesión (UserTimeZone::weekOf()), en cualquier orden y repetidas
+     * @param list<int> $weeks las semanas con alguna sesión (TrainingWeek::number()), en cualquier orden y repetidas
      * @param int $currentWeek la semana en curso, contada igual
      */
     public static function of(array $weeks, int $currentWeek) : self {
