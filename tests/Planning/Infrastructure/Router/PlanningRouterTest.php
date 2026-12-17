@@ -6,9 +6,14 @@ namespace Tests\Planning\Infrastructure\Router;
 
 use App\Auth\Infrastructure\Middleware\CheckAuthMiddleware;
 use App\Planning\Infrastructure\Controllers\CreateDayTemplateController;
+use App\Planning\Infrastructure\Controllers\CreatePlannedActivityController;
 use App\Planning\Infrastructure\Controllers\DeleteDayTemplateController;
+use App\Planning\Infrastructure\Controllers\DeletePlannedActivityController;
+use App\Planning\Infrastructure\Controllers\GetPlannedWeekController;
 use App\Planning\Infrastructure\Controllers\ListDayTemplatesController;
+use App\Planning\Infrastructure\Controllers\MarkPlannedActivityController;
 use App\Planning\Infrastructure\Controllers\UpdateDayTemplateController;
+use App\Planning\Infrastructure\Controllers\UpdatePlannedActivityController;
 use App\Planning\Infrastructure\Router\PlanningRouter;
 use App\Shared\Infrastructure\Interfaces\HandlerInterface;
 use App\Shared\Infrastructure\Middleware\RequiresAuthenticationInterface;
@@ -51,6 +56,11 @@ final class PlanningRouterTest extends TestCase
             'POST /planning/templates/create' => ['POST', '/planning/templates/create', CreateDayTemplateController::class, $withSession],
             'POST /planning/templates/update' => ['POST', '/planning/templates/update', UpdateDayTemplateController::class, $withSession],
             'POST /planning/templates/delete' => ['POST', '/planning/templates/delete', DeleteDayTemplateController::class, $withSession],
+            'GET /planning/week' => ['GET', '/planning/week', GetPlannedWeekController::class, $withSession],
+            'POST /planning/activities/create' => ['POST', '/planning/activities/create', CreatePlannedActivityController::class, $withSession],
+            'POST /planning/activities/update' => ['POST', '/planning/activities/update', UpdatePlannedActivityController::class, $withSession],
+            'POST /planning/activities/done' => ['POST', '/planning/activities/done', MarkPlannedActivityController::class, $withSession],
+            'POST /planning/activities/delete' => ['POST', '/planning/activities/delete', DeletePlannedActivityController::class, $withSession],
         ];
     }
 
@@ -70,6 +80,7 @@ final class PlanningRouterTest extends TestCase
             'id en la ruta'    => ['GET', '/planning/templates/019aff3e-7c3d-7e4f-8a51-000000000001'],
             'barra al final'   => ['GET', '/planning/templates/'],
             'DELETE de REST'   => ['DELETE', '/planning/templates'],
+            'marcar por GET'   => ['GET', '/planning/activities/done'],
             'sin el prefijo'   => ['GET', '/templates'],
         ];
     }
@@ -126,7 +137,7 @@ final class PlanningRouterTest extends TestCase
                 $routes["$method $path"] = ['path' => $path, 'controller' => $entry['controller'], 'middlewares' => $entry['middlewares'] ?? []];
             }
         }
-        self::assertCount(4, $routes, 'La tabla de PlanningRouter cambió: añade la ruta nueva a routes()');
+        self::assertCount(9, $routes, 'La tabla de PlanningRouter cambió: añade la ruta nueva a routes()');
 
         return $routes;
     }

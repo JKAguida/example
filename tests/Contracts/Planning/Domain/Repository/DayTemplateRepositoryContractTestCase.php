@@ -135,6 +135,20 @@ abstract class DayTemplateRepositoryContractTestCase extends TestCase
     }
 
     #[Test]
+    public function the_names_are_those_of_the_owner_by_id(): void
+    {
+        $this->templates->save(self::template(self::OFICINA, self::ANA, 'Oficina', [self::ACT_1 => 'Trabajar', self::ACT_2 => 'Comer']));
+        $this->templates->save(self::template(self::CASA, self::ANA, 'Casa', [self::ACT_3 => 'Limpiar']));
+        $this->templates->save(self::template(self::DE_BETO, self::BETO, 'Campo', [self::ACT_4 => 'Pasear']));
+
+        $names = array_map(static fn(DayTemplateName $n) => $n->value(), $this->templates->findNamesByOwner(OwnerId::fromString(self::ANA)));
+        ksort($names);
+
+        self::assertSame([self::OFICINA => 'Oficina', self::CASA => 'Casa'], $names);
+        self::assertSame([], $this->templates->findNamesByOwner(OwnerId::fromString(self::UNKNOWN)));
+    }
+
+    #[Test]
     public function saving_an_existing_id_renames_it_and_replaces_the_list_keeping_the_ids_that_stay(): void
     {
         $this->templates->save(self::template(self::OFICINA, self::ANA, 'Oficina', [self::ACT_1 => 'Trabajar', self::ACT_2 => 'Comer']));

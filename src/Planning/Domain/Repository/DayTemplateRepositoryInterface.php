@@ -4,6 +4,7 @@ namespace App\Planning\Domain\Repository;
 use App\Planning\Domain\Entity\DayTemplate;
 use App\Planning\Domain\Exception\DayTemplateNameAlreadyExistsException;
 use App\Planning\Domain\ValueObject\DayTemplateId;
+use App\Planning\Domain\ValueObject\DayTemplateName;
 use App\Planning\Domain\ValueObject\OwnerId;
 
 /**
@@ -20,6 +21,13 @@ interface DayTemplateRepositoryInterface {
 
     /** @return list<DayTemplate> todas las del dueño, por nombre (sin distinguir mayúsculas) */
     public function findAllByOwner(OwnerId $ownerId):array;
+
+    /**
+     * Solo los nombres, sin leer las actividades: es lo que enseña un día de las plantillas que tiene aplicadas.
+     *
+     * @return array<string,DayTemplateName> los de todas las plantillas del dueño, por el id de cada una
+     */
+    public function findNamesByOwner(OwnerId $ownerId):array;
 
     /**
      * Crea la plantilla o, si su id ya está guardado, cambia su nombre y sustituye sus actividades (sin cambiar su

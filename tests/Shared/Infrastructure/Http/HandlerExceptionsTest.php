@@ -24,6 +24,7 @@ use App\Shared\Infrastructure\Http\Response;
 use App\Training\Domain\Exception\ExerciseNameAlreadyExistsException;
 use App\Planning\Domain\Exception\DayTemplateNameAlreadyExistsException;
 use App\Planning\Domain\Exception\DayTemplateNotFoundException;
+use App\Planning\Domain\Exception\PlannedActivityNotFoundException;
 use App\Training\Domain\Exception\ExerciseNotFoundException;
 use App\Training\Domain\Exception\ExerciseInUseException;
 use App\Training\Domain\Exception\RoutineNameAlreadyExistsException;
@@ -73,6 +74,7 @@ use Throwable;
 #[UsesClass(WorkoutAlreadyFinishedException::class)]
 #[UsesClass(DayTemplateNotFoundException::class)]
 #[UsesClass(DayTemplateNameAlreadyExistsException::class)]
+#[UsesClass(PlannedActivityNotFoundException::class)]
 #[UsesClass(TooManyAttemptsException::class)]
 final class HandlerExceptionsTest extends TestCase
 {
@@ -209,6 +211,10 @@ final class HandlerExceptionsTest extends TestCase
             'nombre de plantilla de día repetido' => [
                 new DayTemplateNameAlreadyExistsException($log), 409, 'UNIQUE_EXCEPTION',
                 'Ya tienes una plantilla con ese nombre.',
+            ],
+            'actividad que no está en ese día del usuario' => [
+                new PlannedActivityNotFoundException($log), 404, 'NOT_FOUND',
+                'La actividad no está en ese día.',
             ],
             'demasiados intentos' => [
                 new TooManyAttemptsException($log, 60), 429, 'TOO_MANY_ATTEMPTS',

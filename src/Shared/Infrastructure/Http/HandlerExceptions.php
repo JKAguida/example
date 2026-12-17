@@ -29,6 +29,7 @@ use App\Training\Domain\Exception\WorkoutInProgressConflictException;
 use App\Training\Domain\Exception\WorkoutAlreadyFinishedException;
 use App\Planning\Domain\Exception\DayTemplateNameAlreadyExistsException;
 use App\Planning\Domain\Exception\DayTemplateNotFoundException;
+use App\Planning\Domain\Exception\PlannedActivityNotFoundException;
 
 
 
@@ -155,6 +156,11 @@ final class HandlerExceptions {
             'status_code'=> 409,
             'code' => 'UNIQUE_EXCEPTION',
             'msg' => 'Ya tienes una plantilla con ese nombre.'
+        ],
+        PlannedActivityNotFoundException::class => [
+            'status_code'=> 404,
+            'code' => 'NOT_FOUND',
+            'msg' => 'La actividad no está en ese día.'
         ],
     ];
 

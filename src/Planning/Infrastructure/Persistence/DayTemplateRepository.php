@@ -73,6 +73,14 @@ final class DayTemplateRepository implements DayTemplateRepositoryInterface {
         return array_map(static fn(array $row) => self::reconstitute($row, $byTemplate[$row['templateId']] ?? []), $rows);
     }
 
+    public function findNamesByOwner(OwnerId $ownerId):array {
+        $stmt = $this->pdo->prepare("SELECT templateId, name FROM planning_day_templates WHERE ownerId = :ownerId");
+        $stmt->execute(["ownerId"=>$ownerId->value()]);
+        /** @var array<string,string> $names */
+        $names = $stmt->fetchAll(PDO::FETCH_KEY_PAIR);
+        return array_map(DayTemplateName::fromString(...), $names);
+    }
+
     public function save(DayTemplate $template):void {
         $templateId = $template->id()->value();
         // Crear o actualizar lo decide el id; el dueño de una plantilla guardada no cambia.

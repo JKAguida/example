@@ -40,6 +40,14 @@ class InMemoryDayTemplateRepository implements DayTemplateRepositoryInterface
         return array_map(self::copy(...), $mine);
     }
 
+    public function findNamesByOwner(OwnerId $ownerId): array
+    {
+        return array_map(
+            static fn(DayTemplate $t) => $t->name(),
+            array_filter($this->templates, static fn(DayTemplate $t) => $t->ownerId()->equals($ownerId)),
+        );
+    }
+
     public function save(DayTemplate $template): void
     {
         $id = $template->id()->value();
