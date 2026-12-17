@@ -17,33 +17,50 @@
     <main class="layout__main week">
         <h1 class="heading week__heading">Mi semana</h1>
 
-        <!-- Loseta pequeña: elegir el día. La tira cambia de semana; "Ver mes" despliega el calendario. -->
-        <section class="week__picker" aria-label="Elegir día">
-            <div class="week__bar">
-                <button type="button" class="week__arrow" id="prev-week" aria-label="Semana anterior">‹</button>
-                <h2 class="week__label" id="week-label" aria-live="polite"></h2>
-                <button type="button" class="week__arrow" id="next-week" aria-label="Semana siguiente">›</button>
-            </div>
-            <div class="week__strip" id="week-strip"></div>
-            <div class="week__picker-actions">
-                <button type="button" class="btn week__secondary" id="today-btn">Hoy</button>
-                <button type="button" class="btn week__secondary" id="month-toggle" aria-expanded="false" aria-controls="month-panel">Ver mes</button>
-            </div>
-
-            <div class="week__month" id="month-panel" hidden>
+        <!-- Columna lateral desde 768px: elegir el día y sus plantillas. En el móvil, encima del día. -->
+        <div class="week__side">
+            <!-- Loseta pequeña: elegir el día. La tira cambia de semana; "Ver mes" despliega el calendario. -->
+            <section class="week__picker" aria-label="Elegir día">
                 <div class="week__bar">
-                    <button type="button" class="week__arrow" id="prev-month" aria-label="Mes anterior">‹</button>
-                    <h3 class="week__label" id="month-label" aria-live="polite"></h3>
-                    <button type="button" class="week__arrow" id="next-month" aria-label="Mes siguiente">›</button>
+                    <button type="button" class="week__arrow" id="prev-week" aria-label="Semana anterior">‹</button>
+                    <h2 class="week__label" id="week-label" aria-live="polite"></h2>
+                    <button type="button" class="week__arrow" id="next-week" aria-label="Semana siguiente">›</button>
                 </div>
-                <table class="week__calendar">
-                    <thead>
-                        <tr id="calendar-head"></tr>
-                    </thead>
-                    <tbody id="calendar-body"></tbody>
-                </table>
-            </div>
-        </section>
+                <div class="week__strip" id="week-strip"></div>
+                <div class="week__picker-actions">
+                    <button type="button" class="btn week__secondary" id="today-btn">Hoy</button>
+                    <button type="button" class="btn week__secondary" id="month-toggle" aria-expanded="false" aria-controls="month-panel">Ver mes</button>
+                </div>
+
+                <div class="week__month" id="month-panel" hidden>
+                    <div class="week__bar">
+                        <button type="button" class="week__arrow" id="prev-month" aria-label="Mes anterior">‹</button>
+                        <h3 class="week__label" id="month-label" aria-live="polite"></h3>
+                        <button type="button" class="week__arrow" id="next-month" aria-label="Mes siguiente">›</button>
+                    </div>
+                    <table class="week__calendar">
+                        <thead>
+                            <tr id="calendar-head"></tr>
+                        </thead>
+                        <tbody id="calendar-body"></tbody>
+                    </table>
+                </div>
+            </section>
+
+            <!-- Loseta pequeña: las plantillas del día elegido. Aplicar, volver a aplicar si se retocó, y quitar. -->
+            <section class="week__templates" aria-labelledby="templates-title">
+                <h2 class="week__tile-title" id="templates-title">Plantillas del día</h2>
+                <ul class="week__applied" id="applied"></ul>
+                <form class="week__apply" id="apply-form" novalidate hidden>
+                    <label class="week__apply-label" for="template-select">Aplicar una plantilla</label>
+                    <div class="week__apply-row">
+                        <select class="week__select" id="template-select"></select>
+                        <button type="submit" class="btn form__btn--primary week__apply-btn" id="apply-btn">Aplicar</button>
+                    </div>
+                </form>
+                <p class="week__help" id="no-templates" hidden>Todavía no tienes plantillas. <a href="../Templates/templates.html">Crea una en "Mis plantillas"</a>.</p>
+            </section>
+        </div>
 
         <!-- Loseta grande: el día elegido, con las actividades sin hora encima de la línea de tiempo. -->
         <section class="week__day" aria-labelledby="day-title">

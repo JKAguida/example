@@ -48,17 +48,22 @@ class FakeElement {
 }
 
 const PAGE_IDS = ['prev-week', 'next-week', 'week-label', 'week-strip', 'today-btn', 'month-toggle', 'month-panel', 'prev-month', 'next-month',
-    'month-label', 'calendar-head', 'calendar-body', 'day-title', 'add-btn', 'untimed', 'timeline-scroll', 'timeline', 'lanes'];
+    'month-label', 'calendar-head', 'calendar-body', 'day-title', 'add-btn', 'untimed', 'timeline-scroll', 'timeline', 'lanes',
+    'applied', 'apply-form', 'template-select', 'apply-btn', 'no-templates'];
 
 /**
- * Abre la página con una sesión ya guardada y esas respuestas del servidor, en orden. Con `deferred`, cada petición
- * espera a que el test la suelte (para ver qué pasa si llegan desordenadas).
+ * Abre la página con una sesión ya guardada y esas respuestas del servidor, en orden. La segunda petición al cargar es
+ * siempre la lista de plantillas: se responde con `templates` (o con `templatesResponse`). Con `deferred`, cada
+ * petición espera a que el test la suelte (para ver qué pasa si llegan desordenadas).
  */
-async function open(responses, { confirmAnswer = true, deferred = false } = {}) {
+async function open(responses, { confirmAnswer = true, deferred = false, templates = [], templatesResponse = null } = {}) {
     all = []; innerHtmlWrites = 0; focused = null;
+    responses.splice(1, 0, templatesResponse ?? { status: 200, json: { status: 'success', code: null, msg: 'ok', data: { templates } } });
     const byId = {};
     for (const id of PAGE_IDS) { const el = new FakeElement('x'); el.id = id; byId[id] = el; }
     byId['month-panel'].hidden = true;
+    byId['apply-form'].hidden = true;
+    byId['no-templates'].hidden = true;
     const body = new FakeElement('body');
     const fetches = [];
     const pending = [];
@@ -138,8 +143,9 @@ function controls(p) {
 console.log('== Cargar ==');
 {
     const p = await open([weekOk(SAMPLE)]);
-    check('pide la semana de hoy con la fecha local (las 23:30 del 16 en México), no la de UTC',
-        JSON.stringify(p.fetches) === JSON.stringify([{ path: '/planning/week?date=2026-12-16', method: 'GET', body: null, auth: 'Bearer token-de-prueba' }]), JSON.stringify(p.fetches));
+    check('pide la semana de hoy con la fecha local (las 23:30 del 16 en México), no la de UTC, y después tus plantillas',
+        JSON.stringify(p.fetches) === JSON.stringify([{ path: '/planning/week?date=2026-12-16', method: 'GET', body: null, auth: 'Bearer token-de-prueba' },
+            { path: '/planning/templates', method: 'GET', body: null, auth: 'Bearer token-de-prueba' }]), JSON.stringify(p.fetches));
     check('el título es el día de hoy', p.el['day-title'].textContent === 'Miércoles 16 de diciembre', p.el['day-title'].textContent);
     check('la semana se lee arriba', p.el['week-label'].textContent === '13–19 de diciembre de 2026');
     check('la tira tiene los siete días, de domingo a sábado', strip(p).length === 7 && strip(p)[0].attrs['aria-label'] === 'Domingo 13 de diciembre' && strip(p)[6].attrs['aria-label'] === 'Sábado 19 de diciembre');
@@ -174,15 +180,15 @@ console.log('== Cambiar de día y de semana ==');
 {
     const p = await open([weekOk(SAMPLE), weekOk(weekOf('2026-12-20')), weekOk(SAMPLE), weekOk(weekOf('2026-12-06'))]);
     await click(strip(p)[2]);
-    check('un día de la misma semana no pide nada', p.fetches.length === 1 && p.el['day-title'].textContent === 'Martes 15 de diciembre');
+    check('un día de la misma semana no pide nada', p.fetches.length === 2 && p.el['day-title'].textContent === 'Martes 15 de diciembre');
     check('y el foco se queda en ese día de la tira', focused === strip(p)[2] && strip(p)[2].attrs['aria-pressed'] === 'true');
     check('el día que no es hoy no tiene línea de la hora', !p.el['lanes'].children.some(c => c.id === 'now-line'));
     await click(p.el['next-week']);
-    check('"›" pide la semana siguiente y elige el mismo día de la semana', p.fetches[1]?.path === '/planning/week?date=2026-12-22' && p.el['day-title'].textContent === 'Martes 22 de diciembre', p.fetches[1]?.path);
+    check('"›" pide la semana siguiente y elige el mismo día de la semana', p.fetches[2]?.path === '/planning/week?date=2026-12-22' && p.el['day-title'].textContent === 'Martes 22 de diciembre', p.fetches[2]?.path);
     await click(p.el['today-btn']);
-    check('"Hoy" vuelve a hoy', p.fetches[2]?.path === '/planning/week?date=2026-12-16' && p.el['day-title'].textContent === 'Miércoles 16 de diciembre');
+    check('"Hoy" vuelve a hoy', p.fetches[3]?.path === '/planning/week?date=2026-12-16' && p.el['day-title'].textContent === 'Miércoles 16 de diciembre');
     await click(p.el['prev-week']);
-    check('"‹" pide la semana anterior', p.fetches[3]?.path === '/planning/week?date=2026-12-09');
+    check('"‹" pide la semana anterior', p.fetches[4]?.path === '/planning/week?date=2026-12-09');
 }
 {
     const p = await open([weekOk(SAMPLE), fails(500, 'SERVER_ERROR')]);
@@ -191,6 +197,7 @@ console.log('== Cambiar de día y de semana ==');
 }
 {
     const p = await open([weekOk(SAMPLE), weekOk(weekOf('2026-12-20')), weekOk(weekOf('2026-12-27'))], { deferred: true });
+    p.pending.shift()(); await quiet(settle);
     p.pending.shift()(); await quiet(settle);
     const first = fire(p.el['next-week'], 'click');
     await quiet(settle);
@@ -229,12 +236,12 @@ console.log('== Calendario del mes ==');
     check('Escape lo cierra y devuelve el foco a "Ver mes"', p.el['month-panel'].hidden === true && p.el['month-toggle'].attrs['aria-expanded'] === 'false' && focused === p.el['month-toggle']);
     await click(p.el['month-toggle']);
     await click(p.el['next-month']);
-    check('"›" cambia de mes sin elegir día', p.el['month-label'].textContent === 'Enero de 2027' && p.fetches.length === 1);
+    check('"›" cambia de mes sin elegir día', p.el['month-label'].textContent === 'Enero de 2027' && p.fetches.length === 2);
     const fifteen = p.el['calendar-body'].tree().find(e => e.tagName === 'button' && e.textContent === '15');
     await click(fifteen);
     check('elegir un día lo muestra, cierra el mes y deja el foco en la tira',
-        p.fetches[1]?.path === '/planning/week?date=2027-01-15' && p.el['day-title'].textContent === 'Viernes 15 de enero' && p.el['month-panel'].hidden === true && focused?.attrs['aria-pressed'] === 'true',
-        p.fetches[1]?.path);
+        p.fetches[2]?.path === '/planning/week?date=2027-01-15' && p.el['day-title'].textContent === 'Viernes 15 de enero' && p.el['month-panel'].hidden === true && focused?.attrs['aria-pressed'] === 'true',
+        p.fetches[2]?.path);
 }
 
 console.log('== Añadir ==');
@@ -249,8 +256,8 @@ console.log('== Añadir ==');
     c.title.value = 'Leer';
     await fire(c.form, 'submit');
     check('sale POST /planning/activities/create con la fecha y los datos',
-        JSON.stringify(p.fetches[1]) === JSON.stringify({ path: '/planning/activities/create', method: 'POST', body: { date: '2026-12-16', title: 'Leer', notes: null, start: '09:30', end: '10:30', color: 'gray' }, auth: 'Bearer token-de-prueba' }),
-        JSON.stringify(p.fetches[1]));
+        JSON.stringify(p.fetches[2]) === JSON.stringify({ path: '/planning/activities/create', method: 'POST', body: { date: '2026-12-16', title: 'Leer', notes: null, start: '09:30', end: '10:30', color: 'gray' }, auth: 'Bearer token-de-prueba' }),
+        JSON.stringify(p.fetches[2]));
     check('se repinta con el día que devuelve, avisa y el foco va a la nueva', cardOf(p, 'Leer') !== undefined && focused === mainOf(cardOf(p, 'Leer'))
         && JSON.stringify(p.toasts()) === JSON.stringify([{ kind: 'success', text: 'Actividad añadida.' }]));
 }
@@ -278,8 +285,8 @@ console.log('== Editar ==');
     check('un clic en la tarjeta abre su formulario', controls(p).heading === 'Editar actividad' && controls(p).title.value === 'Dormir' && controls(p).start.value === '23:00');
     controls(p).title.value = 'Dormir bien';
     await fire(controls(p).form, 'submit');
-    check('la parte que viene de ayer se guarda en el día de ayer', p.fetches[1]?.path === '/planning/activities/update'
-        && p.fetches[1].body.date === '2026-12-15' && p.fetches[1].body.activityId === 'dormir' && p.fetches[1].body.title === 'Dormir bien', JSON.stringify(p.fetches[1]?.body));
+    check('la parte que viene de ayer se guarda en el día de ayer', p.fetches[2]?.path === '/planning/activities/update'
+        && p.fetches[2].body.date === '2026-12-15' && p.fetches[2].body.activityId === 'dormir' && p.fetches[2].body.title === 'Dormir bien', JSON.stringify(p.fetches[2]?.body));
     check('se repinta en hoy y el foco vuelve a ella', read(cardOf(p, 'Dormir bien')).startsWith('Dormir bien | 23:00–07:00') && focused === mainOf(cardOf(p, 'Dormir bien')));
 }
 {
@@ -287,7 +294,7 @@ console.log('== Editar ==');
     await click(mainOf(cardOf(p, 'Correr')));
     await fire(controls(p).form, 'submit');
     check('si otra pestaña la borró, avisa y vuelve a pedir la semana',
-        p.toasts()[0]?.kind === 'warning' && p.toasts()[0]?.text === 'La actividad no está en ese día.' && p.fetches[2]?.path === '/planning/week?date=2026-12-16' && cards(p).length === 0,
+        p.toasts()[0]?.kind === 'warning' && p.toasts()[0]?.text === 'La actividad no está en ese día.' && p.fetches[3]?.path === '/planning/week?date=2026-12-16' && cards(p).length === 0,
         JSON.stringify(p.fetches.map(f => f.path)));
 }
 
@@ -296,7 +303,7 @@ console.log('== Marcar ==');
     const marked = { date: '2026-12-16', templates: [], activities: [act('correr', 'Correr', '06:30', '07:30', { done: true }), ...SAMPLE.days[3].activities.slice(1)] };
     const p = await open([weekOk(SAMPLE), dayOk(marked, 'Actividad hecha.')]);
     await click(toggleOf(cardOf(p, 'Correr')));
-    check('sale POST /planning/activities/done con done: true', JSON.stringify(p.fetches[1]?.body) === JSON.stringify({ date: '2026-12-16', activityId: 'correr', done: true }), JSON.stringify(p.fetches[1]?.body));
+    check('sale POST /planning/activities/done con done: true', JSON.stringify(p.fetches[2]?.body) === JSON.stringify({ date: '2026-12-16', activityId: 'correr', done: true }), JSON.stringify(p.fetches[2]?.body));
     check('se pinta hecha, con el mensaje del servidor', toggleOf(cardOf(p, 'Correr')).attrs['aria-pressed'] === 'true' && cardOf(p, 'Correr').classList.contains('week__card--done')
         && p.toasts()[0]?.text === 'Actividad hecha.');
     check('el foco se queda en su botón', focused === toggleOf(cardOf(p, 'Correr')));
@@ -306,7 +313,7 @@ console.log('== Marcar ==');
     const p = await open([weekOk(SAMPLE), dayOk(saturday, 'Actividad hecha.')]);
     await click(strip(p)[0]);
     await click(toggleOf(cardOf(p, 'Fiesta')));
-    check('el domingo, lo que sigue del sábado se marca en el sábado anterior', p.fetches[1]?.body.date === '2026-12-12' && p.fetches[1]?.body.activityId === 'fiesta');
+    check('el domingo, lo que sigue del sábado se marca en el sábado anterior', p.fetches[2]?.body.date === '2026-12-12' && p.fetches[2]?.body.activityId === 'fiesta');
     check('y se repinta hecha en el domingo', toggleOf(cardOf(p, 'Fiesta')).attrs['aria-pressed'] === 'true');
 }
 
@@ -314,14 +321,101 @@ console.log('== Borrar ==');
 {
     const p = await open([weekOk(SAMPLE)], { confirmAnswer: false });
     await click(removeOf(cardOf(p, 'Correr')));
-    check('pide confirmación con el nombre, y al cancelar no borra', JSON.stringify(p.confirms) === JSON.stringify(['¿Borrar "Correr"?']) && p.fetches.length === 1);
+    check('pide confirmación con el nombre, y al cancelar no borra', JSON.stringify(p.confirms) === JSON.stringify(['¿Borrar "Correr"?']) && p.fetches.length === 2);
 }
 {
     const remaining = { date: '2026-12-16', templates: [], activities: SAMPLE.days[3].activities.slice(1) };
     const p = await open([weekOk(SAMPLE), dayOk(remaining, 'Actividad eliminada.')]);
     await click(removeOf(cardOf(p, 'Correr')));
-    check('al aceptar, sale POST /planning/activities/delete', JSON.stringify(p.fetches[1]?.body) === JSON.stringify({ date: '2026-12-16', activityId: 'correr' }));
+    check('al aceptar, sale POST /planning/activities/delete', JSON.stringify(p.fetches[2]?.body) === JSON.stringify({ date: '2026-12-16', activityId: 'correr' }));
     check('desaparece, ya no hay cruce y el foco va a "Añadir"', cardOf(p, 'Correr') === undefined && read(cardOf(p, 'Desayunar')) === 'Desayunar | 07:00–07:30' && focused === p.el['add-btn']);
+}
+
+console.log('== Plantillas del día ==');
+const TEMPLATES = [{ id: 'oficina', name: 'Oficina', activities: [] }, { id: 'casa', name: 'Casa <img src=x onerror=alert(1)>', activities: [] }];
+const options = p => p.el['template-select'].children.map(o => o.textContent);
+const appliedRows = p => p.el['applied'].children;
+const rowButton = (row, text) => row.tree().find(e => e.tagName === 'button' && e.textContent === text);
+const withTemplates = (applied, activities = SAMPLE.days[3].activities) => ({ date: '2026-12-16', templates: applied, activities });
+{
+    const p = await open([weekOk(SAMPLE)], { templates: TEMPLATES });
+    check('un día sin plantillas: el desplegable ofrece todas, sin lista de aplicadas', p.el['apply-form'].hidden === false
+        && JSON.stringify(options(p)) === JSON.stringify(['Oficina', 'Casa <img src=x onerror=alert(1)>']) && p.el['applied'].classList.contains('hidden') && p.el['no-templates'].hidden === true);
+}
+{
+    const p = await open([weekOk(SAMPLE)], { templates: [] });
+    check('sin plantillas, se explica y se enlaza "Mis plantillas" en vez del desplegable', p.el['apply-form'].hidden === true && p.el['no-templates'].hidden === false);
+}
+{
+    const p = await open([weekOk(SAMPLE)], { templatesResponse: fails(500, 'SERVER_ERROR') });
+    check('si tus plantillas no llegan, avisa y no ofrece aplicar', p.el['apply-form'].hidden === true && p.el['no-templates'].hidden === true
+        && p.toasts().some(t => t.kind === 'error' && t.text === 'No se pudieron cargar tus plantillas. Intenta de nuevo más tarde.'));
+}
+{
+    const applied = withTemplates([{ id: 'oficina', name: 'Oficina', customized: false }], [...SAMPLE.days[3].activities, act('trabajar', 'Trabajar', '09:00', '14:00', { templateId: 'oficina' })]);
+    const p = await open([weekOk(SAMPLE), dayOk(applied, 'Plantilla aplicada.')], { templates: TEMPLATES });
+    p.el['template-select'].value = 'oficina';
+    await fire(p.el['apply-form'], 'submit');
+    check('aplicar manda la fecha del día elegido y la plantilla', JSON.stringify(p.fetches[2]) === JSON.stringify({ path: '/planning/days/templates/apply', method: 'POST', body: { date: '2026-12-16', templateId: 'oficina' }, auth: 'Bearer token-de-prueba' }), JSON.stringify(p.fetches[2]));
+    check('se repinta: sus actividades en el día, ella en la lista y fuera del desplegable', cardOf(p, 'Trabajar') !== undefined && appliedRows(p).length === 1
+        && appliedRows(p)[0].children[0].textContent === 'Oficina' && JSON.stringify(options(p)) === JSON.stringify(['Casa <img src=x onerror=alert(1)>']));
+    check('sin retocar no hay "Volver a aplicar", y se puede quitar', rowButton(appliedRows(p)[0], 'Volver a aplicar') === undefined && rowButton(appliedRows(p)[0], 'Quitar').attrs['aria-label'] === 'Quitar la plantilla Oficina');
+    check('avisa con el mensaje del servidor y el foco sigue en "Aplicar"', p.toasts()[0]?.text === 'Plantilla aplicada.' && focused === p.el['apply-btn']);
+}
+{
+    const both = withTemplates([{ id: 'oficina', name: 'Oficina', customized: false }, { id: 'casa', name: 'Casa', customized: false }]);
+    const p = await open([weekOk(SAMPLE), dayOk(both, 'Plantilla aplicada.')], { templates: TEMPLATES.slice(0, 1).concat([{ id: 'casa', name: 'Casa', activities: [] }]) });
+    p.el['template-select'].value = 'casa';
+    await fire(p.el['apply-form'], 'submit');
+    check('con todas aplicadas, el desplegable se oculta y el foco va a su "Quitar"', p.el['apply-form'].hidden === true && focused === rowButton(appliedRows(p)[1], 'Quitar'));
+}
+{
+    const customized = weekOf('2026-12-13', { '2026-12-16': [act('trabajar', 'Trabajar', '10:00', '14:00', { templateId: 'oficina' })] });
+    customized.days[3].templates = [{ id: 'oficina', name: 'Oficina', customized: true }];
+    const again = withTemplates([{ id: 'oficina', name: 'Oficina', customized: false }], [act('trabajar', 'Trabajar', '09:00', '14:00', { templateId: 'oficina' })]);
+    const p = await open([weekOk(customized), dayOk(again, 'Plantilla aplicada.')], { templates: TEMPLATES });
+    const row = appliedRows(p)[0];
+    check('retocada este día: lo dice en texto y ofrece "Volver a aplicar"', row.tree().some(e => e.textContent === 'Modificada este día') && rowButton(row, 'Volver a aplicar') !== undefined);
+    await click(rowButton(row, 'Volver a aplicar'));
+    check('"Volver a aplicar" usa la misma ruta que aplicar', p.fetches[2]?.path === '/planning/days/templates/apply' && p.fetches[2].body.templateId === 'oficina' && p.fetches[2].body.date === '2026-12-16');
+    check('después ya no está retocada, el día se repinta y el foco va a "Quitar"', !appliedRows(p)[0].tree().some(e => e.textContent === 'Modificada este día')
+        && read(cardOf(p, 'Trabajar')).startsWith('Trabajar | 09:00–14:00') && focused === rowButton(appliedRows(p)[0], 'Quitar'));
+}
+{
+    const withOffice = weekOf('2026-12-13', { '2026-12-16': [act('trabajar', 'Trabajar', '09:00', '14:00', { templateId: 'oficina' }), act('pan', 'Comprar pan')] });
+    withOffice.days[3].templates = [{ id: 'oficina', name: 'Oficina', customized: false }];
+    const removed = withTemplates([], [act('pan', 'Comprar pan')]);
+    const cancelled = await open([weekOk(withOffice)], { templates: TEMPLATES, confirmAnswer: false });
+    await click(rowButton(appliedRows(cancelled)[0], 'Quitar'));
+    check('quitar pide confirmación explicando qué se borra, y al cancelar no quita', cancelled.confirms[0]?.startsWith('¿Quitar la plantilla "Oficina" de este día?')
+        && cancelled.confirms[0].includes('Las que ya hiciste se quedan como sueltas.') && cancelled.fetches.length === 2);
+    const p = await open([weekOk(withOffice), dayOk(removed, 'Plantilla quitada.')], { templates: TEMPLATES });
+    await click(rowButton(appliedRows(p)[0], 'Quitar'));
+    check('al aceptar, sale POST /planning/days/templates/remove', JSON.stringify(p.fetches[2]?.body) === JSON.stringify({ date: '2026-12-16', templateId: 'oficina' }) && p.fetches[2]?.path === '/planning/days/templates/remove');
+    check('se repinta sin ella, vuelve al desplegable y el foco va ahí', cardOf(p, 'Trabajar') === undefined && appliedRows(p).length === 0
+        && options(p).includes('Oficina') && focused === p.el['template-select'] && p.toasts()[0]?.text === 'Plantilla quitada.');
+}
+{
+    const p = await open([weekOk(SAMPLE), fails(404, 'NOT_FOUND', 'La plantilla no existe.'), weekOk(SAMPLE), { status: 200, json: { status: 'success', code: null, msg: 'ok', data: { templates: [TEMPLATES[1]] } } }], { templates: TEMPLATES });
+    p.el['template-select'].value = 'oficina';
+    await fire(p.el['apply-form'], 'submit');
+    check('si la borraron en otra pestaña, avisa y vuelve a pedir la semana y tus plantillas', p.toasts().some(t => t.kind === 'warning' && t.text === 'La plantilla no existe.')
+        && p.fetches[3]?.path === '/planning/week?date=2026-12-16' && p.fetches[4]?.path === '/planning/templates' && JSON.stringify(options(p)) === JSON.stringify(['Casa <img src=x onerror=alert(1)>']),
+        JSON.stringify(p.fetches.map(f => f.path)));
+}
+{
+    const p = await open([weekOk(SAMPLE), fails(400, 'INVALID_INPUT', 'Un día admite 100 actividades como mucho.')], { templates: TEMPLATES });
+    p.el['template-select'].value = 'oficina';
+    await fire(p.el['apply-form'], 'submit');
+    check('si el día se pasaría de 100, enseña el mensaje del servidor', p.toasts().some(t => t.kind === 'error' && t.text === 'Un día admite 100 actividades como mucho.'));
+}
+{
+    const p = await open([weekOk(SAMPLE), dayOk(withTemplates([]))], { templates: TEMPLATES });
+    await click(strip(p)[2]);
+    p.el['template-select'].value = 'casa';
+    await fire(p.el['apply-form'], 'submit');
+    check('se aplica al día elegido en la tira', p.fetches[2]?.body.date === '2026-12-15');
+    check('nunca se escribe innerHTML, tampoco con nombres de plantilla', innerHtmlWrites === 0);
 }
 
 console.log('== Navegación ==');

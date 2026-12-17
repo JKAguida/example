@@ -18,16 +18,24 @@
     font-weight: 600;
 }
 
-/* ---- Losetas: la pequeña con menos radio que la grande ---- */
+/* ---- Losetas: las pequeñas con menos radio que la grande ---- */
+
+.week__side {
+    display: grid;
+    gap: 1.6rem;
+    align-content: start;
+}
 
 .week__picker,
+.week__templates,
 .week__day {
     background-color: var(--blanco);
     border: 1px solid var(--lavanda);
     padding: 1.6rem;
 }
 
-.week__picker {
+.week__picker,
+.week__templates {
     border-radius: 1.2rem;
 }
 
@@ -231,6 +239,124 @@
 .week__calendar-day:disabled {
     opacity: .3;
     cursor: not-allowed;
+}
+
+/* ---- Plantillas del día ---- */
+
+.week__tile-title {
+    font-size: 1.6rem;
+    font-weight: 600;
+}
+
+.week__applied {
+    list-style: none;
+    display: grid;
+    gap: .8rem;
+    margin-top: 1.2rem;
+}
+
+.week__applied-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .4rem .8rem;
+    padding: .8rem 1rem;
+    border-radius: .8rem;
+    background-color: var(--niebla);
+}
+
+.week__applied-name {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+/* "Modificada este día": texto, no solo un color */
+.week__applied-note {
+    order: 3;
+    width: 100%;
+    font-size: 1.3rem;
+    color: var(--uva);
+}
+
+.week__applied-buttons {
+    display: flex;
+    gap: .6rem;
+}
+
+/* Los botones pequeños: Lavanda con texto Uva, como "Hoy". Van después de .planning .btn:hover y pesan lo mismo. */
+.week__small-btn {
+    padding: .6rem 1rem;
+    font-size: 1.3rem;
+    background-color: var(--lavanda);
+    color: var(--uva);
+    cursor: pointer;
+}
+
+.planning .week__small-btn:hover {
+    background-color: var(--uva);
+    color: var(--niebla);
+}
+
+.week__small-btn:disabled,
+.week__apply-btn:disabled {
+    opacity: .6;
+    cursor: wait;
+}
+
+.week__apply {
+    display: grid;
+    gap: .6rem;
+    margin-top: 1.2rem;
+}
+
+/* display: grid le ganaría al atributo hidden del navegador */
+.week__apply[hidden] {
+    display: none;
+}
+
+.week__apply-label {
+    font-size: 1.4rem;
+    color: var(--uva);
+}
+
+.week__apply-row {
+    display: flex;
+    gap: .8rem;
+}
+
+.week__select {
+    flex: 1;
+    min-width: 0;
+    padding: .8rem 1rem;
+    border: none;
+    border-bottom: 1px solid var(--uva);
+    border-radius: 0;
+    background-color: var(--niebla);
+    color: var(--tinta);
+    font-size: 1.5rem;
+}
+
+.planning .week__select:focus-visible {
+    outline: .2rem solid var(--violeta);
+    outline-offset: .2rem;
+}
+
+.week__apply-btn {
+    padding: .8rem 1.6rem;
+    font-size: 1.5rem;
+    cursor: pointer;
+}
+
+.week__help {
+    margin-top: 1.2rem;
+    font-size: 1.4rem;
+    color: var(--uva);
+}
+
+.week__help a {
+    color: var(--uva);
 }
 
 /* ---- El día ---- */
@@ -450,7 +576,8 @@
         grid-column: 1 / -1;
     }
 
-    .week__picker {
+    /* La columna lateral se queda a la vista al bajar por el día */
+    .week__side {
         position: sticky;
         top: 1.6rem;
     }

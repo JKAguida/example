@@ -31,6 +31,11 @@ const untimedList = byId('untimed');
 const scroller = byId('timeline-scroll');
 const timeline = byId('timeline');
 const lanes = byId('lanes');
+const appliedList = byId('applied');
+const applyForm = byId('apply-form');
+const templateSelect = byId('template-select');
+const applyBtn = byId('apply-btn');
+const noTemplatesMsg = byId('no-templates');
 
 const DAY_MINUTES = 24 * 60;
 /** Los bloques de menos de 45 minutos van en una sola línea: título y hora no caben uno encima del otro. */
@@ -48,6 +53,10 @@ let lastLoad = 0;
 /** Los botones de la tira por fecha, y los de cada tarjeta por "id:parte", para devolverles el foco tras repintar. */
 let stripButtons = new Map();
 let cardControls = new Map();
+/** Las plantillas de la persona ({ id, name }), para el desplegable de aplicar; null si no se pudieron cargar. */
+let templates = null;
+/** Los botones de cada plantilla aplicada al día, por id, para devolverles el foco. */
+let appliedControls = new Map();
 
 prevWeekBtn.addEventListener('click', () => moveWeek(-7));
 nextWeekBtn.addEventListener('click', () => moveWeek(7));
@@ -64,6 +73,10 @@ monthPanel.addEventListener('keydown', event => {
     monthToggle.focus();
 });
 addBtn.addEventListener('click', () => askNewActivity(null));
+applyForm.addEventListener('submit', event => {
+    event.preventDefault();
+    if (templateSelect.value !== '') applyTemplate(templateSelect.value, applyBtn);
+});
 lanes.addEventListener('click', onEmptySlot);
 
 init();
@@ -84,6 +97,7 @@ async function init() {
     }
     if (session.state !== 'ok') return;
     if (await select(selected)) scrollToStart();
+    await loadTemplates();
     // La línea de "ahora" avanza sola; con otro día elegido no se pinta.
     window.setInterval(paintNow, 60 * 1000);
 }
@@ -242,6 +256,7 @@ function paintDay() {
         return placed;
     }));
     paintNow();
+    paintTemplates();
 }
 
 /** Una actividad con sus tres controles: marcar (icono), abrir para editar (el texto) y borrar (icono). */
@@ -382,19 +397,110 @@ function afterChange(day, response) {
     toast(null, 'success', response.data?.msg ?? 'Hecho.');
 }
 
-async function showChangeError(response, fallback) {
+async function showChangeError(response, fallback, { templatesToo = false } = {}) {
     if (response.status === null) {
         toast(null, 'error', 'No se pudo conectar con el servidor. Intenta de nuevo.');
         return;
     }
     if (response.status === 401) return; // fetchAPI ya está llevando al login
     if (response.data?.code === 'NOT_FOUND') {
-        // La borró otra pestaña: se avisa y se pinta la semana como está ahora.
+        // La borró otra pestaña: se avisa y se pinta la semana como está ahora (y la lista de plantillas, si era una).
         toast(null, 'warning', response.data?.msg ?? 'Esa actividad ya no está en ese día.');
         await reloadWeek();
+        if (templatesToo) await loadTemplates();
         return;
     }
     toast(null, 'error', response.data?.msg ?? fallback);
+}
+
+// ---- Plantillas del día ----
+
+/** Las plantillas de la persona, para poder aplicarlas. Sin ellas, la loseta solo enseña las que ya tiene el día. */
+async function loadTemplates() {
+    const response = await fetchAPI('/planning/templates', null, 'GET');
+    const loaded = response.data?.data?.templates;
+    if (response.status !== 200 || !Array.isArray(loaded)) {
+        if (response.status !== 401) toast(null, 'error', 'No se pudieron cargar tus plantillas. Intenta de nuevo más tarde.');
+        templates = null;
+    } else {
+        templates = loaded.filter(t => typeof t?.id === 'string' && typeof t?.name === 'string').map(({ id, name }) => ({ id, name }));
+    }
+    paintTemplates();
+}
+
+/**
+ * Las plantillas aplicadas al día elegido, cada una con "Quitar" y, si se retocó ese día, "Modificada este día" y
+ * "Volver a aplicar". Debajo, el desplegable con las que todavía no tiene.
+ */
+function paintTemplates() {
+    const day = dayIn(week, selected);
+    const applied = day === null || !Array.isArray(day.templates) ? [] : day.templates;
+    appliedControls = new Map();
+
+    appliedList.replaceChildren(...applied.map(template => {
+        const item = element('li', 'week__applied-item');
+        const name = element('span', 'week__applied-name', template.name);
+        const buttons = element('div', 'week__applied-buttons');
+        const remove = smallButton('Quitar', `Quitar la plantilla ${template.name}`, () => removeTemplate(template, remove));
+        let reapply = null;
+        item.append(name);
+        if (template.customized) {
+            item.append(element('span', 'week__applied-note', 'Modificada este día'));
+            reapply = smallButton('Volver a aplicar', `Volver a aplicar la plantilla ${template.name}`, () => applyTemplate(template.id, reapply));
+            buttons.append(reapply);
+        }
+        buttons.append(remove);
+        item.append(buttons);
+        appliedControls.set(template.id, { reapply, remove });
+        return item;
+    }));
+    appliedList.classList.toggle('hidden', applied.length === 0);
+
+    const available = (templates ?? []).filter(t => !applied.some(a => a.id === t.id));
+    templateSelect.replaceChildren(...available.map(t => {
+        const option = element('option', '', t.name);
+        option.value = t.id;
+        return option;
+    }));
+    applyForm.hidden = day === null || available.length === 0;
+    noTemplatesMsg.hidden = !(day !== null && templates !== null && templates.length === 0);
+}
+
+/** Aplica una plantilla al día elegido; también sirve para volver a aplicarla. */
+async function applyTemplate(templateId, button) {
+    const date = selected;
+    button.disabled = true;
+    const response = await fetchAPI('/planning/days/templates/apply', { date, templateId }, 'POST');
+    button.disabled = false;
+    const day = changedDay(response, 200);
+    if (day === null) return showChangeError(response, 'No se pudo aplicar la plantilla.', { templatesToo: true });
+    afterChange(day, response);
+    // Desde el desplegable, el foco sigue en "Aplicar" si quedan más; si no, o al volver a aplicar, va a su "Quitar".
+    if (button === applyBtn && !applyForm.hidden) applyBtn.focus();
+    else appliedControls.get(templateId)?.remove.focus();
+}
+
+async function removeTemplate(template, button) {
+    const question = `¿Quitar la plantilla "${template.name}" de este día?\n\n`
+        + 'Se borran sus actividades pendientes. Las que ya hiciste se quedan como sueltas.';
+    if (!window.confirm(question)) return;
+    const date = selected;
+    button.disabled = true;
+    const response = await fetchAPI('/planning/days/templates/remove', { date, templateId: template.id }, 'POST');
+    button.disabled = false;
+    const day = changedDay(response, 200);
+    if (day === null) return showChangeError(response, 'No se pudo quitar la plantilla.', { templatesToo: true });
+    afterChange(day, response);
+    // Su fila ya no existe: el foco va al desplegable, donde vuelve a estar.
+    (applyForm.hidden ? addBtn : templateSelect).focus();
+}
+
+function smallButton(text, accessibleName, onClick) {
+    const button = element('button', 'btn week__small-btn', text);
+    button.type = 'button';
+    button.setAttribute('aria-label', accessibleName);
+    button.addEventListener('click', onClick);
+    return button;
 }
 
 // ---- Piezas ----
