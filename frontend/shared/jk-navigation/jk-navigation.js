@@ -12,6 +12,10 @@ export const PATHS_NAVIGATION = [
         title:'Estadísticas',
     },
     {
+        path:'/Planning/Week/week.html',
+        title:'Mi semana',
+    },
+    {
         path:'/Planning/Templates/templates.html',
         title:'Mis plantillas',
     }

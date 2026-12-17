@@ -1,0 +1,461 @@
+/*
+ * "Mi semana". Mobile first: en el móvil las dos losetas van una encima de otra (elegir día, y el día); desde 768px,
+ * la de elegir día a la izquierda, fija al bajar, y el día a la derecha. Los colores salen de planning.css.
+ */
+
+.week {
+    display: grid;
+    gap: 1.6rem;
+    width: 100%;
+    max-width: 112rem;
+    margin-inline: auto;
+}
+
+/* Va después de .heading (app.css), con el mismo peso: gana esta */
+.week__heading {
+    padding-block: .4rem 0;
+    font-size: 2.8rem;
+    font-weight: 600;
+}
+
+/* ---- Losetas: la pequeña con menos radio que la grande ---- */
+
+.week__picker,
+.week__day {
+    background-color: var(--blanco);
+    border: 1px solid var(--lavanda);
+    padding: 1.6rem;
+}
+
+.week__picker {
+    border-radius: 1.2rem;
+}
+
+.week__day {
+    border-radius: 1.6rem;
+    min-width: 0;
+}
+
+/* ---- Elegir el día ---- */
+
+.week__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .8rem;
+}
+
+.week__label {
+    flex: 1;
+    text-align: center;
+    font-size: 1.6rem;
+    font-weight: 600;
+}
+
+.week__arrow {
+    flex: none;
+    width: 4.4rem;
+    height: 4.4rem;
+    border: none;
+    border-radius: 50%;
+    background-color: var(--lavanda);
+    color: var(--uva);
+    font-size: 2.4rem;
+    line-height: 1;
+    cursor: pointer;
+}
+
+.week__arrow:hover {
+    background-color: var(--uva);
+    color: var(--niebla);
+}
+
+.week__arrow:disabled {
+    opacity: .4;
+    cursor: not-allowed;
+}
+
+.week__strip {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: .4rem;
+    padding-block: 1.2rem;
+}
+
+.week__strip-day {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: .2rem;
+    padding-block: .8rem 1.2rem;
+    border: none;
+    border-radius: 1rem;
+    background: transparent;
+    color: var(--tinta);
+    cursor: pointer;
+}
+
+.week__strip-day:hover {
+    background-color: var(--niebla);
+}
+
+.week__strip-weekday {
+    font-size: 1.3rem;
+    color: var(--uva);
+}
+
+.week__strip-number {
+    font-size: 2rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Hoy: un punto bajo el número, que no depende solo del color */
+.week__strip-day[aria-current="date"]::after {
+    content: '';
+    position: absolute;
+    bottom: .4rem;
+    width: .5rem;
+    height: .5rem;
+    border-radius: 50%;
+    background-color: var(--violeta);
+}
+
+/* El día elegido: el acento Violeta */
+.week__strip-day[aria-pressed="true"],
+.week__strip-day[aria-pressed="true"]:hover {
+    background-color: var(--violeta);
+    color: var(--blanco);
+}
+
+.week__strip-day[aria-pressed="true"] .week__strip-weekday {
+    color: var(--blanco);
+}
+
+.week__strip-day[aria-pressed="true"]::after {
+    background-color: var(--blanco);
+}
+
+.week__picker-actions {
+    display: flex;
+    gap: .8rem;
+}
+
+/* Botones secundarios (Hoy, Ver mes): Lavanda con texto Uva. Van después de .planning .btn:hover y pesan lo mismo. */
+.week__secondary {
+    flex: 1;
+    padding: 1rem 1.6rem;
+    font-size: 1.5rem;
+    background-color: var(--lavanda);
+    color: var(--uva);
+    cursor: pointer;
+}
+
+.planning .week__secondary:hover {
+    background-color: var(--uva);
+    color: var(--niebla);
+}
+
+/* ---- Calendario del mes ---- */
+
+.week__month {
+    margin-top: 1.2rem;
+    padding-top: 1.2rem;
+    border-top: 1px solid var(--lavanda);
+}
+
+.week__calendar {
+    width: 100%;
+    margin-top: .8rem;
+    border-collapse: separate;
+    border-spacing: 0 .2rem;
+    table-layout: fixed;
+}
+
+.week__calendar th {
+    padding-block: .4rem;
+    font-size: 1.2rem;
+    font-weight: 400;
+    color: var(--uva);
+}
+
+/* La semana del día elegido, como una banda: es la que enseña la tira */
+.week__calendar-week--selected td {
+    background-color: var(--lavanda);
+}
+
+.week__calendar-week--selected td:first-child {
+    border-radius: .8rem 0 0 .8rem;
+}
+
+.week__calendar-week--selected td:last-child {
+    border-radius: 0 .8rem .8rem 0;
+}
+
+.week__calendar-day {
+    width: 100%;
+    min-height: 4rem;
+    border: none;
+    border-radius: .8rem;
+    background: transparent;
+    color: var(--tinta);
+    font-size: 1.5rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+}
+
+.week__calendar-day:hover {
+    background-color: var(--niebla);
+}
+
+/* Los días de los meses vecinos, más apagados (siguen pasando 4.5:1) */
+.week__calendar-day--outside {
+    color: var(--uva);
+    font-weight: 400;
+}
+
+.week__calendar-day[aria-current="date"] {
+    text-decoration: underline;
+    text-decoration-thickness: .2rem;
+    text-underline-offset: .3rem;
+}
+
+.week__calendar-day[aria-pressed="true"],
+.week__calendar-day[aria-pressed="true"]:hover {
+    background-color: var(--violeta);
+    color: var(--blanco);
+}
+
+.week__calendar-day:disabled {
+    opacity: .3;
+    cursor: not-allowed;
+}
+
+/* ---- El día ---- */
+
+.week__day-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1.2rem;
+}
+
+.week__day-title {
+    font-size: 2rem;
+    font-weight: 600;
+}
+
+.week__day-head .planning__add {
+    padding: 1rem 2rem;
+    font-size: 1.5rem;
+}
+
+.week__untimed {
+    list-style: none;
+    display: grid;
+    gap: .6rem;
+    margin-top: 1.2rem;
+}
+
+/* La línea de tiempo se desplaza dentro de su loseta: el día entero mide 24 × 6.4rem */
+.week__scroll {
+    max-height: 65dvh;
+    margin-top: 1.2rem;
+    overflow-y: auto;
+    border-top: 1px solid var(--lavanda);
+}
+
+.week__timeline {
+    --hour: 6.4rem;
+    position: relative;
+    height: calc(24 * var(--hour));
+    /* Una línea Lavanda en cada hora */
+    background-image: linear-gradient(to bottom, var(--lavanda) 1px, transparent 1px);
+    background-size: 100% var(--hour);
+}
+
+.week__hour {
+    position: absolute;
+    left: 0;
+    width: 4.8rem;
+    padding-top: .2rem;
+    font-size: 1.2rem;
+    color: var(--uva);
+    font-variant-numeric: tabular-nums;
+}
+
+/* Donde van los bloques; un clic en un hueco de aquí propone esa media hora */
+.week__lanes {
+    position: absolute;
+    inset: 0 0 0 5.2rem;
+    cursor: pointer;
+}
+
+/* ---- Tarjeta de una actividad: marcar, abrir y borrar ---- */
+
+/* Va después de .activity (activities.css), con el mismo peso: gana esta */
+.week__card {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: .2rem;
+    padding: .2rem;
+    font-size: 1.5rem;
+}
+
+.week__card-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: .2rem;
+    padding: .4rem;
+    border: none;
+    border-radius: .4rem;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+    /* Lo que no cabe se corta aquí, sin pasar por debajo del icono de borrar; entero, en el title */
+    overflow: hidden;
+}
+
+.week__notice {
+    font-size: 1.3rem;
+    font-weight: 600;
+}
+
+.week__toggle,
+.week__remove {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 2.8rem;
+    height: 2.8rem;
+    padding: 0;
+    border: none;
+    border-radius: .4rem;
+    background: transparent;
+    color: var(--tinta);
+    cursor: pointer;
+}
+
+.week__toggle:hover,
+.week__remove:hover,
+.week__card-main:hover {
+    background-color: #FFFFFF99;
+}
+
+.week__icon {
+    width: 2rem;
+    height: 2rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+/* Hecha: el círculo se rellena con la marca dentro, y el título se tacha */
+.week__icon-check {
+    stroke: none;
+}
+
+.week__toggle[aria-pressed="true"] .week__icon-ring {
+    fill: var(--violeta);
+    stroke: var(--violeta);
+}
+
+.week__toggle[aria-pressed="true"] .week__icon-check {
+    stroke: var(--blanco);
+}
+
+.week__card--done .activity__title {
+    text-decoration: line-through;
+}
+
+/* Dentro de un bloque, el anillo de foco va por dentro: el bloque recorta lo que sale */
+.planning .week__block button:focus-visible {
+    outline-offset: -.2rem;
+}
+
+/* ---- Bloques de la línea de tiempo ---- */
+
+.week__block {
+    position: absolute;
+    min-height: 2.8rem;
+    overflow: hidden;
+    /* El borde blanco separa dos bloques que van lado a lado */
+    border: 2px solid var(--blanco);
+}
+
+/* La parte que viene del día anterior: el borde de arriba discontinuo, como un corte */
+.week__card--continued {
+    border-top: 2px dashed var(--uva);
+}
+
+/* Los cortos, en una sola línea: título y hora seguidos */
+.week__block--short .week__card-main {
+    flex-direction: row;
+    align-items: baseline;
+    gap: .6rem;
+    padding-block: .2rem;
+    white-space: nowrap;
+}
+
+/* En una sola línea manda el título: si no cabe entero, acaba en "…" y lo demás queda fuera */
+.week__block--short .week__card-main > span {
+    flex: none;
+}
+
+.week__block--short .activity__title {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* La hora actual, en Violeta, solo en el día de hoy */
+.week__now {
+    position: absolute;
+    left: -.6rem;
+    right: 0;
+    z-index: 2;
+    border-top: 2px solid var(--violeta);
+    pointer-events: none;
+}
+
+.week__now::before {
+    content: '';
+    position: absolute;
+    top: -.6rem;
+    left: -.4rem;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 50%;
+    background-color: var(--violeta);
+}
+
+/* ---- Desde 768px: elegir día a la izquierda, fijo al bajar; el día a la derecha ---- */
+
+@media (min-width: 768px) {
+    .week {
+        grid-template-columns: minmax(30rem, 36rem) 1fr;
+        align-items: start;
+    }
+
+    .week__heading {
+        grid-column: 1 / -1;
+    }
+
+    .week__picker {
+        position: sticky;
+        top: 1.6rem;
+    }
+
+    .week__scroll {
+        max-height: calc(100dvh - 20rem);
+    }
+}

@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JKApp - Mi semana</title>
+    <link rel="stylesheet" href="../../shared/app.css">
+    <link rel="stylesheet" href="../shared/activities.css">
+    <link rel="stylesheet" href="../shared/planning.css">
+    <link rel="stylesheet" href="week.css">
+</head>
+
+<body class="layout planning">
+    <jk-header></jk-header>
+
+    <main class="layout__main week">
+        <h1 class="heading week__heading">Mi semana</h1>
+
+        <!-- Loseta pequeña: elegir el día. La tira cambia de semana; "Ver mes" despliega el calendario. -->
+        <section class="week__picker" aria-label="Elegir día">
+            <div class="week__bar">
+                <button type="button" class="week__arrow" id="prev-week" aria-label="Semana anterior">‹</button>
+                <h2 class="week__label" id="week-label" aria-live="polite"></h2>
+                <button type="button" class="week__arrow" id="next-week" aria-label="Semana siguiente">›</button>
+            </div>
+            <div class="week__strip" id="week-strip"></div>
+            <div class="week__picker-actions">
+                <button type="button" class="btn week__secondary" id="today-btn">Hoy</button>
+                <button type="button" class="btn week__secondary" id="month-toggle" aria-expanded="false" aria-controls="month-panel">Ver mes</button>
+            </div>
+
+            <div class="week__month" id="month-panel" hidden>
+                <div class="week__bar">
+                    <button type="button" class="week__arrow" id="prev-month" aria-label="Mes anterior">‹</button>
+                    <h3 class="week__label" id="month-label" aria-live="polite"></h3>
+                    <button type="button" class="week__arrow" id="next-month" aria-label="Mes siguiente">›</button>
+                </div>
+                <table class="week__calendar">
+                    <thead>
+                        <tr id="calendar-head"></tr>
+                    </thead>
+                    <tbody id="calendar-body"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Loseta grande: el día elegido, con las actividades sin hora encima de la línea de tiempo. -->
+        <section class="week__day" aria-labelledby="day-title">
+            <div class="week__day-head">
+                <h2 class="week__day-title" id="day-title"></h2>
+                <button type="button" class="btn planning__add" id="add-btn">Añadir</button>
+            </div>
+            <ul class="week__untimed" id="untimed" aria-label="Sin hora"></ul>
+            <div class="week__scroll" id="timeline-scroll">
+                <div class="week__timeline" id="timeline">
+                    <div class="week__lanes" id="lanes"></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <jk-footer></jk-footer>
+    <script src="week.js" type="module"></script>
+</body>
+
+</html>
