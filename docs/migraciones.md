@@ -69,6 +69,9 @@ php bin/cli.php migrate --mark-pending=NNN    # resuelve una incompleta: deshici
 - **Migración `016`** (2026-12-15): crea `attempt_counters` (los contadores del límite de intentos). Independiente de las demás: no apunta a
   `users`, porque también se cuentan emails sin cuenta. **Sin ella dan 500 el login, el registro, recuperar la contraseña y reenviar la
   confirmación**, y `purge-expired-tokens` acaba en error. **Sin aplicar todavía** en la base de este equipo
+- **Migración `017`** (2026-12-16): crea `planning_day_templates` y `planning_template_activities` ("Mis plantillas", spec 02).
+  Solo necesita `users`: no depende de las de Training ni de la `016`. Sin ella las rutas de plantillas de `/planning/` dan 500.
+  **Sin aplicar todavía** en la base de este equipo
 
 - Si el equipo usa una base que **ya tiene datos de antes del 2026-12-07**, revisar los ids: desde ese día
   `UUIDv7::fromString()` solo acepta v7 canónicos, y uno distinto da 500 al cargarse. Cada fila debe salir
