@@ -1,0 +1,169 @@
+/*
+ * La paleta de Planning (60 · 30 · 10). Solo vale en las páginas cuyo <body> lleva la clase "planning":
+ * el resto de la app sigue con los colores de app.css.
+ *   60 %  Niebla (fondo) y Blanco (losetas)
+ *   30 %  Lavanda (bordes, líneas, botones secundarios) y Uva (header, footer, botón principal)
+ *   10 %  Violeta: solo lo que pide atención ("Añadir", hoy, la hora actual y el foco)
+ * Contrastes medidos: Tinta sobre Niebla 13.96:1, Uva sobre Niebla 9.43:1, blanco sobre Violeta 6.06:1.
+ */
+.planning {
+    --niebla: #F5F2FF;
+    --blanco: #FFFFFF;
+    --lavanda: #DDD0FF;
+    --uva: #4B2E83;
+    --violeta: #6C44D9;
+    --tinta: #2B1A4F;
+
+    /* Las variables de app.css con la paleta de Planning: header, footer, campos y botones las heredan sin
+       copiar sus reglas. --secondary-color es el texto claro sobre Uva; dentro de las losetas se cambia abajo. */
+    --primary-bg: var(--niebla);
+    --secondary-bg: var(--uva);
+    --secondary-color: var(--niebla);
+    --primary-color: var(--tinta);
+    --bg-red: #FEE2E2;
+    --color-red: #7F1D1D;
+
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Los campos y botones no heredan la letra si no se les pide */
+.planning :is(input, textarea, button, select) {
+    font-family: inherit;
+}
+
+/* ---- Losetas del bento: blancas sobre Niebla, con borde Lavanda y sin sombra ---- */
+
+/* La loseta grande. Dentro, el texto de los campos y los botones de borde pasan a Uva. */
+.planning .form {
+    --secondary-color: var(--uva);
+    background-color: var(--blanco);
+    color: var(--tinta);
+    border: 1px solid var(--lavanda);
+    border-radius: 1.6rem;
+}
+
+/* Las losetas pequeñas (una plantilla de la lista): menos radio que la grande */
+.planning .exercise {
+    --secondary-color: var(--uva);
+    background-color: var(--blanco);
+    color: var(--tinta);
+    border: 1px solid var(--lavanda);
+    border-radius: 1.2rem;
+}
+
+/* Y los bloques de actividad, menos todavía: el radio baja de fuera hacia dentro */
+.planning .activity {
+    border-radius: .6rem;
+}
+
+.planning .templates__activities-box {
+    border-color: var(--lavanda);
+    border-radius: 1.2rem;
+}
+
+/* El fondo Niebla distingue el campo del blanco de la loseta; el borde inferior Uva sigue saliendo de app.css */
+.planning .form :is(input, textarea) {
+    background-color: var(--niebla);
+}
+
+.planning .exercises__help {
+    opacity: 1;
+    color: var(--uva);
+}
+
+/* ---- Botones ---- */
+
+.planning .btn {
+    text-transform: none;
+}
+
+/* app.css los pone en blanco al pasar el ratón; aquí, en Lavanda, que no se pierde sobre la loseta blanca */
+.planning .btn:hover {
+    background-color: var(--lavanda);
+    color: var(--uva);
+}
+
+/* El principal (guardar): Uva, del 30 % */
+.planning .form__btn--primary {
+    background-color: var(--uva);
+    color: var(--niebla);
+}
+
+/* Los de cada tarjeta (editar) */
+.planning .exercise__btn {
+    background-color: var(--lavanda);
+    color: var(--uva);
+}
+
+.planning .exercise__btn:hover {
+    background-color: var(--uva);
+    color: var(--niebla);
+}
+
+.planning .exercise__btn--danger,
+.planning .exercise__btn--danger:hover {
+    background-color: var(--bg-red);
+    color: var(--color-red);
+    border: 1px solid #DC2626;
+}
+
+/* El único botón del 10 %: añadir */
+.planning .planning__add {
+    background-color: var(--violeta);
+    color: var(--blanco);
+    border: none;
+}
+
+.planning .planning__add:hover {
+    background-color: var(--uva);
+    color: var(--blanco);
+}
+
+/* app.css quita el contorno a los campos: vuelve, en Violeta, para quien va con el teclado. Solo dentro del
+   contenido y del formulario: en el header (fondo Uva) el Violeta no se vería y app.css ya pone el suyo. */
+.planning :is(.layout__main, .activity-dialog) :is(input, textarea, button, a):focus-visible {
+    outline: .2rem solid var(--violeta);
+    outline-offset: .2rem;
+}
+
+/* ---- Formulario de actividad (el <dialog> de activities.css, pensado para fondo oscuro) ---- */
+
+.planning .activity-dialog::backdrop {
+    background-color: #2B1A4F99;
+}
+
+/* El reloj del campo vuelve a los colores claros del navegador */
+.planning .activity-dialog input[type="time"] {
+    color-scheme: light;
+}
+
+.planning .color-option input {
+    accent-color: var(--violeta);
+}
+
+/* ---- Toasts: los colores estándar de cada estado, fuera de la marca ---- */
+
+.planning .toast--info {
+    background-color: #EDE7FF;
+    border-color: var(--violeta);
+    color: var(--tinta);
+}
+
+.planning .toast--success {
+    background-color: #DCFCE7;
+    border-color: #16A34A;
+    color: #14532D;
+}
+
+/* toast.js ya usaba toast--warning, pero app.css no le daba estilo y salía como info */
+.planning .toast--warning {
+    background-color: #FEF3C7;
+    border-color: #CA8A04;
+    color: #713F12;
+}
+
+.planning .toast--error {
+    background-color: #FEE2E2;
+    border-color: #DC2626;
+    color: #7F1D1D;
+}
