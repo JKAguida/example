@@ -1,0 +1,26 @@
+<?php
+
+namespace App\Planning\Domain\Repository;
+use App\Planning\Domain\Entity\PlannedDay;
+use App\Planning\Domain\ValueObject\OwnerId;
+use App\Planning\Domain\ValueObject\PlanDate;
+
+/** Los días planificados. Un día se guarda y se lee entero, con sus plantillas aplicadas y sus actividades. */
+interface PlannedDayRepositoryInterface {
+    /**
+     * El día, bloqueado hasta que termine la transacción de quien llama: otra petición que lo pida así espera, y lee lo
+     * que esta haya guardado. Es para cambiarlo. Si no había nada planificado, devuelve un día vacío, también bloqueado:
+     * así dos peticiones que estrenan el mismo día no se pisan.
+     */
+    public function findForUpdate(OwnerId $ownerId, PlanDate $date):PlannedDay;
+
+    /**
+     * Para leer, sin bloquear nada.
+     *
+     * @return list<PlannedDay> los días del dueño entre las dos fechas (incluidas) que tienen algo, por fecha
+     */
+    public function findBetween(OwnerId $ownerId, PlanDate $from, PlanDate $to):array;
+
+    /** Guarda el día como está: lo que ya no tiene se borra. Va dentro de la transacción de quien llama. */
+    public function save(PlannedDay $day):void;
+}

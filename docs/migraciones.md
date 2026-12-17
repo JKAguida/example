@@ -72,6 +72,9 @@ php bin/cli.php migrate --mark-pending=NNN    # resuelve una incompleta: deshici
 - **Migración `017`** (2026-12-16): crea `planning_day_templates` y `planning_template_activities` ("Mis plantillas", spec 02).
   Solo necesita `users`: no depende de las de Training ni de la `016`. Sin ella las rutas de plantillas de `/planning/` dan 500.
   **Sin aplicar todavía** en la base de este equipo
+- **Migración `018`** (2026-12-16): crea `planning_days`, `planning_applied_templates` y `planning_activities` ("Mi semana", spec 02).
+  Solo necesita `users`: sus `templateId` no tienen clave foránea, para poder encontrar los días de una plantilla ya borrada. Sin ella
+  fallan con 500 las rutas de la semana y de los días. **Sin aplicar todavía** en la base de este equipo
 
 - Si el equipo usa una base que **ya tiene datos de antes del 2026-12-07**, revisar los ids: desde ese día
   `UUIDv7::fromString()` solo acepta v7 canónicos, y uno distinto da 500 al cargarse. Cada fila debe salir
