@@ -23,7 +23,8 @@ php bin/cli.php migrate --mark-pending=NNN    # resuelve una incompleta: deshici
 - **Archivo nuevo**: `NNN_descripcion.sql`, con tres cifras y un número que no exista. Si cambia la sesión de MySQL (`SET time_zone`),
   que la restaure: las siguientes usan la misma conexión
 - **En la base de este equipo** están aplicadas las quince primeras, pero sin registrar todavía: falta ejecutar una vez
-  `migrate --baseline=015` y después `migrate`, que preguntará por la `016`
+  `migrate --baseline=015` y después `migrate`, que preguntará por la `016`, la `017` y la `018`, en ese orden (las de Planning no
+  dependen de la `016`, pero sin ella el login da 500 y no se llega a "Mi semana")
 
 ## Qué hace cada una
 

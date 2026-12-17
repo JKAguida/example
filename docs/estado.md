@@ -664,6 +664,39 @@ Login, registro, recuperar contraseña y reenviar confirmación. Reglas y númer
 
 ---
 
+## Planning (spec 02) — escrito del 2026-12-16 al 2026-12-17
+
+Plantillas de día y "Mi semana", en la rama `spec-02-planning-week`, un commit por paso. Alcance y criterios en `specs/02-planning-week.md`;
+lo decidido, en `docs/decisiones/planning.md`; lo que queda atrasado si falla un listener, en `docs/deuda.md`.
+
+- **Tests**: dominio (value objects, `DayTemplate`, `PlannedDay` con cada regla de "Comportamiento", `PlanWeek`), los trece casos de uso con
+  fakes y espías de transacción, los dos repositorios con un contrato que comparten el fake y MySQL, los once controllers, `PlanningRouter`,
+  los dos listeners y, contra MySQL: dos conexiones a la vez sobre el mismo día, aplicar mientras otra conexión marca algo hecho, y propagar
+  todo o nada cuando falla el segundo día. En Node: "Mis plantillas", la colocación de los bloques (`day-layout.js`), las fechas y el modelo
+  de "Mi semana", y la página con el navegador de mentira (73 comprobaciones)
+- **Mutaciones** en los pasos 9 a 14 (romper el código a propósito y ver que algún test falla): 13, 9, 11, 11, 25 y 11, todas detectadas al final.
+  Las que sobrevivieron al principio llevaron a un test mejor: una semana en Samoa (el 2011-12-30 no existió) y una fecha en Tokio
+- **Probado por HTTP** en una copia con base desechable: 401 sin sesión; 400 con fecha que falta, imposible o fuera de rango; la actividad
+  del sábado de 23:00 a 07:00 aparece en `carriedOver` de la semana siguiente; otra cuenta no ve nada y recibe 404; 105 altas a la vez en un
+  día dan 100 guardadas y 5 con 400; dos plantillas y sueltas en un día; volver a aplicar conserva lo hecho; 200 peticiones mezcladas a la
+  vez sin errores; 40 carreras de marcar mientras se vuelve a aplicar, sin perder ninguna; editar y borrar una plantilla cambian hoy y lo
+  que viene, no el pasado ni los días retocados; con una fila corrompida a propósito en un día futuro, editar da 500 con la plantilla
+  guardada y ningún día cambiado, y al arreglarla y guardar otra vez se ponen al día; "hoy" según la zona (Ciudad de México y Kiritimati)
+- **Probado en Chromium** (playwright-core con el Chromium del sistema, zona de México), a 1280px y a 375px: "Mis plantillas" con la paleta
+  nueva; en "Mi semana", cruces, continuación de ayer, marcar, crear desde un hueco, editar la continuación (manda la fecha de ayer),
+  borrar con confirmación, "‹", "›", "Hoy", el calendario del mes con Escape, el domingo con lo del sábado, todo solo con el teclado, y las
+  plantillas del día (aplicar dos, retocar, volver a aplicar, quitar con algo hecho, recargar). Sin desbordamiento a 375px. En la consola,
+  solo `favicon.ico` y el refresh del login sin sesión
+- **Bugs encontrados al hacerlo y arreglados**: `UserTimeZone` daba 500 con "leapseconds"; borrar y reinsertar las filas hijas acababa en
+  deadlock; estrenar un día con dos peticiones a la vez también; el texto de los bloques cortos pasaba bajo el icono de borrar; una semana
+  que no contenía el día pedido se pintaba vacía
+- **La spec cambió una vez**, a petición del usuario (2026-12-17): un día a la vez con tira de semana y "Ver mes", en vez de siete columnas
+- **Falta**: aplicar la `016`, la `017` y la `018` en la base de este equipo (`mysqldump` antes); recorrerlo con una cuenta de verdad; ver
+  con datos reales que la búsqueda de días de una plantilla usa su índice (con la tabla casi vacía, `EXPLAIN` eligió la clave primaria);
+  que el usuario revise los criterios de aceptación y pase la spec a "Implementado"
+
+---
+
 ## Excepciones al modo de trabajo
 
 La regla general ("se trabaja en `main`, sin worktrees; Claude no hace commits") está en CLAUDE.md. Excepciones puntuales que pidió el usuario:
@@ -693,6 +726,10 @@ La regla general ("se trabaja en `main`, sin worktrees; Claude no hace commits")
 - Excepción del 2026-12-15, pedida por el usuario con `/spec-impl`: el spec 01 se implementó en la rama `spec-01-migrate-command`
   (`AutoCreateBranch: true` en `specs/.spec-config.yml`), sin worktree y con una pausa por paso. Los commits los hizo el usuario.
   Tampoco cambia la regla general
+- Excepción del 2026-12-16 al 2026-12-17, pedida por el usuario con `/spec-impl` para el spec 02: rama `spec-02-planning-week`, sin
+  worktree, una pausa por paso. Algunos commits los hizo el usuario y el resto Claude, cada uno cuando el usuario lo pidió ("haz el
+  commit", "continua", "procede"), solo con los archivos del paso. El cambio de la spec lo aplicó Claude a petición del usuario ("Tú"), en
+  un commit aparte. Sin push. Tampoco cambia la regla general
 - Excepción del 2026-12-15, pedida por el usuario con `/batch` ("Haz las tres entregas") para el límite de intentos: rama
   `feat/limite-intentos` en el worktree `.trees/limite-intentos`, con la base común escrita primero, y cinco agentes en sus worktrees con
   commit, push y PR contra esa rama (#18 a #22). Claude los fusionó ahí, con el plan aprobado, y abrió un solo PR a `main`, que fusiona el

@@ -62,9 +62,12 @@ controllers), los cuatro listeners de correo, el mensaje que
 arma `SmtpMailer`, `PasswordHash`, el límite de intentos (`AttemptLimiter`, `AuthAttemptLimits`) y las migraciones (`Migrator` y lo que usa). De Training (desde el 2026-12-07): su dominio, sus quince casos de uso
 (ejercicios, rutinas, sesiones, sesión en curso, estadísticas y progreso) con `RoutineEntriesOfOwner` y `MarkedSetsFromRequest`,
 `ExerciseRepository`, `RoutineRepository`, `WorkoutRepository`, `WorkoutInProgressRepository`, `TrainingRouter` y sus quince
-controllers. Del front, en Node (`composer test-frontend`): el
+controllers. De Planning (spec 02, desde el 2026-12-16): su dominio, sus trece casos de uso (plantillas, semana, actividades, aplicar y
+quitar, propagar), `DayTemplateRepository` y `PlannedDayRepository` (con un contrato que comparten con sus fakes), `PlanningRouter`, sus once
+controllers y sus dos listeners. Del front, en Node (`composer test-frontend`): el
 guard de `api.js`, el candado del refresh, el token de los enlaces, el generador de UUIDv7, el aviso de demasiados intentos y las páginas de confirmar cuenta,
-ejercicios, rutinas, entrenar y estadísticas (con el progreso y la gráfica). Lo demás se prueba levantando la app.
+ejercicios, rutinas, entrenar y estadísticas (con el progreso y la gráfica), "Mis plantillas" y "Mi semana" (con la colocación de los
+bloques, las fechas y el modelo de la semana). Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -122,7 +125,8 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   Tests) y la salida lo explica
 - Cada migración (qué cambia, de cuál depende, qué falla sin ella y si está aplicada en este equipo) está en
   `docs/migraciones.md`, junto con la consulta para revisar los ids de una base con datos de antes del
-  2026-12-07. En la base de este equipo están aplicadas hasta la `015`; falta la `016`, sin la que el login da 500
+  2026-12-07. En la base de este equipo están aplicadas hasta la `015`; faltan la `016`, sin la que el login da 500, y la `017` y la
+  `018`, sin las que Planning da 500
 - `composer.json` declara PHP ≥ 8.1 y las extensiones que se usan (`mbstring`, `openssl`, `pdo_mysql`; en
   desarrollo `curl`): `composer install` avisa si falta alguna. PHPUnit corre en UTC (`phpunit.xml`), venga
   como venga el `php.ini`
@@ -143,6 +147,9 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   (`migrate --baseline=015`)
 - **Límite de intentos en login, registro, recuperar y reenviar: escrito el 2026-12-15** (429 `TOO_MANY_ATTEMPTS`). Falta aplicar la migración
   `016` y verlo en el navegador. Antes de publicar detrás de un proxy, leer `docs/deuda.md`
+- **Planning (spec 02): escrito del 2026-12-16 al 2026-12-17** en la rama `spec-02-planning-week`: plantillas de día, "Mi semana" (un día a
+  la vez con tira de semana y "Ver mes") y los cambios de una plantilla que llegan de hoy en adelante. Falta aplicar la `016`, la `017` y la
+  `018` aquí, recorrerlo con una cuenta de verdad y que el usuario pase la spec a "Implementado"
 - **Propuesto, sin aprobar**: la "doble progresión" en el dominio y sugerencias con una API de IA detrás de un
   puerto (choca con "sin API externa" de Training)
 
@@ -153,9 +160,11 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
 ```
 src/
   Shared/
-    Domain/           UUIDv7, DomainEventInterface, excepciones compartidas,
+    Domain/           UUIDv7, UserTimeZone (la zona IANA del navegador y la fecha local
+                      de un instante), DomainEventInterface, excepciones compartidas,
                       ExceptionContextInterface
-    Application/Port/ Mailer, EventDispatcher, TransactionManager, CookieManager, AttemptLimiter
+    Application/Port/ Mailer, EventDispatcher, TransactionManager (con beginReadingLatest:
+                      una sola transacción en READ COMMITTED), CookieManager, AttemptLimiter
     Application/RateLimit/ AttemptLimit, TooManyAttemptsException
     Infrastructure/   Http (Request, Response, HandlerExceptions, PayloadValidator,
                         CookieManager, excepciones HTTP)
@@ -174,7 +183,7 @@ src/
   Training/
     Domain/           Exercise, Routine (con RoutineEntries) y Workout (con WorkoutPeriod y
                       WorkoutEntry, que lleva sus CompletedSet), TrainingStats con
-                      WeeklyStreak y UserTimeZone, ExerciseProgress (estadísticas y
+                      WeeklyStreak y TrainingWeek (de lunes a domingo), ExerciseProgress (estadísticas y
                       progreso calculados, no guardados), WorkoutInProgress (la sesión
                       en curso, con WorkoutStart)
                       + sus VOs (OwnerId propio, sin importar Auth), repositorios
@@ -186,13 +195,27 @@ src/
     Infrastructure/   Controllers (uno por ruta, + ExerciseJson, RoutineJson,
                       RoutineEntriesJson, CompletedSetsJson, WorkoutJson, WorkoutVersionJson,
                       WorkoutInProgressJson), Persistence, Router, Di
+  Planning/
+    Domain/           DayTemplate (con TemplateActivities) y PlannedDay (con sus
+                      AppliedTemplate y PlannedActivity), ActivityDetails y TimeSlot,
+                      PlanDate y PlanWeek (de domingo a sábado), OwnerId propio, eventos
+                      DayTemplateUpdated y DayTemplateDeleted, repositorios (interfaces),
+                      excepciones
+    Application/      UseCase (Create/List/Update/Delete de DayTemplate; GetPlannedWeek;
+                      Create/Update/Mark/Delete de PlannedActivity; Apply/RemoveTemplate
+                      del día; SyncDaysWithTemplate y ClearDeletedTemplateFromDays, que
+                      llaman los listeners), Service (ActivityDetailsFromRequest), DTO
+    Infrastructure/   Controllers (uno por ruta, + DayTemplateJson, PlannedDayJson,
+                      TemplateActivitiesJson), Persistence, EventListener, Router, Di
 
 public/index.php      bootstrap HTTP
 bin/cli.php           bootstrap CLI (seed-roles, create-admin, purge-expired-tokens, migrate-status, migrate)
 config/auth.php       rutas de las llaves RSA
 database/migrations/  SQL numerado (MySQL)
 frontend/             Auth/{Register,Login,Me,...} + Training/{Exercises,Routines,Workout,Stats}
-                      + shared/{api,toast,error-message,form-validations,logout,link-token,uuidv7}
+                      + Planning/{Templates,Week,shared} (shared: paleta de Planning,
+                        actividades, formulario de actividad y colocación de bloques)
+                      + shared/{api,toast,error-message,form-validations,logout,link-token,uuidv7,time-zone}
 tests/frontend/       tests del front en Node (run.mjs + un .test.mjs por pieza)
 ```
 
@@ -225,7 +248,8 @@ Toda respuesta, de éxito o de error, lleva el mismo sobre JSON: `{status, code,
 - `database/migrations/`: siguiente número
 - `phpunit.xml`: sus carpetas `tests/<Contexto>/Domain` en la suite `domain`, `Application` en
   `application` e `Infrastructure` en `integration`; y `RouterTest::knownRoutes()`: un caso con una ruta suya
-  y el router que la resuelve. Hecho así con Training el 2026-12-07
+  y el router que la resuelve. Hecho así con Training el 2026-12-07 y con Planning el 2026-12-16 (que además registra dos
+  listeners en `public/index.php`)
 
 ---
 
@@ -246,6 +270,7 @@ Están en `docs/decisiones/`, un archivo por tema, con lo decidido, su precio ac
 | tocar `frontend/` | `docs/decisiones/frontend.md` |
 | escribir tests (PHP o Node) | `docs/decisiones/tests.md` |
 | cualquier cosa de Training | `docs/decisiones/training.md` |
+| cualquier cosa de Planning (plantillas, "Mi semana", su paleta) | `docs/decisiones/planning.md` |
 | conexión a MySQL, log, `.env`, JWT, CLI o repositorios | `docs/decisiones/infraestructura.md` |
 | aplicar migraciones o montar otro equipo | `docs/migraciones.md` |
 | aceptar un riesgo, o tocar algo que tiene deuda anotada | `docs/deuda.md` |

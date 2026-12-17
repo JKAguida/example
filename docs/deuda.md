@@ -51,8 +51,18 @@ Movido de CLAUDE.md el 2026-12-14, sin cambios. Cada punto es un riesgo aceptado
   rotación: la segunda petición **cierra todas las sesiones del usuario** (precio aceptado)
 
 - **Navegador de mentira repetido en los tests del front**: cada `tests/frontend/*.test.mjs` monta el suyo
-  (`FakeElement`, `open()`); `exercises.test.mjs`, `routines.test.mjs` y `workout.test.mjs` casi iguales.
+  (`FakeElement`, `open()`); `exercises.test.mjs`, `routines.test.mjs` y `workout.test.mjs` casi iguales, y desde el 2026-12-17 también
+  `templates.test.mjs` y `week.test.mjs` (este añade `createElementNS`, `style` y `getBoundingClientRect`).
   Candidato a un módulo en `tests/frontend/support/`
+- **Planning: si falla el listener al editar una plantilla, los días quedan atrasados** (spec 02, 2026-12-16). La petición responde 500 con
+  la plantilla ya guardada y ningún día cambiado (todos o ninguno). Se arregla guardando otra vez la plantilla, pero la persona tiene que
+  saberlo: el 500 no lo dice. Se descartaron la misma transacción, calcular al leer y un éxito con aviso
+- **Planning: si falla el listener al borrar una plantilla, ya no se puede repetir** (spec 02, 2026-12-16). La plantilla ya no existe, así
+  que sus actividades pendientes se quedan en los días futuros y hay que quitarlas a mano, una por una (la plantilla ya no aparece para
+  "Quitar")
+- **`toast--warning` no tiene estilo fuera de Planning** (encontrado el 2026-12-17, ya pasaba antes): `toast.js` añade la clase, pero
+  `app.css` no la define, así que un aviso sale con el color de info. En Planning lo cubre `planning.css`. Arreglarlo en toda la app
+  cambia los colores de las demás páginas: va en el spec que dé paleta a toda la app
 - **El cliente HTTP conoce una ruta**: el caso especial de `/auth/me` en `fetchAPI` existe porque
   "no traes access token" y "tu enlace de verificación no vale" comparten `code`. La salida limpia es un
   `code` propio para "no autenticado" en el middleware

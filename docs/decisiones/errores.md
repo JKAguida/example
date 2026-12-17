@@ -27,12 +27,19 @@ distintas determinó cuántas excepciones crear.
 | borrar un ejercicio que está en rutinas (Training) | 409 | EXERCISE_IN_USE (+ nombres en `data.routines`) |
 | sesión en curso que cambió o se descartó en otro dispositivo, u otra ya empezada (Training) | 409 | WORKOUT_CONFLICT (sin `data`) |
 | seguir una sesión en curso que ya se terminó (Training) | 409 | WORKOUT_FINISHED |
+| plantilla que no existe, ajena o con el id mal escrito (Planning) | 404 | NOT_FOUND (colapsados, como las rutinas) |
+| actividad que no está en ese día del usuario, o con el id mal escrito (Planning) | 404 | NOT_FOUND |
+| nombre de plantilla que el usuario ya usa (Planning) | 409 | UNIQUE_EXCEPTION |
+| valor que no cumple las reglas, zona horaria desconocida o más de 100 actividades en un día (Planning) | 400 | INVALID_INPUT |
+| `id` de actividad que no es de la plantilla que se edita (Planning) | 400 | INVALID_INPUT |
 | no autorizado | 403 | NOT_AUTHORIZED |
 | dato corrupto / config / inesperado | 500 | CORRUPTED_DATA / BAD_CONFIGURATION / SERVER_ERROR (msg genérico + log) |
 
 El mapa vive en `HandlerExceptions::$code_map` y se consulta por **clase exacta** (`$exception::class`):
 una subclase no hereda la entrada de su padre, y toda excepción que no esté en el mapa sale como
-500 `SERVER_ERROR`.
+500 `SERVER_ERROR`. Planning añadió tres (2026-12-16, spec 02): `DayTemplateNotFoundException`,
+`PlannedActivityNotFoundException` y `DayTemplateNameAlreadyExistsException`. En Planning, los datos y las fechas se validan
+antes que los ids: con las dos cosas mal, sale el 400.
 
 Principios que sostienen esa tabla:
 - **Dos audiencias**: el mensaje de la excepción se escribe para el log (detalle máximo, con
