@@ -2,13 +2,12 @@ import "../../shared/jk-header/jk-header.js";
 import "../../shared/jk-footer/jk-footer.js";
 import { fetchAPI, me } from "../../shared/api.js";
 import { toast } from "../../shared/toast.js";
+import { browserTimeZone, FALLBACK_ZONE } from "../../shared/time-zone.js";
 import { loadProgress } from "./progress.js";
 
 const zoneNote = window.document.getElementById('stats-zone');
 const emptyMsg = window.document.getElementById('empty-msg');
 const list = window.document.getElementById('stats-list');
-
-const FALLBACK_ZONE = 'UTC';
 
 init();
 
@@ -21,16 +20,6 @@ async function init() {
     }
     // Las dos secciones se piden a la vez y cada una avisa de su propio fallo: si una falla, la otra se pinta igual.
     if (session.state === 'ok') await Promise.all([loadStats(browserTimeZone()), loadProgress()]);
-}
-
-/** La zona horaria del navegador ("America/Mexico_City"), o UTC si no la da. */
-function browserTimeZone() {
-    try {
-        const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-        return typeof zone === 'string' && zone !== '' ? zone : FALLBACK_ZONE;
-    } catch {
-        return FALLBACK_ZONE;
-    }
 }
 
 /**

@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JKApp - Mis plantillas</title>
+    <link rel="stylesheet" href="../../shared/app.css">
+    <link rel="stylesheet" href="../../Training/Exercises/exercises.css">
+    <link rel="stylesheet" href="../shared/activities.css">
+    <link rel="stylesheet" href="templates.css">
+</head>
+
+<body class="layout">
+    <jk-header></jk-header>
+
+    <main class="layout__main exercises">
+        <h1 class="heading">Mis plantillas</h1>
+
+        <!-- Alta y edición comparten formulario: editar rellena los campos y cambia el título y el botón. -->
+        <form class="form exercises__form" id="template-form" novalidate>
+            <h2 class="exercises__form-title" id="form-title">Nueva plantilla</h2>
+            <div class="form__campo">
+                <label for="name" class="form__campo--label">Nombre</label>
+                <input type="text" name="name" id="name" maxlength="60" placeholder="Ej. Día de oficina" autocomplete="off">
+            </div>
+            <fieldset class="templates__activities-box">
+                <legend class="form__campo--label">Actividades del día</legend>
+                <p class="exercises__help" id="no-activities-msg">Añade al menos una. Puede llevar hora o no.</p>
+                <ul class="templates__activities" id="activities"></ul>
+                <button type="button" class="btn exercises__cancel" id="add-activity-btn">Añadir actividad</button>
+            </fieldset>
+            <div class="form__campo exercises__actions">
+                <button type="submit" class="btn form__btn--primary" id="save-btn">Guardar plantilla</button>
+                <button type="button" class="btn exercises__cancel hidden" id="cancel-btn">Cancelar edición</button>
+            </div>
+        </form>
+
+        <p class="exercises__empty hidden" id="empty-msg">Todavía no tienes plantillas.</p>
+        <ul class="exercises__list" id="template-list"></ul>
+    </main>
+
+    <jk-footer></jk-footer>
+    <script src="templates.js" type="module"></script>
+</body>
+
+</html>

@@ -1,0 +1,40 @@
+/* Reutiliza exercises.css (contenedor, formulario, tarjetas) y activities.css; aquí solo lo propio de las plantillas. */
+
+.templates__activities-box {
+    border: 1px solid #ffffff55;
+    border-radius: .5rem;
+    padding: 1.2rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+}
+
+.templates__activities {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: .8rem;
+}
+
+/* En el formulario, los botones van debajo en el móvil y al lado desde 768px */
+.templates__row {
+    display: flex;
+    flex-direction: column;
+    gap: .6rem;
+}
+
+.templates__row-buttons {
+    display: flex;
+    gap: .6rem;
+}
+
+@media (min-width: 768px) {
+    .templates__row {
+        flex-direction: row;
+        align-items: center;
+    }
+
+    .templates__row .activity {
+        flex: 1;
+    }
+}

@@ -10,6 +10,10 @@ export const PATHS_NAVIGATION = [
     {
         path:'/Training/Stats/stats.html',
         title:'Estadísticas',
+    },
+    {
+        path:'/Planning/Templates/templates.html',
+        title:'Mis plantillas',
     }
 ]
 export class Navigation extends HTMLElement {
