@@ -26,16 +26,19 @@
     <testsuites>
         <testsuite name="domain">
             <directory>tests/Auth/Domain</directory>
+            <directory>tests/Planning/Domain</directory>
             <directory>tests/Shared/Domain</directory>
             <directory>tests/Training/Domain</directory>
         </testsuite>
         <testsuite name="application">
             <directory>tests/Auth/Application</directory>
+            <directory>tests/Planning/Application</directory>
             <directory>tests/Shared/Application</directory>
             <directory>tests/Training/Application</directory>
         </testsuite>
         <testsuite name="integration">
             <directory>tests/Auth/Infrastructure</directory>
+            <directory>tests/Planning/Infrastructure</directory>
             <directory>tests/Shared/Infrastructure</directory>
             <directory>tests/Training/Infrastructure</directory>
         </testsuite>
