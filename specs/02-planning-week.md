@@ -22,7 +22,7 @@ Dos decisiones se apartan de lo que ya hay y conviene tenerlas presentes:
 
 - Bounded context nuevo `Planning`, con rutas `/planning/...` y tablas `planning_*`.
 - Crear, listar, editar y borrar plantillas de día.
-- Ver una semana de domingo a sábado y moverse a la anterior, a la siguiente y a la actual.
+- Ver un día con su horario y elegir otro desde la tira de su semana, de domingo a sábado, o desde el calendario del mes.
 - Aplicar varias plantillas a un día, volver a aplicarlas y quitarlas.
 - Añadir, editar y borrar actividades de un día que no vienen de una plantilla.
 - Actividades con inicio y fin, o sin hora. Pueden cruzar la medianoche.
@@ -30,7 +30,7 @@ Dos decisiones se apartan de lo que ya hay y conviene tenerlas presentes:
 - Marcar y desmarcar una actividad como hecha.
 - Actualizar los días de hoy en adelante al editar o borrar una plantilla.
 - Avisar de los cruces de horario sin impedirlos.
-- Páginas "Mi semana" y "Mis plantillas", con cuadrícula horaria, y sus enlaces en la navegación.
+- Páginas "Mi semana", con la línea de tiempo de un día, y "Mis plantillas", y sus enlaces en la navegación.
 - Llevar a `Shared` la parte común de `UserTimeZone`.
 
 **Fuera de alcance (para futuros specs):**
@@ -42,7 +42,7 @@ Dos decisiones se apartan de lo que ya hay y conviene tenerlas presentes:
 - Enlazar una actividad con una rutina de Training.
 - Arrastrar actividades para moverlas o cambiar su duración.
 - Cambiar una actividad de fecha. Se borra y se crea en el otro día.
-- Vista de mes.
+- Vista de mes con las actividades. El calendario del mes solo sirve para elegir el día.
 
 ## Modelo de datos
 
@@ -265,9 +265,13 @@ Excepciones nuevas en `HandlerExceptions::$code_map`: `DayTemplateNotFoundExcept
 
 **"Mi semana"** (`frontend/Planning/Week/week.html`):
 
-- Desde 768px, siete columnas de domingo a sábado, de 00:00 a 24:00. El alto de cada bloque es su duración.
-- Por debajo de 768px, un solo día, empezando por hoy, y una fila con los siete para cambiar.
-- Las actividades sin hora van en una zona encima de la cuadrícula.
+- Arriba, una tira con los siete días de la semana, de domingo a sábado. Al abrir, el día elegido es hoy.
+  "‹" y "›" cambian de semana y "Hoy" vuelve al día de hoy.
+- "Ver mes" despliega el calendario del mes del día elegido, de domingo a sábado, con "‹" y "›" para cambiar de mes.
+  Elegir un día lo cierra y muestra ese día. Escape también lo cierra y devuelve el foco al botón.
+- Debajo, la línea de tiempo del día elegido, de 00:00 a 24:00. El alto de cada bloque es su duración.
+  Es igual en el móvil y en el ordenador.
+- Las actividades sin hora van en una zona encima de la línea de tiempo.
 - Un clic en un hueco abre el formulario con esa hora, redondeada a 30 minutos, y una hora de duración.
 - Un clic en una actividad abre el formulario para editarla. Cada día tiene también un botón "Añadir".
 - Una actividad que cruza la medianoche se pinta en los dos días. La segunda parte indica que viene del día anterior.
@@ -294,8 +298,8 @@ Los cruces los calcula el navegador, que ya los necesita para colocar los bloque
 10. **Aplicar y quitar plantillas.** Crear los dos casos de uso, sus controllers y rutas. Prueba: aplicar dos plantillas al mismo día y quitar una.
 11. **Propagar cambios.** Crear `SyncDaysWithTemplate`, `ClearDeletedTemplateFromDays` y sus listeners, y registrarlos en `public/index.php`. Prueba: editar y borrar por HTTP, con días pasados, retocados y con actividades hechas.
 12. **Colocar los bloques.** Crear la función pura que calcula posición, columnas y cruces. Prueba: tests en Node.
-13. **"Mi semana" en el ordenador.** Crear la página con la cuadrícula, la navegación entre semanas y el formulario. Prueba: tests en Node y recorrido en el navegador.
-14. **Plantillas y móvil en "Mi semana".** Añadir aplicar, volver a aplicar, quitar y la vista de un día. Prueba: recorrido en el navegador a 375px y a 1280px.
+13. **"Mi semana".** Crear la página con la tira de la semana, el calendario del mes, la línea de tiempo del día y el formulario. Prueba: tests en Node y recorrido en el navegador.
+14. **Plantillas en "Mi semana".** Añadir aplicar, volver a aplicar y quitar. Prueba: recorrido en el navegador a 375px y a 1280px.
 15. **Documentación.** Crear `docs/decisiones/planning.md`. Actualizar `docs/decisiones/errores.md`, `docs/migraciones.md`, `docs/deuda.md`, `docs/estado.md` y `CLAUDE.md`.
 
 ## Criterios de aceptación
@@ -310,8 +314,9 @@ Los cruces los calcula el navegador, que ya los necesita para colocar los bloque
 **Semana**
 
 - [ ] `GET /planning/week?date=2026-12-16` devuelve siete días, del 2026-12-13 al 2026-12-19.
-- [ ] "Anterior", "Siguiente" y "Hoy" cambian de semana sin errores en la consola.
-- [ ] Por debajo de 768px se ve un solo día y se puede cambiar a los otros seis.
+- [ ] "‹", "›" y "Hoy" cambian de semana sin errores en la consola, y debajo se ve el día elegido.
+- [ ] "Ver mes" permite elegir un día de otro mes, y se abre y se cierra con el teclado.
+- [ ] A 375px y a 1280px se ve un solo día y se puede cambiar a cualquier otro.
 
 **Actividades**
 
@@ -361,7 +366,9 @@ Los cruces los calcula el navegador, que ya los necesita para colocar los bloque
 - **Sí:** cruzar la medianoche. Precio: pintar dos días y leer también el sábado anterior.
 - **Sí:** un color por actividad. Se descartó el color por plantilla.
 - **Sí:** cuadrícula horaria con clic y formulario. Arrastrar ya se descartó en las rutinas por accesibilidad.
-- **Sí:** un día cada vez en el móvil. Siete columnas no caben.
+- **Sí:** un día cada vez, en el móvil y en el ordenador, elegido desde la tira de la semana o el calendario del mes.
+  Precio: la semana no se ve entera de un vistazo. Se descartaron las siete columnas desde 768px y un calendario
+  de mes siempre a la vista, que en el móvil empuja el día hacia abajo (cambiado el 2026-12-17, al diseñar la página).
 - **Sí:** contexto `Planning` propio. "Rutina" ya significa otra cosa en Training.
 - **Sí:** `PlannedDay` como agregado. Se descartaron la actividad suelta, que reparte las reglas, y la semana, que es grande y no encaja con los meses.
 - **Sí:** propagar con un evento de dominio. Precio: los días pueden quedar atrasados si falla. Se descartaron la misma transacción y calcular al leer.
@@ -400,6 +407,6 @@ Los cruces los calcula el navegador, que ya los necesita para colocar los bloque
 - Recordatorios.
 - Enlazar actividades con rutinas de Training.
 - Arrastrar actividades o cambiarlas de fecha.
-- Vista de mes.
+- Vista de mes con las actividades.
 
 Cada una, si llega, va en su propio spec.
