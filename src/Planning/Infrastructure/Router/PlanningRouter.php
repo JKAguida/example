@@ -2,6 +2,7 @@
 
 namespace App\Planning\Infrastructure\Router;
 use App\Auth\Infrastructure\Middleware\CheckAuthMiddleware;
+use App\Planning\Infrastructure\Controllers\ApplyTemplateToDayController;
 use App\Planning\Infrastructure\Controllers\CreateDayTemplateController;
 use App\Planning\Infrastructure\Controllers\CreatePlannedActivityController;
 use App\Planning\Infrastructure\Controllers\DeleteDayTemplateController;
@@ -9,6 +10,7 @@ use App\Planning\Infrastructure\Controllers\DeletePlannedActivityController;
 use App\Planning\Infrastructure\Controllers\GetPlannedWeekController;
 use App\Planning\Infrastructure\Controllers\ListDayTemplatesController;
 use App\Planning\Infrastructure\Controllers\MarkPlannedActivityController;
+use App\Planning\Infrastructure\Controllers\RemoveTemplateFromDayController;
 use App\Planning\Infrastructure\Controllers\UpdateDayTemplateController;
 use App\Planning\Infrastructure\Controllers\UpdatePlannedActivityController;
 use App\Shared\Infrastructure\Interfaces\HandlerInterface;
@@ -48,6 +50,14 @@ final class PlanningRouter {
             ],
             "/planning/templates/delete" => [
                 "controller" => DeleteDayTemplateController::class,
+                "middlewares" => [CheckAuthMiddleware::class]
+            ],
+            "/planning/days/templates/apply" => [
+                "controller" => ApplyTemplateToDayController::class,
+                "middlewares" => [CheckAuthMiddleware::class]
+            ],
+            "/planning/days/templates/remove" => [
+                "controller" => RemoveTemplateFromDayController::class,
                 "middlewares" => [CheckAuthMiddleware::class]
             ],
             "/planning/activities/create" => [
