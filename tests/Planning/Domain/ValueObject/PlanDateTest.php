@@ -7,10 +7,13 @@ namespace Tests\Planning\Domain\ValueObject;
 use App\Planning\Domain\ValueObject\PlanDate;
 use App\Shared\Domain\Exception\CorruptedPersistedDataException;
 use App\Shared\Domain\Exception\InvalidInputException;
+use App\Shared\Domain\ValueObject\UserTimeZone;
 use DateTimeImmutable;
+use DateTimeZone;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\UsesClass;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -18,6 +21,7 @@ use PHPUnit\Framework\TestCase;
  * zona. create() para el cliente (400), fromString() para lo guardado (500).
  */
 #[CoversClass(PlanDate::class)]
+#[UsesClass(UserTimeZone::class)]
 final class PlanDateTest extends TestCase
 {
     #[Test]
@@ -79,6 +83,16 @@ final class PlanDateTest extends TestCase
             'con un espacio'            => [' 2026-12-16'],
             'con un salto de línea'     => ["2026-12-16\n"],
         ];
+    }
+
+    /** A las 23:30 en Ciudad de México (UTC-6) el día es el de allí, aunque en UTC ya sea el siguiente. */
+    #[Test]
+    public function the_day_of_an_instant_is_the_one_of_the_zone(): void
+    {
+        $instant = new DateTimeImmutable('2026-12-17 05:30:00', new DateTimeZone('UTC'));
+
+        self::assertSame('2026-12-16', PlanDate::at($instant, UserTimeZone::create('America/Mexico_City'))->value());
+        self::assertSame('2026-12-17', PlanDate::at($instant, UserTimeZone::create('UTC'))->value());
     }
 
     /** Así ninguna semana, de domingo a sábado, queda cortada por los límites. */

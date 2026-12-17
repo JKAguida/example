@@ -12,7 +12,8 @@ final class Router {
     /** @var array<string,string> */
     private static array $routers = [
         "auth" => "App\Auth\Infrastructure\Router\AuthRouter",
-        "training" => "App\Training\Infrastructure\Router\TrainingRouter"
+        "training" => "App\Training\Infrastructure\Router\TrainingRouter",
+        "planning" => "App\Planning\Infrastructure\Router\PlanningRouter"
     ];
 
     private function __construct(){}

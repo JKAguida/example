@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Shared\Infrastructure\Router;
 
 use App\Auth\Infrastructure\Router\AuthRouter;
+use App\Planning\Infrastructure\Router\PlanningRouter;
 use App\Shared\Infrastructure\Http\Exception\InvalidPathException;
 use App\Shared\Infrastructure\Router\Router;
 use App\Training\Infrastructure\Router\TrainingRouter;
@@ -25,6 +26,7 @@ use ReflectionClass;
 #[CoversClass(Router::class)]
 #[UsesClass(AuthRouter::class)]
 #[UsesClass(TrainingRouter::class)]
+#[UsesClass(PlanningRouter::class)]
 final class RouterTest extends TestCase
 {
     /**
@@ -49,7 +51,7 @@ final class RouterTest extends TestCase
     /**
      * Una ruta de cada contexto, resuelta por su propio router: el primer segmento de la URL elige cuál.
      *
-     * @return array<string, array{string, string, class-string<AuthRouter|TrainingRouter>, bool}>
+     * @return array<string, array{string, string, class-string<AuthRouter|TrainingRouter|PlanningRouter>, bool}>
      */
     public static function knownRoutes(): array
     {
@@ -57,6 +59,7 @@ final class RouterTest extends TestCase
             'Auth, ruta pública, sin middlewares'  => ['POST', '/auth/login', AuthRouter::class, false],
             'Auth, ruta protegida, con middleware' => ['GET', '/auth/me', AuthRouter::class, true],
             'Training, ruta protegida'             => ['GET', '/training/exercises', TrainingRouter::class, true],
+            'Planning, ruta protegida'             => ['GET', '/planning/templates', PlanningRouter::class, true],
         ];
     }
 
@@ -66,6 +69,7 @@ final class RouterTest extends TestCase
     {
         self::assertNull(AuthRouter::router('GET', '/training/exercises'));
         self::assertNull(TrainingRouter::router('GET', '/auth/me'));
+        self::assertNull(PlanningRouter::router('GET', '/training/exercises'));
     }
 
     #[Test]

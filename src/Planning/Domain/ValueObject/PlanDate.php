@@ -3,6 +3,8 @@
 namespace App\Planning\Domain\ValueObject;
 use App\Shared\Domain\Exception\InvalidInputException;
 use App\Shared\Domain\Exception\CorruptedPersistedDataException;
+use App\Shared\Domain\ValueObject\UserTimeZone;
+use DateTimeImmutable;
 
 /**
  * Un día del calendario que se puede planificar (YYYY-MM-DD). Es una fecha de reloj de pared, sin hora ni zona: el plan
@@ -47,6 +49,11 @@ final class PlanDate {
         } catch (InvalidInputException $e) {
             throw new CorruptedPersistedDataException(message:"Una fecha planificada guardada no cumple la regla de PlanDate. Motivo: ", previous:$e);
         }
+    }
+
+    /** Qué día es para la persona en ese instante. Con el "ahora" del servidor, su "hoy". */
+    public static function at(DateTimeImmutable $instant, UserTimeZone $zone) : self {
+        return self::create($zone->dateOf($instant));
     }
 
     public function value() : string {

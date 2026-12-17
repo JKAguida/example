@@ -27,6 +27,8 @@ use App\Training\Domain\Exception\RoutineNotFoundException;
 use App\Training\Domain\Exception\ExerciseNameAlreadyExistsException;
 use App\Training\Domain\Exception\WorkoutInProgressConflictException;
 use App\Training\Domain\Exception\WorkoutAlreadyFinishedException;
+use App\Planning\Domain\Exception\DayTemplateNameAlreadyExistsException;
+use App\Planning\Domain\Exception\DayTemplateNotFoundException;
 
 
 
@@ -142,6 +144,17 @@ final class HandlerExceptions {
             'status_code'=> 409,
             'code' => 'WORKOUT_FINISHED',
             'msg' => 'Esta sesión ya se terminó y no se puede continuar.'
+        ],
+        // Como las rutinas: ajena, inexistente o con el id mal escrito salen igual.
+        DayTemplateNotFoundException::class => [
+            'status_code'=> 404,
+            'code' => 'NOT_FOUND',
+            'msg' => 'La plantilla no existe.'
+        ],
+        DayTemplateNameAlreadyExistsException::class => [
+            'status_code'=> 409,
+            'code' => 'UNIQUE_EXCEPTION',
+            'msg' => 'Ya tienes una plantilla con ese nombre.'
         ],
     ];
 

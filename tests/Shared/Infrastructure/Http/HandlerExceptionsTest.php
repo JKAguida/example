@@ -22,6 +22,8 @@ use App\Shared\Infrastructure\Http\Exception\InvalidPathException;
 use App\Shared\Infrastructure\Http\HandlerExceptions;
 use App\Shared\Infrastructure\Http\Response;
 use App\Training\Domain\Exception\ExerciseNameAlreadyExistsException;
+use App\Planning\Domain\Exception\DayTemplateNameAlreadyExistsException;
+use App\Planning\Domain\Exception\DayTemplateNotFoundException;
 use App\Training\Domain\Exception\ExerciseNotFoundException;
 use App\Training\Domain\Exception\ExerciseInUseException;
 use App\Training\Domain\Exception\RoutineNameAlreadyExistsException;
@@ -69,6 +71,8 @@ use Throwable;
 #[UsesClass(RoutineNameAlreadyExistsException::class)]
 #[UsesClass(WorkoutInProgressConflictException::class)]
 #[UsesClass(WorkoutAlreadyFinishedException::class)]
+#[UsesClass(DayTemplateNotFoundException::class)]
+#[UsesClass(DayTemplateNameAlreadyExistsException::class)]
 #[UsesClass(TooManyAttemptsException::class)]
 final class HandlerExceptionsTest extends TestCase
 {
@@ -197,6 +201,14 @@ final class HandlerExceptionsTest extends TestCase
             'sesión que ya se terminó' => [
                 new WorkoutAlreadyFinishedException($log), 409, 'WORKOUT_FINISHED',
                 'Esta sesión ya se terminó y no se puede continuar.',
+            ],
+            'plantilla de día que no existe o no es del usuario' => [
+                new DayTemplateNotFoundException($log), 404, 'NOT_FOUND',
+                'La plantilla no existe.',
+            ],
+            'nombre de plantilla de día repetido' => [
+                new DayTemplateNameAlreadyExistsException($log), 409, 'UNIQUE_EXCEPTION',
+                'Ya tienes una plantilla con ese nombre.',
             ],
             'demasiados intentos' => [
                 new TooManyAttemptsException($log, 60), 429, 'TOO_MANY_ATTEMPTS',
