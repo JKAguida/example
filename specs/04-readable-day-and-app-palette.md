@@ -1,6 +1,6 @@
 # SPEC 04 — Un día que se lee entero y la paleta de Planning en toda la app
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** SPEC 02
 > **Fecha:** 2026-12-17
 > **Objetivo:** Que cada actividad de "Mi semana" se pueda leer entera en cualquier tamaño y que toda la app use la paleta, los toasts y el estilo bento de Planning.
@@ -180,44 +180,44 @@ plantilla de la que viene y los avisos. Está construido con `createElement` y `
 
 **Toda la app**
 
-- [ ] Ningún archivo CSS fuera de `app.css` escribe un color a mano, salvo los ocho colores de las actividades en `activities.css`.
-- [ ] Ninguna página necesita `class="planning"` para tener la paleta.
-- [ ] Un toast de éxito, uno de aviso, uno de error y uno de info se ven verde, amarillo, rojo y violeta en una página de Auth, en una de
+- [x] Ningún archivo CSS fuera de `app.css` escribe un color a mano, salvo los ocho colores de las actividades en `activities.css`.
+- [x] Ninguna página necesita `class="planning"` para tener la paleta.
+- [x] Un toast de éxito, uno de aviso, uno de error y uno de info se ven verde, amarillo, rojo y violeta en una página de Auth, en una de
       Training y en una de Planning.
-- [ ] En las trece páginas, a 375px y a 1280px, el texto tiene un contraste de al menos 4.5:1, y los bordes de los campos, el foco y
+- [x] En las trece páginas, a 375px y a 1280px, el texto tiene un contraste de al menos 4.5:1, y los bordes de los campos, el foco y
       los botones sin texto, al menos 3:1.
-- [ ] Ninguna de las trece páginas se sale de lo ancho a 375px.
-- [ ] La gráfica de Estadísticas usa la paleta, y sus ejes y su línea tienen un contraste de al menos 3:1.
-- [ ] Las páginas de Planning se ven igual que antes del paso 1.
-- [ ] Los tests de Node de Auth y de Training pasan sin cambiar lo que comprueban.
+- [x] Ninguna de las trece páginas se sale de lo ancho a 375px.
+- [x] La gráfica de Estadísticas usa la paleta, y sus ejes y su línea tienen un contraste de al menos 3:1.
+- [x] Las páginas de Planning se ven igual que antes del paso 1.
+- [x] Los tests de Node de Auth y de Training pasan sin cambiar lo que comprueban.
 
 **Alto y cruces en "Mi semana"**
 
-- [ ] Una actividad de diez minutos seguida de otra muestra su título y su hora completos, a 375px y a 1280px, y la siguiente también.
-- [ ] A 375px, esa siguiente baja hasta donde acaba la de diez minutos en pantalla; a 1280px van lado a lado, en su hora.
-- [ ] Con tres actividades que se cruzan, a 375px van en cascada: cada una ocupa al menos el ancho del carril menos `3.2rem`, y queda
+- [x] Una actividad de diez minutos seguida de otra muestra su título y su hora completos, a 375px y a 1280px, y la siguiente también.
+- [x] A 375px, esa siguiente baja hasta donde acaba la de diez minutos en pantalla; a 1280px van lado a lado, en su hora.
+- [x] Con tres actividades que se cruzan, a 375px van en cascada: cada una ocupa al menos el ancho del carril menos `3.2rem`, y queda
       encima la que empieza más tarde.
-- [ ] Con dos que empiezan a la misma hora, a 375px queda encima la más corta.
-- [ ] Con esas mismas tres, a 1280px van lado a lado en columnas, como antes.
+- [x] Con dos que empiezan a la misma hora, a 375px queda encima la más corta.
+- [x] Con esas mismas tres, a 1280px van lado a lado en columnas, como antes.
 
 **Detalle de una actividad**
 
-- [ ] Tocar una actividad con hora, una sin hora o la continuación de ayer abre su detalle, con el título y las notas completos.
-- [ ] El detalle muestra el horario, si termina al día siguiente, si está hecha, su plantilla (o que es suelta) y sus avisos.
-- [ ] A 375px el detalle sube desde abajo; a 1280px es un diálogo centrado.
-- [ ] "Editar" abre el formulario con sus datos, y al guardar el foco vuelve a la tarjeta.
-- [ ] "Marcar como hecha" cambia el estado sin cerrar el detalle, y recargar la página lo conserva.
-- [ ] "Borrar" pide confirmación. Al cancelar no borra nada; al aceptar la borra y el foco va a "Añadir".
-- [ ] Marcar o borrar desde el detalle de la continuación de ayer manda la fecha de ayer.
-- [ ] Escape y "Cerrar" cierran el detalle y devuelven el foco a la tarjeta.
-- [ ] A 375px, tocar fuera del detalle lo cierra y devuelve el foco a la tarjeta; a 1280px, pulsar fuera no lo cierra.
-- [ ] Se puede abrir el detalle, editar, marcar y borrar solo con el teclado.
-- [ ] Los iconos de marcar y borrar de la tarjeta siguen funcionando sin abrir el detalle.
+- [x] Tocar una actividad con hora, una sin hora o la continuación de ayer abre su detalle, con el título y las notas completos.
+- [x] El detalle muestra el horario, si termina al día siguiente, si está hecha, su plantilla (o que es suelta) y sus avisos.
+- [x] A 375px el detalle sube desde abajo; a 1280px es un diálogo centrado.
+- [x] "Editar" abre el formulario con sus datos, y al guardar el foco vuelve a la tarjeta.
+- [x] "Marcar como hecha" cambia el estado sin cerrar el detalle, y recargar la página lo conserva.
+- [x] "Borrar" pide confirmación. Al cancelar no borra nada; al aceptar la borra y el foco va a "Añadir".
+- [x] Marcar o borrar desde el detalle de la continuación de ayer manda la fecha de ayer.
+- [x] Escape y "Cerrar" cierran el detalle y devuelven el foco a la tarjeta.
+- [x] A 375px, tocar fuera del detalle lo cierra y devuelve el foco a la tarjeta; a 1280px, pulsar fuera no lo cierra.
+- [x] Se puede abrir el detalle, editar, marcar y borrar solo con el teclado.
+- [x] Los iconos de marcar y borrar de la tarjeta siguen funcionando sin abrir el detalle.
 
 **Lo que ya había**
 
-- [ ] `composer test-frontend` termina bien, y los criterios del spec 02 sobre "Mi semana" se siguen cumpliendo.
-- [ ] `composer test` y `vendor/bin/phpstan analyse` siguen en verde (no cambia PHP).
+- [x] `composer test-frontend` termina bien, y los criterios del spec 02 sobre "Mi semana" se siguen cumpliendo.
+- [x] `composer test` y `vendor/bin/phpstan analyse` siguen en verde (no cambia PHP).
 
 ## Decisiones
 
