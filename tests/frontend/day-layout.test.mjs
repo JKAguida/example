@@ -2,7 +2,7 @@
 // Se ejecuta con `composer test-frontend` (todos) o `node tests/frontend/day-layout.test.mjs`.
 import { check, finish, importFresh } from './support/harness.mjs';
 
-const { layoutDay, layoutWeek, minutesOf } = await importFresh('frontend/Planning/shared/day-layout.js');
+const { layoutDay, layoutWeek, minutesOf, MIN_BLOCK_MINUTES } = await importFresh('frontend/Planning/shared/day-layout.js');
 
 let ids = 0;
 const act = (title, start = null, end = null) => ({ id: `id-${String(++ids).padStart(3, '0')}`, title, start, end, color: 'blue', notes: null, done: false, templateId: null });
@@ -10,6 +10,7 @@ const show = blocks => blocks.map(b => `${b.activity.title}:${b.part}:${b.top}-$
 const named = (blocks, title) => blocks.find(b => b.activity.title === title);
 const crossesWith = (blocks, title) => named(blocks, title).overlaps.map(o => `${o.activity.title}:${o.part}`);
 const stacks = blocks => blocks.map(b => `${b.activity.title}:${b.stack}`).join();
+const mobile = blocks => blocks.map(b => `${b.activity.title}:${Math.round(b.pushedTop * 100) / 100}:${b.cascade}`).join();
 
 // Minutos
 check('minutesOf: "00:00" es 0, "09:30" es 570, "23:59" es 1439', [minutesOf('00:00'), minutesOf('09:30'), minutesOf('23:59')].join() === '0,570,1439');
@@ -40,6 +41,7 @@ check('minutesOf: "00:00" es 0, "09:30" es 570, "23:59" es 1439', [minutesOf('00
 }
 
 // Cruces y columnas
+check('el alto mínimo son 41.25 minutos: 4.4rem de 6.4rem por hora', MIN_BLOCK_MINUTES === 41.25);
 {
     const { blocks } = layoutDay([act('A', '09:00', '12:00'), act('B', '10:00', '11:00'), act('C', '10:30', '11:30'), act('D', '11:00', '13:00'), act('E', '15:00', '16:00')]);
     check('cada una toma la primera columna libre del grupo', show(blocks).join() === 'A:whole:540-720:0/3,B:whole:600-660:1/3,C:whole:630-690:2/3,D:whole:660-780:1/3,E:whole:900-960:0/1', show(blocks).join());
@@ -73,8 +75,36 @@ check('minutesOf: "00:00" es 0, "09:30" es 570, "23:59" es 1439', [minutesOf('00
     check('apilado: la continuación del día anterior empieza a las 00:00 y queda debajo', stacks(blocks) === 'Dormir:1,Correr:2', stacks(blocks));
 }
 {
-    const { blocks } = layoutDay([act('Desayunar', '07:00', '07:30'), act('Leer', '07:15', '08:00'), act('Comer', '14:00', '15:00')]);
-    check('apilado: cuenta dentro de cada grupo; la que no se cruza con ninguna tiene 1', stacks(blocks) === 'Desayunar:1,Leer:2,Comer:1', stacks(blocks));
+    // Reunión corta (10:00-10:10) no se cruza con Café, pero con su alto mínimo le tapa el principio: Café debe quedar encima
+    const { blocks } = layoutDay([act('Trabajar', '09:00', '10:10'), act('Reunión corta', '10:00', '10:10'), act('Café', '10:10', '10:30')]);
+    check('apilado: cuenta en todo el día, también entre las que no se cruzan', stacks(blocks) === 'Trabajar:1,Reunión corta:2,Café:3', stacks(blocks));
+}
+
+// Las que solo se tocan por el alto mínimo
+{
+    const { blocks } = layoutDay([act('Pagar luz', '17:00', '17:10'), act('Cocinar', '17:10', '18:00')]);
+    check('ordenador: la de diez minutos y la siguiente van lado a lado, como si se cruzaran', show(blocks).join() === 'Pagar luz:whole:1020-1030:0/2,Cocinar:whole:1030-1080:1/2', show(blocks).join());
+    check('  pero no se avisan: por su hora no se cruzan', blocks.every(b => b.overlaps.length === 0));
+    check('móvil: no van en cascada; la siguiente baja hasta donde acaba la corta en pantalla (17:41)', mobile(blocks) === 'Pagar luz:1020:0,Cocinar:1061.25:0', mobile(blocks));
+}
+{
+    const { blocks } = layoutDay([act('Pagar luz', '17:00', '17:10'), act('Cocinar', '17:10', '17:30'), act('Cenar', '18:00', '19:00')]);
+    check('móvil: la empujada mide el alto mínimo desde donde baja, y empuja a su vez a la siguiente', mobile(blocks) === 'Pagar luz:1020:0,Cocinar:1061.25:0,Cenar:1102.5:0', mobile(blocks));
+}
+{
+    const { blocks } = layoutDay([act('Pagar luz', '17:00', '17:10'), act('Cenar', '18:00', '19:00')]);
+    check('lo que empieza después del alto mínimo de la otra no se mueve, ni en el móvil ni en el ordenador', mobile(blocks) === 'Pagar luz:1020:0,Cenar:1080:0' && blocks.every(b => b.columns === 1), mobile(blocks));
+}
+{
+    // Trabajar se cruza de verdad con las dos; Reunión corta y Café solo se tocan por el alto mínimo
+    const { blocks } = layoutDay([act('Trabajar', '09:00', '14:00'), act('Reunión corta', '10:00', '10:10'), act('Café', '10:10', '10:30')]);
+    check('ordenador: tres columnas, porque Café no puede ir donde Reunión corta sigue en pantalla', show(blocks).join() === 'Trabajar:whole:540-840:0/3,Reunión corta:whole:600-610:1/3,Café:whole:610-630:2/3', show(blocks).join());
+    check('móvil: cascada solo por los cruces de verdad, y Café baja bajo Reunión corta en la misma columna', mobile(blocks) === 'Trabajar:540:0,Reunión corta:600:1,Café:641.25:1', mobile(blocks));
+    check('  los avisos siguen siendo solo los cruces de verdad', crossesWith(blocks, 'Café').join() === 'Trabajar:whole' && crossesWith(blocks, 'Reunión corta').join() === 'Trabajar:whole');
+}
+{
+    const { blocks } = layoutDay([act('Estudiar', '09:00', '11:00'), act('Llamada', '09:30', '10:30'), act('Revisar correo', '10:00', '11:30')]);
+    check('móvil: tres que se cruzan van en cascada, en su hora', mobile(blocks) === 'Estudiar:540:0,Llamada:570:1,Revisar correo:600:2', mobile(blocks));
 }
 {
     const day = [act('Uno', '09:00', '10:00'), act('Dos', '09:30', '10:30')];

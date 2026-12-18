@@ -5,6 +5,12 @@ import { compareActivities, endsNextDay } from './activities.js';
 
 const DAY_MINUTES = 24 * 60;
 
+/**
+ * El alto mínimo de un bloque, en minutos: 4.4rem en una escala de 6.4rem por hora (los dos valores están en week.css).
+ * Una actividad más corta se pinta así de alta, y ocupa en pantalla más de lo que dura.
+ */
+export const MIN_BLOCK_MINUTES = 4.4 / 6.4 * 60;
+
 /** "09:30" → 570. */
 export function minutesOf(time) {
     const [hours, minutes] = time.split(':').map(Number);
@@ -19,16 +25,23 @@ export function minutesOf(time) {
  * - `first`: empieza ese día y sigue en el siguiente (23:00-07:00): va hasta las 24:00.
  * - `continuation`: viene del día anterior y llega hasta su fin. Por eso hacen falta las del día anterior.
  *
- * Dos bloques se cruzan si comparten algún minuto: 09:00-10:00 y 10:00-11:00 no se cruzan. Los que se cruzan
- * se reparten columnas, y cada uno sabe con cuáles choca *en ese día*, para escribir el aviso a su lado.
+ * Dos bloques se cruzan si comparten algún minuto: 09:00-10:00 y 10:00-11:00 no se cruzan. Cada uno sabe con cuáles
+ * se cruza *en ese día*, para escribir el aviso a su lado.
  *
- * `stack` es el orden de apilado dentro de su grupo de cruces, de 1 en adelante: queda encima la que empieza más tarde
- * y, a igual inicio, la más corta. Sirve cuando los bloques se montan (la cascada del móvil); un bloque que no se cruza
- * con ninguno tiene 1.
+ * Se colocan de dos formas, y week.css elige una según el ancho:
+ * - En el ordenador, columnas lado a lado (`column` de `columns`). Cuentan como cruce también las que solo se tocan por
+ *   el alto mínimo (10:00-10:10 y 10:10-10:30): así no se tapan, aunque no lleven aviso.
+ * - En el móvil, cascada: `cascade` es la columna contando solo los cruces de verdad, y cada una se desplaza a la derecha
+ *   según ella. Las que solo se tocan por el alto mínimo no van en cascada: la de después baja hasta donde acaba la otra
+ *   en pantalla (`pushedTop`), aunque su borde ya no coincida con su hora.
+ *
+ * `stack` es el orden de apilado en todo el día, de 1 en adelante: queda encima la que empieza más tarde y, a igual
+ * inicio, la más corta. Sirve cuando los bloques se montan: la cascada del móvil, y una actividad corta que con su alto
+ * mínimo tapa el principio de la siguiente aunque no se crucen. Por eso cuenta en todo el día y no en cada grupo.
  *
  * @param {Array<object>} activities las del día, como las da la API
  * @param {Array<object>} previousDay las del día anterior; de ellas solo cuentan las que pasan de medianoche
- * @returns {{ untimed: object[], blocks: Array<{ activity, part, top, bottom, column, columns, stack, overlaps: Array<{ activity, part }> }> }}
+ * @returns {{ untimed: object[], blocks: Array<{ activity, part, top, bottom, pushedTop, column, columns, cascade, stack, overlaps: Array<{ activity, part }> }> }}
  */
 export function layoutDay(activities, previousDay = []) {
     const untimed = activities.filter(a => !hasTime(a)).sort(compareActivities);
@@ -40,10 +53,13 @@ export function layoutDay(activities, previousDay = []) {
             : block(activity, 'whole', minutesOf(activity.start), endOf(activity))),
     ].sort(byPosition);
 
-    placeInColumns(blocks);
+    placeInColumns(blocks, shownBottom, 'column', 'columns');
+    placeInColumns(blocks, one => one.bottom, 'cascade');
+    pushDown(blocks);
+    blocks.forEach((one, index) => { one.stack = index + 1; });
     for (const one of blocks) {
         one.overlaps = blocks
-            .filter(other => other !== one && other.top < one.bottom && one.top < other.bottom)
+            .filter(other => other !== one && cross(one, other))
             .map(other => ({ activity: other.activity, part: other.part }));
     }
     return { untimed, blocks };
@@ -70,7 +86,30 @@ function endOf(activity) {
 }
 
 function block(activity, part, top, bottom) {
-    return { activity, part, top, bottom, column: 0, columns: 1, stack: 1, overlaps: [] };
+    return { activity, part, top, bottom, pushedTop: top, column: 0, columns: 1, cascade: 0, stack: 1, overlaps: [] };
+}
+
+/** Comparten algún minuto de verdad, por su hora. */
+function cross(a, b) {
+    return a.top < b.bottom && b.top < a.bottom;
+}
+
+/** Hasta dónde llega en pantalla, en su sitio: lo que dura, o el alto mínimo si dura menos. */
+function shownBottom(one) {
+    return Math.max(one.bottom, one.top + MIN_BLOCK_MINUTES);
+}
+
+/**
+ * Para la cascada del móvil: cada bloque baja hasta donde acaban en pantalla los anteriores con los que no se cruza.
+ * En la cascada todos llegan al borde derecho, así que dos que se tocan siempre se montan. El que baja mide desde ahí
+ * hasta su fin, y como mínimo el alto mínimo: por eso puede empujar a su vez al siguiente.
+ */
+function pushDown(blocks) {
+    blocks.forEach((one, index) => {
+        one.pushedTop = blocks.slice(0, index)
+            .filter(earlier => !cross(earlier, one))
+            .reduce((top, earlier) => Math.max(top, earlier.bottom, earlier.pushedTop + MIN_BLOCK_MINUTES), one.top);
+    });
 }
 
 /** Por inicio; a igual inicio, la más larga primero, para que ocupe la columna de la izquierda. Después, como la API. */
@@ -83,27 +122,26 @@ function compareIds(a, b) {
 }
 
 /**
- * Agrupa los bloques que se encadenan cruzándose y, dentro de cada grupo, da a cada uno la primera columna libre.
- * Todos los del grupo comparten el número de columnas, para que tengan el mismo ancho y no se monten.
- * El apilado sigue el orden de `byPosition`: cada bloque del grupo queda encima de los anteriores.
+ * Agrupa los bloques que se encadenan montándose (hasta `bottomOf` de cada uno) y, dentro de cada grupo, da a cada uno
+ * la primera columna libre, en el campo `columnKey`. Si hay `columnsKey`, todos los del grupo guardan ahí cuántas
+ * columnas tiene, para que tengan el mismo ancho y no se monten.
  */
-function placeInColumns(blocks) {
+function placeInColumns(blocks, bottomOf, columnKey, columnsKey = null) {
     let group = [];
     let columnEnds = [];
     let groupBottom = -1;
     const closeGroup = () => {
-        for (const member of group) member.columns = columnEnds.length;
+        if (columnsKey) for (const member of group) member[columnsKey] = columnEnds.length;
         group = []; columnEnds = []; groupBottom = -1;
     };
     for (const one of blocks) {
         if (one.top >= groupBottom) closeGroup();
         let column = columnEnds.findIndex(end => end <= one.top);
         if (column === -1) column = columnEnds.length;
-        columnEnds[column] = one.bottom;
-        one.column = column;
-        one.stack = group.length + 1;
+        columnEnds[column] = bottomOf(one);
+        one[columnKey] = column;
         group.push(one);
-        groupBottom = Math.max(groupBottom, one.bottom);
+        groupBottom = Math.max(groupBottom, bottomOf(one));
     }
     closeGroup();
 }

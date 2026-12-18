@@ -74,21 +74,26 @@ Los mismos valores que hoy tiene `planning.css`, ahora en `:root`:
 
 ### Colocar los bloques, en `frontend/Planning/shared/day-layout.js`
 
-Cada bloque de `layoutDay()` añade un campo:
+Cada bloque de `layoutDay()` añade tres campos, y `column` y `columns` cuentan también lo que tapa el alto mínimo:
 
 ```js
 {
-    activity, part, top, bottom, column, columns, overlaps,
-    stack, // orden de apilado: queda encima la que empieza más tarde; a igual inicio, la más corta
+    activity, part, top, bottom, overlaps,
+    column, columns, // ordenador: lado a lado; cuentan los cruces y las que solo se tocan por el alto mínimo
+    cascade,         // móvil: la columna de la cascada, contando solo los cruces por hora
+    pushedTop,       // móvil: donde empieza en pantalla; más abajo que `top` si la empuja una corta anterior
+    stack,           // orden de apilado en todo el día: queda encima la que empieza más tarde; a igual inicio, la más corta
 }
 ```
 
-`week.js` deja de escribir `left` y `width`. En su lugar pasa `--column`, `--columns` y `--stack` como propiedades CSS del bloque, y
-`week.css` decide con una media query:
+`MIN_BLOCK_MINUTES` (41.25: `4.4rem` de `6.4rem` por hora) es el alto mínimo en minutos.
 
-- **Desde 768px**, columnas lado a lado, como ahora.
-- **Por debajo**, cascada: cada bloque se desplaza a la derecha `1.6rem` por columna, ocupa el resto del ancho, y su `z-index` es
-  `--stack`.
+`week.js` deja de escribir `top`, `height`, `left` y `width`. En su lugar pasa `--top`, `--height`, `--pushed-top`, `--pushed-height`,
+`--column`, `--columns`, `--cascade` y `--stack` como propiedades CSS del bloque, y `week.css` decide con una media query:
+
+- **Desde 768px**, en su hora y en columnas lado a lado, como ahora.
+- **Por debajo**, cascada: cada bloque empieza en `--pushed-top`, se desplaza a la derecha `1.6rem` por `--cascade`, ocupa el resto
+  del ancho, y su `z-index` es `--stack`.
 
 ### El detalle, en `frontend/Planning/shared/activity-detail.js`
 
@@ -111,8 +116,11 @@ plantilla de la que viene y los avisos. Está construido con `createElement` y `
 ### Alto de las actividades
 
 - Una actividad con hora mide lo que dura, y como mínimo `4.4rem`: título y hora caben en dos líneas. La escala sigue en `6.4rem` por hora.
-- Una actividad muy corta se ve más alta de lo que dura y puede tapar el principio de la siguiente. Queda encima la que empieza más
-  tarde, así que el título de las dos se ve.
+- Una actividad muy corta se ve más alta de lo que dura y llegaría a tapar la siguiente aunque no se crucen por hora (17:00–17:10 y
+  17:10–18:00). Para que se lean las dos:
+  - En el ordenador, van lado a lado, como si se cruzaran, pero sin el aviso "Se cruza con …".
+  - En el móvil, la siguiente baja hasta donde acaba la corta en pantalla, a todo el ancho. Su borde de arriba deja de coincidir con
+    su hora en la cuadrícula; su texto dice la hora de verdad. Si al bajar mide menos del alto mínimo, puede empujar a la siguiente.
 
 ### Cruces en el móvil
 
@@ -181,7 +189,8 @@ plantilla de la que viene y los avisos. Está construido con `createElement` y `
 
 **Alto y cruces en "Mi semana"**
 
-- [ ] Una actividad de diez minutos muestra su título y su hora completos, a 375px y a 1280px.
+- [ ] Una actividad de diez minutos seguida de otra muestra su título y su hora completos, a 375px y a 1280px, y la siguiente también.
+- [ ] A 375px, esa siguiente baja hasta donde acaba la de diez minutos en pantalla; a 1280px van lado a lado, en su hora.
 - [ ] Con tres actividades que se cruzan, a 375px van en cascada: cada una ocupa al menos el ancho del carril menos `3.2rem`, y queda
       encima la que empieza más tarde.
 - [ ] Con dos que empiezan a la misma hora, a 375px queda encima la más corta.
@@ -225,6 +234,12 @@ plantilla de la que viene y los avisos. Está construido con `createElement` y `
   quedar debajo de otra.
 - **Sí:** en el móvil, el detalle como hoja desde abajo. Se descartó el diálogo centrado siempre.
 - **Sí:** este spec va antes del 03.
+- **Sí:** las que solo se tocan por el alto mínimo se apartan: en el ordenador, lado a lado; en el móvil, la siguiente baja empujada.
+  Decidido al implementar el paso 5 (2026-12-17): con "encima la que empieza más tarde", la siguiente (que empieza diez minutos
+  después, 11px más abajo) tapaba casi entera a la corta. En el móvil se descartaron lado a lado (a 125px por tarjeta, "Pagar luz" y su
+  hora salen cortados), lado a lado sin iconos y dejarlo así. Precio: en el móvil, una empujada no está en su hora en la cuadrícula, y
+  con varias cortas seguidas el desfase se acumula. `stack` pasó a contar en todo el día y no en cada grupo de cruces, para que la
+  que empieza más tarde quede encima también entre las que no se cruzan.
 - **Sí:** los botones secundarios siguen en Lavanda (1.44:1 sobre la loseta blanca), porque su texto Uva (7.4:1) los identifica, como
   permite WCAG 1.4.11. Decidido al implementar el paso 3 (2026-12-17), al chocar "botones ≥ 3:1" con "Planning se ve igual". Se
   descartaron un borde Uva de 1px y botones de contorno sin fondo, que cambiaban Planning.
@@ -235,10 +250,11 @@ plantilla de la que viene y los avisos. Está construido con `createElement` y `
 
 - El desplazamiento de la cascada, `1.6rem` por columna: deja ver el borde de cada tarjeta tapada y, con tres, el texto aún tiene casi
   todo el carril.
-- Encima, la que empieza más tarde; a igual inicio, la más corta. Así se ve el título de todas y lo que sigue de la larga.
+- Encima, la que empieza más tarde; a igual inicio, la más corta. Así se ve el título de todas las que se cruzan y lo que sigue de la
+  larga.
 - Al marcar desde el detalle, el detalle no se cierra, para que se vea el cambio.
-- `week.js` pasa propiedades CSS en lugar de `left` y `width`, para que una media query elija entre columnas y cascada sin JavaScript
-  que mire el ancho.
+- `week.js` pasa propiedades CSS en lugar de `top`, `height`, `left` y `width`, para que una media query elija entre columnas y cascada
+  sin JavaScript que mire el ancho.
 
 ## Riesgos
 
@@ -247,7 +263,8 @@ plantilla de la que viene y los avisos. Está construido con `createElement` y `
 | Cambiar el CSS global rompe una página que no se recorre | Los pasos 2 y 3 recorren las once páginas de Auth y Training a 375 y 1280, con capturas. |
 | Un color propio de Training (estados de una serie, rachas) pierde contraste | Se mide el contraste en cada página, no solo en la paleta. |
 | Los tests de Node comprueban clases o estilos que cambian | El criterio pide que pasen sin cambiar lo que comprueban. Si alguno mira un detalle de estilo, se avisa antes de tocarlo. |
-| El alto mínimo tapa el principio de la siguiente actividad | Queda encima la que empieza más tarde, y el detalle muestra todo. |
+| El alto mínimo tapa la siguiente actividad | Se apartan: lado a lado en el ordenador, empujada hacia abajo en el móvil. |
+| En el móvil, muchas cortas seguidas acumulan desfase con su hora | Cada tarjeta dice su hora; se anota si se ve en la práctica. |
 | Con muchas actividades a la misma hora, la cascada se sale del carril | Con más de tres se sigue desplazando; queda el detalle. Se anota si se ve en la práctica. |
 | El spec 03 se escribió antes que este | Se repasa antes de aprobarse, para usar el detalle y la paleta. |
 

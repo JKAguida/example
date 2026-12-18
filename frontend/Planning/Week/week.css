@@ -510,11 +510,20 @@
 
 /* ---- Bloques de la línea de tiempo ---- */
 
+/* Mide lo que dura, pero nunca menos de dos líneas: título y hora (MIN_BLOCK_MINUTES en day-layout.js usa este
+   4.4rem y la escala de 6.4rem por hora). Las posiciones las calcula day-layout.js y llegan como propiedades.
+   En el móvil, las que se cruzan van en cascada: cada columna se desplaza 1.6rem y ocupa el resto del carril, y
+   queda encima la que empieza más tarde (--stack). Las que solo se tocan por el alto mínimo bajan empujadas. */
 .week__block {
     position: absolute;
-    min-height: 2.8rem;
+    top: var(--pushed-top);
+    height: var(--pushed-height);
+    left: calc(var(--cascade) * 1.6rem);
+    right: 0;
+    z-index: var(--stack);
+    min-height: 4.4rem;
     overflow: hidden;
-    /* El borde blanco separa dos bloques que van lado a lado */
+    /* El borde blanco separa dos bloques que se montan o van lado a lado */
     border: 2px solid var(--blanco);
 }
 
@@ -523,21 +532,15 @@
     border-top: 2px dashed var(--uva);
 }
 
-/* Los cortos, en una sola línea: título y hora seguidos */
+/* Los cortos, compactos: título y hora en una línea cada uno, sin espacio de más para caber en el alto mínimo.
+   Lo que no cabe acaba en "…"; entero, en el detalle de la actividad. */
 .week__block--short .week__card-main {
-    flex-direction: row;
-    align-items: baseline;
-    gap: .6rem;
-    padding-block: .2rem;
+    gap: 0;
+    padding-block: 0;
     white-space: nowrap;
 }
 
-/* En una sola línea manda el título: si no cabe entero, acaba en "…" y lo demás queda fuera */
 .week__block--short .week__card-main > span {
-    flex: none;
-}
-
-.week__block--short .activity__title {
     max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -548,7 +551,8 @@
     position: absolute;
     left: -.6rem;
     right: 0;
-    z-index: 2;
+    /* Encima de todos los bloques, que se apilan de 1 a --blocks */
+    z-index: calc(var(--blocks, 0) + 1);
     border-top: 2px solid var(--violeta);
     pointer-events: none;
 }
@@ -584,5 +588,14 @@
 
     .week__scroll {
         max-height: calc(100dvh - 20rem);
+    }
+
+    /* En su hora; las que se cruzan o se tocan por el alto mínimo, lado a lado en columnas del mismo ancho */
+    .week__block {
+        top: var(--top);
+        height: var(--height);
+        left: calc(100% * var(--column) / var(--columns));
+        right: auto;
+        width: calc(100% / var(--columns));
     }
 }

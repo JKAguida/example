@@ -20,7 +20,7 @@ class FakeElement {
     constructor(tag) {
         this.tagName = tag; this.id = ''; this.value = ''; this.textContent = ''; this.innerText = ''; this.title = '';
         this.children = []; this.listeners = {}; this.removed = false; this.attrs = {}; this.disabled = false; this.hidden = false;
-        this.style = {}; this.scrollTop = 0; this.scrollHeight = 1536;
+        this.style = { setProperty(name, value) { this[name] = value; } }; this.scrollTop = 0; this.scrollHeight = 1536;
         const classes = new Set();
         this.classList = {
             add: (...c) => c.forEach(x => classes.add(x)), remove: (...c) => c.forEach(x => classes.delete(x)),
@@ -156,13 +156,18 @@ console.log('== Cargar ==');
         read(cardOf(p, 'Correr')) === 'Correr | 06:30–07:30 | Se cruza con Dormir y Desayunar' && read(cardOf(p, 'Desayunar')) === 'Desayunar | 07:00–07:30 | Se cruza con Correr',
         `${read(cardOf(p, 'Correr'))} / ${read(cardOf(p, 'Desayunar'))}`);
     // Dormir (00:00-07:00) va a la izquierda y Correr a la derecha; Desayunar empieza cuando acaba Dormir y ocupa su sitio.
-    check('lado a lado: cada una la mitad de ancho', cardOf(p, 'Correr').style.left === '50%' && cardOf(p, 'Desayunar').style.left === '0%'
-        && cardOf(p, 'Correr').style.width === '50%' && cardOf(p, 'Desayunar').style.width === '50%', JSON.stringify([cardOf(p, 'Correr').style, cardOf(p, 'Desayunar').style]));
-    check('el alto es la duración: 30 minutos de 1440', cardOf(p, 'Desayunar').style.height === `${30 / 1440 * 100}%` && cardOf(p, 'Desayunar').classList.contains('week__block--short'));
+    // La columna, cuántas hay y el apilado van como propiedades CSS: week.css elige entre columnas y cascada
+    const place = title => ['--column', '--columns', '--cascade', '--stack'].map(n => cardOf(p, title).style[n]).join();
+    check('cada bloque lleva su columna, cuántas hay en su grupo, su cascada y su apilado', place('Dormir') === '0,2,0,1' && place('Correr') === '1,2,1,2' && place('Desayunar') === '0,2,0,3',
+        [place('Dormir'), place('Correr'), place('Desayunar')].join(' / '));
+    check('ya no escribe top, height, left ni width: van como propiedades', ['Dormir', 'Correr', 'Desayunar'].every(t => ['top', 'height', 'left', 'width'].every(n => !(n in cardOf(p, t).style))));
+    check('el alto es la duración: 30 minutos de 1440', cardOf(p, 'Desayunar').style['--height'] === `${30 / 1440 * 100}%` && cardOf(p, 'Desayunar').classList.contains('week__block--short'));
+    check('sin nada que la empuje, en el móvil va en su hora', cardOf(p, 'Desayunar').style['--pushed-top'] === cardOf(p, 'Desayunar').style['--top'] && cardOf(p, 'Desayunar').style['--top'] === `${7 * 60 / 1440 * 100}%`);
     check('la que no tiene hora va arriba, no en la línea de tiempo', untimedCards(p).length === 1 && read(untimedCards(p)[0]) === 'Comprar pan | Sin hora' && !p.el['untimed'].classList.contains('hidden'));
     check('los iconos se nombran con la actividad', toggleOf(cardOf(p, 'Correr')).attrs['aria-label'] === 'Hecha: Correr' && toggleOf(cardOf(p, 'Correr')).attrs['aria-pressed'] === 'false'
         && removeOf(cardOf(p, 'Correr')).attrs['aria-label'] === 'Borrar Correr');
     check('hoy pinta la línea de la hora actual a las 23:30', p.el['lanes'].children.some(c => c.id === 'now-line' && c.style.top === `${(23 * 60 + 30) / 1440 * 100}%`));
+    check('la línea de la hora va encima de todos los bloques', p.el['lanes'].style['--blocks'] === '3', String(p.el['lanes'].style['--blocks']));
     check('la línea de tiempo empieza una hora antes de ahora', p.el['timeline-scroll'].scrollTop === (22 * 60 + 30) / 1440 * 1536, String(p.el['timeline-scroll'].scrollTop));
     check('nunca se escribe innerHTML', innerHtmlWrites === 0);
 }

@@ -38,7 +38,7 @@ const applyBtn = byId('apply-btn');
 const noTemplatesMsg = byId('no-templates');
 
 const DAY_MINUTES = 24 * 60;
-/** Los bloques de menos de 45 minutos van en una sola línea: título y hora no caben uno encima del otro. */
+/** Los bloques de menos de 45 minutos van compactos: con el alto mínimo (4.4rem), título y hora justo caben en dos líneas. */
 const SHORT_BLOCK_MINUTES = 45;
 /** Al abrir otro día que no es hoy, la línea de tiempo empieza a esta hora. */
 const DEFAULT_SCROLL_MINUTES = 7 * 60;
@@ -248,13 +248,22 @@ function paintDay() {
         const notices = [block.part === 'continuation' ? CONTINUATION_NOTICE : null, overlapNotice(block)].filter(Boolean);
         const placed = card(block.activity, { date: dateOfBlock(block, selected), part: block.part, notices });
         placed.classList.add('week__block');
-        if (block.bottom - block.top < SHORT_BLOCK_MINUTES) placed.classList.add('week__block--short');
-        placed.style.top = percent(block.top / DAY_MINUTES);
-        placed.style.height = percent((block.bottom - block.top) / DAY_MINUTES);
-        placed.style.left = percent(block.column / block.columns);
-        placed.style.width = percent(1 / block.columns);
+        // En el móvil, una que baja empujada mide desde donde baja hasta su fin (o el alto mínimo)
+        const pushedMinutes = Math.max(block.bottom - block.pushedTop, 0);
+        if (Math.min(block.bottom - block.top, pushedMinutes) < SHORT_BLOCK_MINUTES) placed.classList.add('week__block--short');
+        // week.css decide con ellas: columnas lado a lado desde 768px; cascada y empujadas hacia abajo por debajo
+        placed.style.setProperty('--top', percent(block.top / DAY_MINUTES));
+        placed.style.setProperty('--height', percent((block.bottom - block.top) / DAY_MINUTES));
+        placed.style.setProperty('--pushed-top', percent(block.pushedTop / DAY_MINUTES));
+        placed.style.setProperty('--pushed-height', percent(pushedMinutes / DAY_MINUTES));
+        placed.style.setProperty('--column', String(block.column));
+        placed.style.setProperty('--columns', String(block.columns));
+        placed.style.setProperty('--cascade', String(block.cascade));
+        placed.style.setProperty('--stack', String(block.stack));
         return placed;
     }));
+    // La línea de la hora actual se apila por encima del último bloque
+    lanes.style.setProperty('--blocks', String(blocks.length));
     paintNow();
     paintTemplates();
 }
