@@ -1,28 +1,8 @@
 /*
- * La paleta de Planning (60 · 30 · 10). Solo vale en las páginas cuyo <body> lleva la clase "planning":
- * el resto de la app sigue con los colores de app.css.
- *   60 %  Niebla (fondo) y Blanco (losetas)
- *   30 %  Lavanda (bordes, líneas, botones secundarios) y Uva (header, footer, botón principal)
- *   10 %  Violeta: solo lo que pide atención ("Añadir", hoy, la hora actual y el foco)
- * Contrastes medidos: Tinta sobre Niebla 13.96:1, Uva sobre Niebla 9.43:1, blanco sobre Violeta 6.06:1.
+ * Lo propio de las páginas de Planning (las que llevan <body class="planning">): la fuente, las losetas del bento,
+ * los botones y el formulario de actividad. Los colores y los toasts están en shared/app.css, para toda la app.
  */
 .planning {
-    --niebla: #F5F2FF;
-    --blanco: #FFFFFF;
-    --lavanda: #DDD0FF;
-    --uva: #4B2E83;
-    --violeta: #6C44D9;
-    --tinta: #2B1A4F;
-
-    /* Las variables de app.css con la paleta de Planning: header, footer, campos y botones las heredan sin
-       copiar sus reglas. --secondary-color es el texto claro sobre Uva; dentro de las losetas se cambia abajo. */
-    --primary-bg: var(--niebla);
-    --secondary-bg: var(--uva);
-    --secondary-color: var(--niebla);
-    --primary-color: var(--tinta);
-    --bg-red: #FEE2E2;
-    --color-red: #7F1D1D;
-
     font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
@@ -57,7 +37,6 @@
 }
 
 .planning .templates__activities-box {
-    border-color: var(--lavanda);
     border-radius: 1.2rem;
 }
 
@@ -104,7 +83,7 @@
 .planning .exercise__btn--danger:hover {
     background-color: var(--bg-red);
     color: var(--color-red);
-    border: 1px solid #DC2626;
+    border: 1px solid var(--border-red);
 }
 
 /* El único botón del 10 %: añadir */
@@ -128,10 +107,6 @@
 
 /* ---- Formulario de actividad (el <dialog> de activities.css, pensado para fondo oscuro) ---- */
 
-.planning .activity-dialog::backdrop {
-    background-color: #2B1A4F99;
-}
-
 /* El reloj del campo vuelve a los colores claros del navegador */
 .planning .activity-dialog input[type="time"] {
     color-scheme: light;
@@ -139,31 +114,4 @@
 
 .planning .color-option input {
     accent-color: var(--violeta);
-}
-
-/* ---- Toasts: los colores estándar de cada estado, fuera de la marca ---- */
-
-.planning .toast--info {
-    background-color: #EDE7FF;
-    border-color: var(--violeta);
-    color: var(--tinta);
-}
-
-.planning .toast--success {
-    background-color: #DCFCE7;
-    border-color: #16A34A;
-    color: #14532D;
-}
-
-/* toast.js ya usaba toast--warning, pero app.css no le daba estilo y salía como info */
-.planning .toast--warning {
-    background-color: #FEF3C7;
-    border-color: #CA8A04;
-    color: #713F12;
-}
-
-.planning .toast--error {
-    background-color: #FEE2E2;
-    border-color: #DC2626;
-    color: #7F1D1D;
 }

@@ -472,7 +472,7 @@
 .week__toggle:hover,
 .week__remove:hover,
 .week__card-main:hover {
-    background-color: #FFFFFF99;
+    background-color: var(--blanco-translucido);
 }
 
 .week__icon {

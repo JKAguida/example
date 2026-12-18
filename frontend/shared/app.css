@@ -1,13 +1,43 @@
-*:root {
-    --primary-bg: #d1b0d4;
-    --secondary-bg: #3e346c;
-    --glass-bg: #3e346c31;
-    --bg-red: #fdb2b2d0;
-    --color-red: #af0202;
-    --bg-green: #b2fdb8d0;
-    --color-green: #10af02;
-    --primary-color: #00003a;
-    --secondary-color: #d1b0d4;
+/*
+ * La paleta de la app (60 · 30 · 10). Es el único archivo que escribe colores: los demás usan estas variables.
+ * La excepción son los ocho colores de las actividades, en Planning/shared/activities.css.
+ *   60 %  Niebla (fondo) y Blanco (losetas)
+ *   30 %  Lavanda (bordes, líneas, botones secundarios) y Uva (header, footer, botón principal)
+ *   10 %  Violeta: solo lo que pide atención y el foco
+ * Contrastes medidos: Tinta sobre Niebla 13.96:1, Uva sobre Niebla 9.43:1, blanco sobre Violeta 6.06:1.
+ */
+:root {
+    --niebla: #F5F2FF;
+    --blanco: #FFFFFF;
+    --lavanda: #DDD0FF;
+    --uva: #4B2E83;
+    --violeta: #6C44D9;
+    --tinta: #2B1A4F;
+
+    /* Translúcidos: el fondo detrás de un diálogo (Tinta al 60 %), un blanco que deja ver lo de debajo y el de los campos sobre Uva */
+    --velo: #2B1A4F99;
+    --blanco-translucido: #FFFFFF99;
+    --blanco-tenue: #FFFFFF21;
+
+    /* Los estados (toasts, errores, borrar) llevan los colores estándar, fuera de la marca: fondo, borde y texto */
+    --bg-green: #DCFCE7;
+    --border-green: #16A34A;
+    --color-green: #14532D;
+    --bg-yellow: #FEF3C7;
+    --border-yellow: #CA8A04;
+    --color-yellow: #713F12;
+    --bg-red: #FEE2E2;
+    --border-red: #DC2626;
+    --color-red: #7F1D1D;
+    --bg-info: #EDE7FF;
+
+    /* Las variables que ya usaban las páginas, con la paleta: sus reglas no cambian.
+       --secondary-color es el texto claro sobre Uva. */
+    --primary-bg: var(--niebla);
+    --secondary-bg: var(--uva);
+    --glass-bg: #4B2E8331;
+    --primary-color: var(--tinta);
+    --secondary-color: var(--niebla);
 }
 
 * {
@@ -264,7 +294,7 @@ input {
     border-bottom: 1px solid var(--secondary-color);
     padding: 1rem 1.6rem;
     font-size: 1.7rem;
-    background-color: #ffffff21;
+    background-color: var(--blanco-tenue);
     color: var(--secondary-color);
 }
 
@@ -360,19 +390,29 @@ input.error {
     }
 }
 
+/* toast.js pone siempre toast--info y, encima, la del tipo: info va primero para que las otras ganen */
 .toast--info {
-    background-color: #00ffffd0;
-    border-color: #00ffff;
-}
-
-.toast--error {
-    background-color: var(--bg-red);
-    border-color: var(--color-red);
+    background-color: var(--bg-info);
+    border-color: var(--violeta);
+    color: var(--tinta);
 }
 
 .toast--success {
     background-color: var(--bg-green);
-    border-color: var(--color-green);
+    border-color: var(--border-green);
+    color: var(--color-green);
+}
+
+.toast--warning {
+    background-color: var(--bg-yellow);
+    border-color: var(--border-yellow);
+    color: var(--color-yellow);
+}
+
+.toast--error {
+    background-color: var(--bg-red);
+    border-color: var(--border-red);
+    color: var(--color-red);
 }
 
 /*spinner*/

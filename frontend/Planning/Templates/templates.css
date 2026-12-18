@@ -1,7 +1,7 @@
 /* Reutiliza exercises.css (contenedor, formulario, tarjetas) y activities.css; aquí solo lo propio de las plantillas. */
 
 .templates__activities-box {
-    border: 1px solid #ffffff55;
+    border: 1px solid var(--lavanda);
     border-radius: .5rem;
     padding: 1.2rem;
     display: flex;
