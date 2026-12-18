@@ -373,7 +373,7 @@
     font-weight: 600;
 }
 
-.week__day-head .planning__add {
+.week__day-head .btn--accent {
     padding: 1rem 2rem;
     font-size: 1.5rem;
 }

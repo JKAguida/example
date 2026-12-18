@@ -54,9 +54,15 @@ html {
 body {
     font-size: 1.6rem;
     /* 16px */
-    font-family: sans-serif;
+    /* La del sistema: sin descargas ni cambios en la CSP */
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
     background: var(--primary-bg);
     color: var(--primary-color);
+}
+
+/* Los campos y botones no heredan la letra si no se les pide */
+:is(input, textarea, button, select) {
+    font-family: inherit;
 }
 
 .layout {
@@ -245,13 +251,17 @@ jk-navigation {
 }
 
 /*form*/
+/* Loseta del bento: blanca sobre Niebla, con borde Lavanda y sin sombra. El radio baja de fuera hacia dentro:
+   1.6rem la loseta, 1.2rem lo que va dentro y .6rem lo más interior. Dentro, el texto de los campos, las
+   etiquetas y los enlaces pasa a Uva (--secondary-color). */
 .form {
-    background-color: var(--secondary-bg);
+    --secondary-color: var(--uva);
+    background-color: var(--blanco);
+    color: var(--tinta);
     padding-inline: 2rem;
     padding-block: 2rem;
-    border-radius: .5rem;
-    border: 1.5px solid #ffffff88;
-    color: var(--secondary-color);
+    border-radius: 1.6rem;
+    border: 1px solid var(--lavanda);
 }
 
 .form,
@@ -302,6 +312,11 @@ input::placeholder {
     color: var(--secondary-color);
 }
 
+/* El fondo Niebla distingue el campo del blanco de la loseta; el borde inferior Uva sale de la regla de arriba */
+.form :is(input, textarea) {
+    background-color: var(--niebla);
+}
+
 input.error {
     border-bottom-color: var(--color-red);
     transition: border-bottom-color 300ms ease-in-out;
@@ -334,16 +349,38 @@ input.error {
     transition: transform, background;
     transition-duration: 300ms;
     transition-timing-function: ease-in-out;
-    text-transform: uppercase;
 }
 
+/* Al pasar el ratón, Lavanda: no se pierde sobre la loseta blanca */
 .btn:hover {
     transform: rotate(.5deg);
-    background: #fff;
+    background-color: var(--lavanda);
+    color: var(--uva);
 }
 
+/* El de guardar un formulario: Uva, del 30 % */
 .form__btn--primary {
-    background-color: var(--primary-bg);
+    background-color: var(--uva);
+    color: var(--niebla);
+}
+
+/* El botón de la acción principal de la página: el único del 10 % */
+.btn--accent {
+    background-color: var(--violeta);
+    color: var(--blanco);
+    border: none;
+}
+
+.btn--accent:hover {
+    background-color: var(--uva);
+    color: var(--blanco);
+}
+
+/* app.css quita el contorno a los campos: vuelve, en Violeta, para quien va con el teclado. Solo en el contenido y
+   en los diálogos: en el header (fondo Uva) el Violeta no se vería, y tiene su propio contorno arriba. */
+:is(main, dialog) :is(input, textarea, button, a):focus-visible {
+    outline: .2rem solid var(--violeta);
+    outline-offset: .2rem;
 }
 
 /* Va después de .btn a propósito: tienen el mismo peso y gana la regla que aparece más abajo */

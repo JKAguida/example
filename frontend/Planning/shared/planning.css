@@ -1,26 +1,9 @@
 /*
- * Lo propio de las páginas de Planning (las que llevan <body class="planning">): la fuente, las losetas del bento,
- * los botones y el formulario de actividad. Los colores y los toasts están en shared/app.css, para toda la app.
+ * Lo propio de las páginas de Planning (las que llevan <body class="planning">): sus losetas pequeñas, los botones de
+ * cada tarjeta y el formulario de actividad. La paleta, los toasts, la loseta de los formularios, los botones y el
+ * foco están en shared/app.css, para toda la app.
  */
-.planning {
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-}
-
-/* Los campos y botones no heredan la letra si no se les pide */
-.planning :is(input, textarea, button, select) {
-    font-family: inherit;
-}
-
 /* ---- Losetas del bento: blancas sobre Niebla, con borde Lavanda y sin sombra ---- */
-
-/* La loseta grande. Dentro, el texto de los campos y los botones de borde pasan a Uva. */
-.planning .form {
-    --secondary-color: var(--uva);
-    background-color: var(--blanco);
-    color: var(--tinta);
-    border: 1px solid var(--lavanda);
-    border-radius: 1.6rem;
-}
 
 /* Las losetas pequeñas (una plantilla de la lista): menos radio que la grande */
 .planning .exercise {
@@ -40,33 +23,12 @@
     border-radius: 1.2rem;
 }
 
-/* El fondo Niebla distingue el campo del blanco de la loseta; el borde inferior Uva sigue saliendo de app.css */
-.planning .form :is(input, textarea) {
-    background-color: var(--niebla);
-}
-
 .planning .exercises__help {
     opacity: 1;
     color: var(--uva);
 }
 
 /* ---- Botones ---- */
-
-.planning .btn {
-    text-transform: none;
-}
-
-/* app.css los pone en blanco al pasar el ratón; aquí, en Lavanda, que no se pierde sobre la loseta blanca */
-.planning .btn:hover {
-    background-color: var(--lavanda);
-    color: var(--uva);
-}
-
-/* El principal (guardar): Uva, del 30 % */
-.planning .form__btn--primary {
-    background-color: var(--uva);
-    color: var(--niebla);
-}
 
 /* Los de cada tarjeta (editar) */
 .planning .exercise__btn {
@@ -84,25 +46,6 @@
     background-color: var(--bg-red);
     color: var(--color-red);
     border: 1px solid var(--border-red);
-}
-
-/* El único botón del 10 %: añadir */
-.planning .planning__add {
-    background-color: var(--violeta);
-    color: var(--blanco);
-    border: none;
-}
-
-.planning .planning__add:hover {
-    background-color: var(--uva);
-    color: var(--blanco);
-}
-
-/* app.css quita el contorno a los campos: vuelve, en Violeta, para quien va con el teclado. Solo dentro del
-   contenido y del formulario: en el header (fondo Uva) el Violeta no se vería y app.css ya pone el suyo. */
-.planning :is(.layout__main, .activity-dialog) :is(input, textarea, button, a):focus-visible {
-    outline: .2rem solid var(--violeta);
-    outline-offset: .2rem;
 }
 
 /* ---- Formulario de actividad (el <dialog> de activities.css, pensado para fondo oscuro) ---- */

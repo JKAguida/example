@@ -68,15 +68,8 @@
     padding: 1rem 1.6rem;
     font: inherit;
     font-size: 1.7rem;
-    background-color: var(--blanco-tenue);
     color: var(--secondary-color);
     resize: vertical;
-}
-
-/* app.css quita el contorno a todos los campos: aquí vuelve, para quien va con el teclado */
-.activity-dialog :is(input, textarea, button):focus-visible {
-    outline: .2rem solid var(--blanco);
-    outline-offset: .2rem;
 }
 
 .activity-dialog__times {
