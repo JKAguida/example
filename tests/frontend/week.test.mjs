@@ -38,6 +38,7 @@ class FakeElement {
     after(el) { this.error = el; }
     setAttribute(k, v) { this.attrs[k] = String(v); }
     removeAttribute(k) { delete this.attrs[k]; }
+    getAttribute(k) { return this.attrs[k] ?? null; }
     focus() { focused = this; }
     showModal() { this.open = true; }
     close() { this.open = false; for (const fn of this.listeners.close ?? []) fn(); }
@@ -130,6 +131,17 @@ const untimedCards = p => p.el['untimed'].children.map(li => li.children[0]);
 const read = card => card.children[1].children.map(s => s.textContent).join(' | ');
 const cardOf = (p, title) => [...cards(p), ...untimedCards(p)].find(c => c.children[1].children[0].textContent === title);
 const [toggleOf, mainOf, removeOf] = [card => card.children[0], card => card.children[1], card => card.children[2]];
+
+/** Un botón del detalle abierto, por su texto. */
+const detailBtn = (p, text) => p.dialog()?.tree().find(e => e.tagName === 'button' && (e.textContent || e.attrs['aria-label']) === text);
+/** Lo que dice el detalle abierto: { Horario, Estado, Plantilla, Color, Notas? }. */
+function facts(p) {
+    const list = p.dialog().tree().find(e => e.tagName === 'dl').children;
+    const out = {};
+    for (let i = 0; i < list.length; i += 2) out[list[i].textContent] = list[i + 1].textContent || list[i + 1].children.map(c => c.textContent).join('');
+    return out;
+}
+const isDetail = p => p.dialog()?.classList.contains('activity-detail') === true;
 
 function controls(p) {
     const tree = p.dialog().tree();
@@ -287,7 +299,10 @@ console.log('== Editar ==');
     const edited = { date: '2026-12-15', templates: [], activities: [act('dormir', 'Dormir bien', '23:00', '07:00')] };
     const p = await open([weekOk(SAMPLE), dayOk(edited, 'Actividad actualizada.')]);
     await click(mainOf(cardOf(p, 'Dormir')));
-    check('un clic en la tarjeta abre su formulario', controls(p).heading === 'Editar actividad' && controls(p).title.value === 'Dormir' && controls(p).start.value === '23:00');
+    check('un clic en la tarjeta abre su detalle, no el formulario', isDetail(p));
+    await click(detailBtn(p, 'Editar'));
+    check('"Editar" cierra el detalle y abre su formulario', controls(p).heading === 'Editar actividad' && controls(p).title.value === 'Dormir' && controls(p).start.value === '23:00'
+        && !isDetail(p));
     controls(p).title.value = 'Dormir bien';
     await fire(controls(p).form, 'submit');
     check('la parte que viene de ayer se guarda en el día de ayer', p.fetches[2]?.path === '/planning/activities/update'
@@ -297,10 +312,95 @@ console.log('== Editar ==');
 {
     const p = await open([weekOk(SAMPLE), fails(404, 'NOT_FOUND', 'La actividad no está en ese día.'), weekOk(weekOf('2026-12-13'))]);
     await click(mainOf(cardOf(p, 'Correr')));
+    await click(detailBtn(p, 'Editar'));
     await fire(controls(p).form, 'submit');
     check('si otra pestaña la borró, avisa y vuelve a pedir la semana',
         p.toasts()[0]?.kind === 'warning' && p.toasts()[0]?.text === 'La actividad no está en ese día.' && p.fetches[3]?.path === '/planning/week?date=2026-12-16' && cards(p).length === 0,
         JSON.stringify(p.fetches.map(f => f.path)));
+}
+
+console.log('== Detalle ==');
+{
+    const p = await open([weekOk(SAMPLE)]);
+    await click(mainOf(cardOf(p, 'Correr')));
+    const heading = p.dialog().tree().find(e => e.tagName === 'h2');
+    check('con hora: su título, horario, estado, que es suelta y su color', heading.textContent === 'Correr'
+        && JSON.stringify(facts(p)) === JSON.stringify({ Horario: '06:30–07:30', Estado: 'Pendiente', Plantilla: 'Ninguna: es suelta', Color: 'Azul' }), JSON.stringify(facts(p)));
+    check('  con los avisos de su tarjeta', p.dialog().tree().find(e => e.tagName === 'ul').children.map(li => li.textContent).join() === 'Se cruza con Dormir y Desayunar');
+    check('  y el foco en "Editar"', focused === detailBtn(p, 'Editar'));
+    await click(detailBtn(p, 'Cerrar'));
+    check('"Cerrar" lo cierra y el foco vuelve a la tarjeta', p.dialog() === null && focused === mainOf(cardOf(p, 'Correr')));
+    await click(mainOf(untimedCards(p)[0]));
+    check('sin hora también se abre, y lo dice', isDetail(p) && facts(p).Horario === 'Sin hora');
+    p.dialog().close();
+    check('Escape (el cierre del navegador) devuelve el foco a su tarjeta', p.dialog() === null && focused === mainOf(untimedCards(p)[0]));
+}
+{
+    const marked = { date: '2026-12-15', templates: [], activities: [act('dormir', 'Dormir', '23:00', '07:00', { done: true })] };
+    const p = await open([weekOk(SAMPLE), dayOk(marked, 'Actividad hecha.')]);
+    await click(mainOf(cardOf(p, 'Dormir')));
+    check('la continuación de ayer abre su detalle, con "Viene del día anterior"', isDetail(p)
+        && p.dialog().tree().find(e => e.tagName === 'ul').children[0].textContent === 'Viene del día anterior');
+    await click(detailBtn(p, 'Marcar como hecha'));
+    check('marcar desde ahí manda la fecha de ayer', JSON.stringify(p.fetches[2]?.body) === JSON.stringify({ date: '2026-12-15', activityId: 'dormir', done: true }), JSON.stringify(p.fetches[2]?.body));
+    check('el detalle sigue abierto con el estado nuevo, y la tarjeta de detrás ya está hecha', isDetail(p) && facts(p).Estado === 'Hecha'
+        && detailBtn(p, 'Marcar como pendiente') !== undefined && toggleOf(cardOf(p, 'Dormir')).attrs['aria-pressed'] === 'true');
+    check('con el mismo aviso que los iconos', p.toasts()[0]?.kind === 'success' && p.toasts()[0]?.text === 'Actividad hecha.');
+    await click(detailBtn(p, 'Cerrar'));
+    check('al cerrar, el foco va a la tarjeta repintada, no a la vieja', focused === mainOf(cardOf(p, 'Dormir')));
+}
+{
+    const marked = { date: '2026-12-15', templates: [], activities: [act('dormir', 'Dormir', '23:00', '07:00', { done: true })] };
+    const p = await open([weekOk(SAMPLE), dayOk(marked, 'Actividad hecha.')]);
+    await click(mainOf(cardOf(p, 'Dormir')));
+    await click(detailBtn(p, 'Marcar como hecha'));
+    const repainted = mainOf(cardOf(p, 'Dormir'));
+    focused = null;
+    await click(detailBtn(p, 'Editar'));
+    check('tras marcar, "Editar" pone el foco en la tarjeta repintada antes de abrir el formulario (al cancelarlo, vuelve ahí)',
+        controls(p).heading === 'Editar actividad' && focused === repainted);
+}
+{
+    const p = await open([weekOk(SAMPLE), { network: true }]);
+    await click(mainOf(cardOf(p, 'Correr')));
+    await click(detailBtn(p, 'Marcar como hecha'));
+    check('si marcar falla sin conexión: el mismo toast, y el detalle sigue abierto sin cambiar', p.toasts()[0]?.kind === 'error' && isDetail(p) && facts(p).Estado === 'Pendiente');
+}
+{
+    const p = await open([weekOk(SAMPLE), fails(404, 'NOT_FOUND', 'La actividad no está en ese día.'), weekOk(weekOf('2026-12-13'))]);
+    await click(mainOf(cardOf(p, 'Correr')));
+    await click(detailBtn(p, 'Marcar como hecha'));
+    check('si otra pestaña la borró: avisa, vuelve a pedir la semana y cierra el detalle', p.toasts()[0]?.kind === 'warning' && p.fetches[3]?.path === '/planning/week?date=2026-12-16'
+        && p.dialog() === null && focused === p.el['add-btn'], JSON.stringify(p.fetches.map(f => f.path)));
+}
+{
+    const p = await open([weekOk(SAMPLE)], { confirmAnswer: false });
+    await click(mainOf(cardOf(p, 'Correr')));
+    await click(detailBtn(p, 'Borrar'));
+    check('borrar desde el detalle pide la misma confirmación; al cancelar no borra y sigue abierto', JSON.stringify(p.confirms) === JSON.stringify(['¿Borrar "Correr"?'])
+        && p.fetches.length === 2 && isDetail(p));
+}
+{
+    const gone = { date: '2026-12-15', templates: [], activities: [] };
+    const p = await open([weekOk(SAMPLE), dayOk(gone, 'Actividad borrada.')]);
+    await click(mainOf(cardOf(p, 'Dormir')));
+    await click(detailBtn(p, 'Borrar'));
+    check('al aceptar, la borra en el día de ayer, cierra el detalle y el foco va a "Añadir"', p.fetches[2]?.path === '/planning/activities/delete'
+        && JSON.stringify(p.fetches[2].body) === JSON.stringify({ date: '2026-12-15', activityId: 'dormir' }) && p.dialog() === null && focused === p.el['add-btn']
+        && cardOf(p, 'Dormir') === undefined, JSON.stringify(p.fetches[2]?.body));
+}
+{
+    const withTemplate = weekOf('2026-12-13', { '2026-12-16': [act('trabajo', 'Trabajar', '09:00', '14:00', { templateId: 't1', notes: 'Revisar\nel correo' })] });
+    withTemplate.days[3].templates = [{ id: 't1', name: 'Oficina', customized: false }];
+    const p = await open([weekOk(withTemplate)]);
+    await click(mainOf(cardOf(p, 'Trabajar')));
+    check('de una plantilla aplicada, su nombre; y las notas completas', facts(p).Plantilla === 'Oficina' && facts(p).Notas === 'Revisar\nel correo', JSON.stringify(facts(p)));
+}
+{
+    const fromList = weekOf('2026-12-13', { '2026-12-16': [act('leer', 'Leer', '21:00', '22:00', { templateId: 't2' })] });
+    const p = await open([weekOk(fromList)], { templates: [{ id: 't2', name: 'Casa' }] });
+    await click(mainOf(cardOf(p, 'Leer')));
+    check('si el día ya no la tiene aplicada, el nombre sale de tus plantillas', facts(p).Plantilla === 'Casa', JSON.stringify(facts(p)));
 }
 
 console.log('== Marcar ==');
@@ -311,7 +411,7 @@ console.log('== Marcar ==');
     check('sale POST /planning/activities/done con done: true', JSON.stringify(p.fetches[2]?.body) === JSON.stringify({ date: '2026-12-16', activityId: 'correr', done: true }), JSON.stringify(p.fetches[2]?.body));
     check('se pinta hecha, con el mensaje del servidor', toggleOf(cardOf(p, 'Correr')).attrs['aria-pressed'] === 'true' && cardOf(p, 'Correr').classList.contains('week__card--done')
         && p.toasts()[0]?.text === 'Actividad hecha.');
-    check('el foco se queda en su botón', focused === toggleOf(cardOf(p, 'Correr')));
+    check('el foco se queda en su botón, sin abrir el detalle', focused === toggleOf(cardOf(p, 'Correr')) && p.dialog() === null);
 }
 {
     const saturday = { date: '2026-12-12', templates: [], activities: [act('fiesta', 'Fiesta', '22:00', '02:00', { done: true })] };

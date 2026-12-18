@@ -413,8 +413,9 @@ input.error {
     border: 1px solid;
     width: 65%;
     position: fixed;
-    top: 4rem;
-    right: 2rem;
+    /* Es un popover (toast.js): el navegador lo centraría con inset: 0 y margin: auto */
+    inset: 4rem 2rem auto auto;
+    margin: 0;
     word-break: keep-all;
 }
 

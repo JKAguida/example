@@ -98,15 +98,18 @@ Cada bloque de `layoutDay()` añade tres campos, y `column` y `columns` cuentan 
 ### El detalle, en `frontend/Planning/shared/activity-detail.js`
 
 ```js
-openActivityDetail({
+const { close } = openActivityDetail({
     activity,      // { id, title, notes, start, end, color, done, templateId }
-    date,          // el día al que pertenece la actividad (la continuación es de ayer)
-    part,          // 'whole' | 'first' | 'continuation' | null si no tiene hora
     notices,       // los avisos de la tarjeta: "Viene del día anterior", "Se cruza con …"
     templateName,  // el nombre de su plantilla, o null si es suelta o la plantilla ya no existe
-    onEdit, onToggle, onDelete,
+    onEdit, onToggle, onDelete, // reciben la actividad como se ve; onToggle devuelve la nueva, o null si no cambió
+    onClose,       // al cerrarse por cualquier vía: la página devuelve el foco a la tarjeta
 });
 ```
+
+La fecha y la parte, que el borrador pasaba también, no le hacen falta: el horario lo da la actividad, "Viene del día anterior" llega
+en los avisos, y la fecha a la que se mandan los cambios la ponen los callbacks de `week.js`. `onClose` hace falta porque, si se marcó
+desde el detalle, la página se repintó y la tarjeta que recuerda el navegador ya no existe.
 
 Muestra el título completo, el horario (y si termina al día siguiente), las notas completas, el color por su nombre, si está hecha, la
 plantilla de la que viene y los avisos. Está construido con `createElement` y `textContent`, nunca con `innerHTML`.
@@ -133,7 +136,8 @@ plantilla de la que viene y los avisos. Está construido con `createElement` y `
 
 - Tocar o pulsar la tarjeta (con Enter o Espacio) abre el detalle. Hoy abre el formulario de editar.
 - Los iconos de marcar y borrar de la tarjeta se quedan y hacen lo mismo que antes, sin abrir el detalle.
-- Al abrirse, el foco va al primer botón del detalle. Escape o "Cerrar" lo cierran y devuelven el foco a la tarjeta.
+- Al abrirse, el foco va a "Editar". Escape o "Cerrar" lo cierran y devuelven el foco a la tarjeta. En el móvil,
+  tocar fuera del detalle (el velo) también lo cierra; desde 768px, pulsar fuera no hace nada.
 - "Editar" cierra el detalle y abre el formulario de siempre. Al guardar, el foco vuelve a la tarjeta, como ahora.
 - "Marcar como hecha" o "Marcar como pendiente" cambia el estado. El detalle sigue abierto y muestra el estado nuevo.
 - "Borrar" pide la misma confirmación que el icono. Al aceptar, se cierra el detalle y el foco va a "Añadir".
@@ -206,6 +210,7 @@ plantilla de la que viene y los avisos. Está construido con `createElement` y `
 - [ ] "Borrar" pide confirmación. Al cancelar no borra nada; al aceptar la borra y el foco va a "Añadir".
 - [ ] Marcar o borrar desde el detalle de la continuación de ayer manda la fecha de ayer.
 - [ ] Escape y "Cerrar" cierran el detalle y devuelven el foco a la tarjeta.
+- [ ] A 375px, tocar fuera del detalle lo cierra y devuelve el foco a la tarjeta; a 1280px, pulsar fuera no lo cierra.
 - [ ] Se puede abrir el detalle, editar, marcar y borrar solo con el teclado.
 - [ ] Los iconos de marcar y borrar de la tarjeta siguen funcionando sin abrir el detalle.
 
@@ -234,6 +239,14 @@ plantilla de la que viene y los avisos. Está construido con `createElement` y `
   quedar debajo de otra.
 - **Sí:** en el móvil, el detalle como hoja desde abajo. Se descartó el diálogo centrado siempre.
 - **Sí:** este spec va antes del 03.
+- **Sí:** "Cerrar" es un icono (una X) en la esquina superior derecha del detalle, sobre el color del título, de `4.4rem` para el
+  dedo. Pedido por el usuario al revisar el paso 6 (2026-12-17). Con el teclado va el último (tras Editar, Marcar y Borrar) y se llama
+  "Cerrar"; el foco al abrir sigue en "Editar", la acción principal.
+- **Sí:** en el móvil, tocar fuera del detalle lo cierra. Pedido por el usuario al revisar el paso 6 (2026-12-17); en el ordenador no,
+  porque lo pidió solo para el móvil.
+- **Sí:** los toasts como popover (`toast.js`), en la capa superior del navegador, para toda la app. Decidido al implementar el paso 6
+  (2026-12-17): con el detalle abierto (un `<dialog>` modal), el toast de marcar quedaba detrás del velo, oscurecido. Se descartaron
+  un aviso propio dentro del detalle y cerrar el detalle si el cambio falla.
 - **Sí:** las que solo se tocan por el alto mínimo se apartan: en el ordenador, lado a lado; en el móvil, la siguiente baja empujada.
   Decidido al implementar el paso 5 (2026-12-17): con "encima la que empieza más tarde", la siguiente (que empieza diez minutos
   después, 11px más abajo) tapaba casi entera a la corta. En el móvil se descartaron lado a lado (a 125px por tarjeta, "Pagar luz" y su

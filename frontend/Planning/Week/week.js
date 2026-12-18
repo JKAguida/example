@@ -4,6 +4,7 @@ import { fetchAPI, me } from "../../shared/api.js";
 import { toast } from "../../shared/toast.js";
 import { ACTIVITY_COLORS, timeLabel } from "../shared/activities.js";
 import { openActivityForm } from "../shared/activity-form.js";
+import { openActivityDetail } from "../shared/activity-detail.js";
 import {
     WEEKDAYS, WEEKDAYS_SHORT, dayLabel, dayNumber, isPlannable, minutesNow, monthGrid, monthHasPlannableDays,
     monthLabel, monthOf, moveWithinLimits, shiftMonth, todayLocal, weekLabel, weekOf, weekdayOf,
@@ -268,7 +269,7 @@ function paintDay() {
     paintTemplates();
 }
 
-/** Una actividad con sus tres controles: marcar (icono), abrir para editar (el texto) y borrar (icono). */
+/** Una actividad con sus tres controles: marcar (icono), abrir su detalle (el texto) y borrar (icono). */
 function card(activity, { date, part, notices }) {
     const box = element('div', 'activity week__card');
     if (ACTIVITY_COLORS.some(c => c.value === activity.color)) box.classList.add(`activity--${activity.color}`);
@@ -278,19 +279,19 @@ function card(activity, { date, part, notices }) {
     const toggle = iconButton(activity.done ? 'Marcar como pendiente' : 'Marcar como hecha', 'check', 'week__toggle');
     toggle.setAttribute('aria-label', `Hecha: ${activity.title}`);
     toggle.setAttribute('aria-pressed', String(activity.done));
-    toggle.addEventListener('click', () => markActivity(date, activity, part, toggle));
+    toggle.addEventListener('click', () => markFromCard(date, activity, part, toggle));
 
     const open = element('button', 'week__card-main');
     open.type = 'button';
     open.append(element('span', 'activity__title', activity.title), element('span', 'activity__time', timeLabel(activity)),
         ...notices.map(notice => element('span', 'week__notice', notice)));
-    // En un bloque corto, o partido por un cruce, el texto se corta: con el ratón encima se lee entero.
+    // En un bloque corto, o partido por un cruce, el texto se corta: con el ratón encima se lee entero, y en el detalle.
     open.title = [activity.title, timeLabel(activity), ...notices].join('\n');
-    open.addEventListener('click', () => askEditActivity(date, activity, part));
+    open.addEventListener('click', () => showDetail(date, activity, part, notices));
 
     const remove = iconButton('Borrar', 'trash', 'week__remove');
     remove.setAttribute('aria-label', `Borrar ${activity.title}`);
-    remove.addEventListener('click', () => deleteActivity(date, activity, remove));
+    remove.addEventListener('click', () => deleteFromCard(date, activity, remove));
 
     cardControls.set(`${activity.id}:${part}`, { toggle, open });
     box.append(toggle, open, remove);
@@ -371,26 +372,88 @@ async function updateActivity(date, activity, part, data) {
     controls?.open.focus();
 }
 
-async function markActivity(date, activity, part, button) {
+async function markFromCard(date, activity, part, button) {
     button.disabled = true;
-    const response = await fetchAPI('/planning/activities/done', { date, activityId: activity.id, done: !activity.done }, 'POST');
+    const { activity: marked } = await markActivity(date, activity);
     button.disabled = false;
-    const day = changedDay(response, 200);
-    if (day === null) return showChangeError(response, 'No se pudo marcar la actividad.');
-    afterChange(day, response);
-    cardControls.get(`${activity.id}:${part}`)?.toggle.focus();
+    if (marked) cardControls.get(`${activity.id}:${part}`)?.toggle.focus();
 }
 
-async function deleteActivity(date, activity, button) {
-    if (!window.confirm(`¿Borrar "${activity.title}"?`)) return;
+async function deleteFromCard(date, activity, button) {
     button.disabled = true;
-    const response = await fetchAPI('/planning/activities/delete', { date, activityId: activity.id }, 'POST');
+    const { deleted } = await deleteActivity(date, activity);
     button.disabled = false;
-    const day = changedDay(response, 200);
-    if (day === null) return showChangeError(response, 'No se pudo borrar la actividad.');
-    afterChange(day, response);
     // La tarjeta ya no existe: sin esto, quien va con el teclado volvería al principio de la página.
-    addBtn.focus();
+    if (deleted) addBtn.focus();
+}
+
+/**
+ * Marca o desmarca. Lo usan la tarjeta y el detalle.
+ *
+ * @returns {Promise<{ activity?: object, gone?: boolean }>} la actividad como queda, o si ya no estaba en ese día
+ */
+async function markActivity(date, activity) {
+    const response = await fetchAPI('/planning/activities/done', { date, activityId: activity.id, done: !activity.done }, 'POST');
+    const day = changedDay(response, 200);
+    if (day === null) return { gone: await showChangeError(response, 'No se pudo marcar la actividad.') };
+    afterChange(day, response);
+    return { activity: day.activities.find(a => a.id === activity.id) ?? { ...activity, done: !activity.done } };
+}
+
+/**
+ * Borra, tras confirmarlo. Lo usan la tarjeta y el detalle.
+ *
+ * @returns {Promise<{ deleted?: boolean, gone?: boolean }>} si se borró, o si ya no estaba en ese día
+ */
+async function deleteActivity(date, activity) {
+    if (!window.confirm(`¿Borrar "${activity.title}"?`)) return {};
+    const response = await fetchAPI('/planning/activities/delete', { date, activityId: activity.id }, 'POST');
+    const day = changedDay(response, 200);
+    if (day === null) return { gone: await showChangeError(response, 'No se pudo borrar la actividad.') };
+    afterChange(day, response);
+    return { deleted: true };
+}
+
+// ---- El detalle de una actividad ----
+
+/**
+ * Abre el detalle de una tarjeta. Sus cambios van a `date`, que en la continuación es el día de ayer, como los iconos.
+ * Al cerrarse, el foco vuelve a la tarjeta, buscada de nuevo: si se marcó, la página se repintó y es otra.
+ */
+function showDetail(date, activity, part, notices) {
+    const key = `${activity.id}:${part}`;
+    const opened = openActivityDetail({
+        activity,
+        notices,
+        templateName: templateNameOf(date, activity.templateId),
+        onEdit: current => {
+            opened.close();
+            // Antes de abrir el formulario, el foco en la tarjeta de ahora: el formulario lo devuelve ahí al cancelar.
+            // Si se marcó desde el detalle, la tarjeta se repintó, y la que recuerda el navegador ya no existe.
+            focusCard();
+            askEditActivity(date, current, part);
+        },
+        onToggle: async current => {
+            const { activity: marked, gone } = await markActivity(date, current);
+            if (gone) opened.close();
+            return marked ?? null;
+        },
+        onDelete: async current => {
+            const { deleted, gone } = await deleteActivity(date, current);
+            if (!deleted && !gone) return;
+            opened.close();
+            if (deleted) addBtn.focus();
+        },
+        onClose: () => focusCard(),
+    });
+    const focusCard = () => (cardControls.get(key)?.open ?? addBtn).focus();
+}
+
+/** El nombre de su plantilla: la del día si la tiene aplicada, o la de tus plantillas. null si es suelta. */
+function templateNameOf(date, templateId) {
+    if (!templateId) return null;
+    const applied = dayIn(week, date)?.templates ?? [];
+    return applied.find(t => t.id === templateId)?.name ?? templates?.find(t => t.id === templateId)?.name ?? null;
 }
 
 /** El día que devuelve el servidor tras un cambio, o null si la respuesta no es la esperada. */
@@ -406,20 +469,22 @@ function afterChange(day, response) {
     toast(null, 'success', response.data?.msg ?? 'Hecho.');
 }
 
+/** Avisa del fallo. @returns {Promise<boolean>} si lo cambiado ya no existe (otra pestaña lo borró) */
 async function showChangeError(response, fallback, { templatesToo = false } = {}) {
     if (response.status === null) {
         toast(null, 'error', 'No se pudo conectar con el servidor. Intenta de nuevo.');
-        return;
+        return false;
     }
-    if (response.status === 401) return; // fetchAPI ya está llevando al login
+    if (response.status === 401) return false; // fetchAPI ya está llevando al login
     if (response.data?.code === 'NOT_FOUND') {
         // La borró otra pestaña: se avisa y se pinta la semana como está ahora (y la lista de plantillas, si era una).
         toast(null, 'warning', response.data?.msg ?? 'Esa actividad ya no está en ese día.');
         await reloadWeek();
         if (templatesToo) await loadTemplates();
-        return;
+        return true;
     }
     toast(null, 'error', response.data?.msg ?? fallback);
+    return false;
 }
 
 // ---- Plantillas del día ----

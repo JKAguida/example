@@ -1,4 +1,4 @@
-/* La paleta de las actividades y el formulario para editarlas: lo comparten las páginas de Planning. */
+/* La paleta de las actividades, el formulario para editarlas y su detalle: lo comparten las páginas de Planning. */
 
 /* Fondos claros con el texto oscuro de la app: el contraste pasa de 7:1 en los ocho. */
 .activity,
@@ -146,4 +146,176 @@
     flex-direction: column;
     gap: 1rem;
     padding-top: 1rem;
+}
+
+/* ---- Detalle de una actividad (un <dialog>): en el móvil, una hoja pegada abajo; desde 768px, centrado ---- */
+
+.activity-detail {
+    /* Una loseta blanca: dentro, el color secundario es Uva */
+    --secondary-color: var(--uva);
+    width: 100%;
+    max-width: 100%;
+    max-height: 85dvh;
+    margin: auto 0 0;
+    padding: 0;
+    border: 1px solid var(--lavanda);
+    border-bottom: none;
+    border-radius: 1.6rem 1.6rem 0 0;
+    background-color: var(--blanco);
+    color: var(--tinta);
+    font-size: 1.5rem;
+    overflow: auto;
+}
+
+/* Sube desde abajo al abrirse: dice de dónde sale, y que se cierra hacia abajo */
+.activity-detail[open] {
+    animation: activity-detail-up .2s ease-out;
+}
+
+@keyframes activity-detail-up {
+    from {
+        transform: translateY(100%);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .activity-detail[open] {
+        animation: none;
+    }
+}
+
+.activity-detail::backdrop {
+    background-color: var(--velo);
+}
+
+/* El título sobre el color de la actividad, como en la tarjeta; a la derecha deja sitio para cerrar */
+.activity-detail__head {
+    margin: 1.2rem 1.2rem 0;
+    padding: 1.2rem 5.6rem 1.2rem 1.6rem;
+    border-radius: 1.2rem;
+}
+
+/* Cerrar: una X en la esquina de arriba, sobre el color del título. 4.4rem, para tocarla bien con el dedo */
+.activity-detail__close {
+    position: absolute;
+    top: 1.6rem;
+    right: 1.6rem;
+    display: grid;
+    place-items: center;
+    width: 4.4rem;
+    height: 4.4rem;
+    padding: 0;
+    border: none;
+    border-radius: .6rem;
+    background: transparent;
+    color: var(--tinta);
+    cursor: pointer;
+}
+
+.activity-detail__close:hover {
+    background-color: var(--blanco-translucido);
+}
+
+.activity-detail__close-icon {
+    width: 2.4rem;
+    height: 2.4rem;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+}
+
+.activity-detail__title {
+    font-size: 2rem;
+    font-weight: bold;
+}
+
+.activity-detail__body {
+    display: flex;
+    flex-direction: column;
+    gap: 1.6rem;
+    padding: 1.6rem;
+}
+
+.activity-detail__facts {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: .8rem 1.6rem;
+    overflow-wrap: anywhere;
+}
+
+.activity-detail__facts dt {
+    font-size: 1.4rem;
+    font-weight: bold;
+    color: var(--uva);
+}
+
+.activity-detail__color {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+}
+
+.activity-detail__notices {
+    display: flex;
+    flex-direction: column;
+    gap: .4rem;
+    padding: .8rem 1.2rem;
+    border: 1px solid var(--lavanda);
+    border-radius: .6rem;
+    background-color: var(--niebla);
+    font-weight: 600;
+    list-style: none;
+}
+
+/* Editar a todo el ancho; debajo, marcar y borrar */
+.activity-detail__actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: .8rem;
+}
+
+.activity-detail__actions .btn--accent {
+    grid-column: 1 / -1;
+}
+
+.activity-detail__btn {
+    padding: 1.2rem;
+    font-size: 1.5rem;
+    background-color: var(--lavanda);
+    color: var(--uva);
+    cursor: pointer;
+}
+
+.activity-detail__btn:hover {
+    background-color: var(--uva);
+    color: var(--niebla);
+}
+
+.activity-detail__btn--danger,
+.activity-detail__btn--danger:hover {
+    background-color: var(--bg-red);
+    color: var(--color-red);
+    border: 1px solid var(--border-red);
+}
+
+.activity-detail__btn[aria-disabled="true"] {
+    opacity: .6;
+    cursor: wait;
+}
+
+@media (min-width: 768px) {
+    .activity-detail {
+        width: min(50rem, calc(100vw - 4rem));
+        max-height: calc(100dvh - 4rem);
+        margin: auto;
+        border-bottom: 1px solid var(--lavanda);
+        border-radius: 1.6rem;
+    }
+
+    /* Centrado no viene de abajo: aparece sin moverse */
+    .activity-detail[open] {
+        animation: none;
+    }
+
 }

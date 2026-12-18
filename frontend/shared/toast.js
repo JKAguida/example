@@ -11,6 +11,8 @@ export function toast(ms, type, msg) {
     toast.classList.add('toast')
     toast.classList.add('toast--info');
     toast.id = "toast"
+    // Como popover, el navegador lo pinta en la capa superior: encima de un <dialog> modal abierto y de su velo
+    toast.popover = 'manual';
     toast.appendChild(toastParaph);
 
     if (type === 'error') {
@@ -37,6 +39,7 @@ export function toast(ms, type, msg) {
     }
 
     body[0].appendChild(toast);
+    toast.showPopover?.();
     currentTimeOut = setTimeout(() => {
         body[0].removeChild(toast);
     }, toastDuration);
