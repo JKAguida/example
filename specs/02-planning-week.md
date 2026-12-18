@@ -306,48 +306,48 @@ Los cruces los calcula el navegador, que ya los necesita para colocar los bloque
 
 **Plantillas**
 
-- [ ] Se puede crear una plantilla con actividades con hora y sin hora, cada una con su color.
-- [ ] Crear otra con el mismo nombre responde 409 `UNIQUE_EXCEPTION`.
-- [ ] Una plantilla sin actividades, o con 51, responde 400.
-- [ ] Editar o borrar una plantilla de otro usuario responde 404.
+- [x] Se puede crear una plantilla con actividades con hora y sin hora, cada una con su color.
+- [x] Crear otra con el mismo nombre responde 409 `UNIQUE_EXCEPTION`.
+- [x] Una plantilla sin actividades, o con 51, responde 400.
+- [x] Editar o borrar una plantilla de otro usuario responde 404.
 
 **Semana**
 
-- [ ] `GET /planning/week?date=2026-12-16` devuelve siete días, del 2026-12-13 al 2026-12-19.
-- [ ] "‹", "›" y "Hoy" cambian de semana sin errores en la consola, y debajo se ve el día elegido.
-- [ ] "Ver mes" permite elegir un día de otro mes, y se abre y se cierra con el teclado.
-- [ ] A 375px y a 1280px se ve un solo día y se puede cambiar a cualquier otro.
+- [x] `GET /planning/week?date=2026-12-16` devuelve siete días, del 2026-12-13 al 2026-12-19.
+- [x] "‹", "›" y "Hoy" cambian de semana sin errores en la consola, y debajo se ve el día elegido.
+- [x] "Ver mes" permite elegir un día de otro mes, y se abre y se cierra con el teclado.
+- [x] A 375px y a 1280px se ve un solo día y se puede cambiar a cualquier otro.
 
 **Actividades**
 
-- [ ] Una de `23:00` a `07:00` se pinta en su día y en el siguiente.
-- [ ] Una del sábado que cruza la medianoche aparece en el domingo de la semana siguiente.
-- [ ] Inicio y fin iguales, o solo uno de los dos, responde 400.
-- [ ] Dos que se cruzan se guardan, y la página avisa en las dos.
-- [ ] Una de `09:00` a `10:00` y otra de `10:00` a `11:00` no se avisan como cruce.
-- [ ] Recargar la página conserva lo marcado como hecho.
-- [ ] Se puede añadir, editar, marcar y borrar una actividad solo con el teclado.
+- [x] Una de `23:00` a `07:00` se pinta en su día y en el siguiente.
+- [x] Una del sábado que cruza la medianoche aparece en el domingo de la semana siguiente.
+- [x] Inicio y fin iguales, o solo uno de los dos, responde 400.
+- [x] Dos que se cruzan se guardan, y la página avisa en las dos.
+- [x] Una de `09:00` a `10:00` y otra de `10:00` a `11:00` no se avisan como cruce.
+- [x] Recargar la página conserva lo marcado como hecho.
+- [x] Se puede añadir, editar, marcar y borrar una actividad solo con el teclado.
 
 **Aplicar plantillas**
 
-- [ ] Un día admite dos plantillas y actividades sueltas a la vez.
-- [ ] Quitar una plantilla conserva las sueltas, las de la otra plantilla y las ya hechas.
-- [ ] "Volver a aplicar" sustituye lo retocado y conserva lo hecho, sin duplicarlo.
+- [x] Un día admite dos plantillas y actividades sueltas a la vez.
+- [x] Quitar una plantilla conserva las sueltas, las de la otra plantilla y las ya hechas.
+- [x] "Volver a aplicar" sustituye lo retocado y conserva lo hecho, sin duplicarlo.
 
 **Propagar cambios**
 
-- [ ] Editar una plantilla cambia hoy y los días futuros que no se retocaron.
-- [ ] Editarla no cambia ningún día pasado ni ninguno retocado.
-- [ ] Una actividad hecha hoy sigue igual después de editar o borrar su plantilla.
-- [ ] Borrarla quita sus actividades pendientes de hoy en adelante, salvo en los días retocados.
-- [ ] Si el listener falla, la respuesta es 500, la plantilla queda guardada y ningún día cambia a medias.
-- [ ] Guardar otra vez la plantilla después de ese fallo actualiza los días.
-- [ ] Con la zona `America/Mexico_City`, a las 23:30 locales "hoy" es la fecha local y no la de UTC.
+- [x] Editar una plantilla cambia hoy y los días futuros que no se retocaron.
+- [x] Editarla no cambia ningún día pasado ni ninguno retocado.
+- [x] Una actividad hecha hoy sigue igual después de editar o borrar su plantilla.
+- [x] Borrarla quita sus actividades pendientes de hoy en adelante, salvo en los días retocados.
+- [x] Si el listener falla, la respuesta es 500, la plantilla queda guardada y ningún día cambia a medias.
+- [x] Guardar otra vez la plantilla después de ese fallo actualiza los días.
+- [x] Con la zona `America/Mexico_City`, a las 23:30 locales "hoy" es la fecha local y no la de UTC.
 
 **Lo que ya había**
 
-- [ ] Las estadísticas y las rachas de Training dan los mismos números que antes.
-- [ ] `composer test` y `composer test-frontend` terminan bien, y `vendor/bin/phpstan analyse` no da errores.
+- [x] Las estadísticas y las rachas de Training dan los mismos números que antes.
+- [x] `composer test` y `composer test-frontend` terminan bien, y `vendor/bin/phpstan analyse` no da errores.
 
 ## Decisiones
 
