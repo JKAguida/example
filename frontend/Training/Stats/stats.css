@@ -28,13 +28,14 @@
     gap: 1.2rem;
 }
 
-/* La misma tarjeta que "Mis ejercicios": fondo oscuro, borde claro */
+/* La misma loseta que las tarjetas de "Mis ejercicios" */
 .stat {
+    --secondary-color: var(--uva);
     padding: 1.6rem 2rem;
-    background-color: var(--secondary-bg);
-    border: 1.5px solid #ffffff88;
-    border-radius: .5rem;
-    color: var(--secondary-color);
+    background-color: var(--blanco);
+    border: 1px solid var(--lavanda);
+    border-radius: 1.2rem;
+    color: var(--tinta);
     display: flex;
     flex-direction: column;
     gap: .4rem;
@@ -43,6 +44,7 @@
 .stat__label {
     font-size: 1.4rem;
     font-weight: 400;
+    color: var(--uva);
 }
 
 .stat__value {
@@ -77,13 +79,14 @@
     gap: 1.2rem;
 }
 
-/* La misma tarjeta que .stat */
+/* La misma loseta que .stat */
 .progress__exercise {
+    --secondary-color: var(--uva);
     padding: 1.2rem 1.6rem;
-    background-color: var(--secondary-bg);
-    border: 1.5px solid #ffffff88;
-    border-radius: .5rem;
-    color: var(--secondary-color);
+    background-color: var(--blanco);
+    border: 1px solid var(--lavanda);
+    border-radius: 1.2rem;
+    color: var(--tinta);
 }
 
 .progress__summary {
@@ -119,7 +122,7 @@
 }
 
 .progress__scroll:focus-visible {
-    outline: .2rem solid var(--secondary-color);
+    outline: .2rem solid var(--violeta);
     outline-offset: .2rem;
 }
 
@@ -143,7 +146,7 @@
 .progress__table th,
 .progress__table td {
     padding: .6rem 1rem;
-    border-bottom: 1px solid #ffffff44;
+    border-bottom: 1px solid var(--lavanda);
 }
 
 .progress__table thead th {

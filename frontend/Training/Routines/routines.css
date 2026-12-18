@@ -5,8 +5,8 @@
 }
 
 .routines__entries-box {
-    border: 1px solid #ffffff55;
-    border-radius: .5rem;
+    border: 1px solid var(--lavanda);
+    border-radius: 1.2rem;
     padding: 1.2rem;
     display: flex;
     flex-direction: column;
@@ -30,7 +30,7 @@
     align-items: flex-end;
     gap: .8rem;
     padding-bottom: 1rem;
-    border-bottom: 1px dashed #ffffff44;
+    border-bottom: 1px dashed var(--lavanda);
 }
 
 .entry-row__field {
@@ -45,14 +45,14 @@
     font: inherit;
     font-size: 1.5rem;
     padding: .6rem .8rem;
-    background-color: #ffffff21;
+    background-color: var(--niebla);
     color: var(--secondary-color);
     border: none;
     border-bottom: 1px solid var(--secondary-color);
 }
 
 .entry-row__field select option {
-    color: #000;
+    color: var(--tinta);
 }
 
 .entry-row__field--exercise {
@@ -97,18 +97,26 @@
     margin-left: .8rem;
 }
 
-/* Aviso de la sesión en curso de tu cuenta: en un recuadro, para que se vea al entrar */
+/* Aviso de la sesión en curso de tu cuenta: con los colores de info, para que se vea al entrar. Su enlace
+   ("Continuarla") toma el color de --secondary-color, que fuera de una loseta sería Niebla. */
 .routines__in-progress {
+    --secondary-color: var(--uva);
     margin-block: 1.6rem;
     padding: 1.2rem 1.6rem;
-    border: 1.5px solid var(--secondary-color);
-    border-radius: .5rem;
-    background-color: #ffffff21;
+    border: 1px solid var(--violeta);
+    border-radius: 1.2rem;
+    background-color: var(--bg-info);
+    color: var(--tinta);
     font-size: 1.6rem;
 }
 
-/* "Continuar" destaca sobre los "Entrenar" de las demás */
-.routine__train--continue {
-    background-color: var(--secondary-color);
-    color: var(--secondary-bg);
+/* "Continuar" destaca sobre los "Entrenar" de las demás: es la acción principal mientras hay una sesión en curso */
+.routine__train--continue,
+.routine__train--continue:hover {
+    background-color: var(--violeta);
+    color: var(--blanco);
+}
+
+.routine__train--continue:hover {
+    background-color: var(--uva);
 }

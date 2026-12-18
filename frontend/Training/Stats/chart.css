@@ -5,18 +5,17 @@
  *     <link rel="stylesheet" href="chart.css">
  */
 /*
- * Tarjeta oscura propia, como las de .stat: la línea y los textos van en tonos claros y el fondo de la página
- * (body, var(--primary-bg)) es ese mismo color, así que sin fondo la gráfica no se vería.
+ * Va dentro de la loseta de cada ejercicio, así que es la loseta más interior: fondo Niebla y el radio más pequeño.
+ * La línea va en Violeta (lo que importa de la gráfica); ejes y textos, en Uva.
  */
 .chart {
     margin: 0;
     width: 100%;
     max-width: 48rem;
     padding: 1.2rem 1.6rem;
-    background-color: var(--secondary-bg);
-    border: 1.5px solid #ffffff88;
-    border-radius: .5rem;
-    color: var(--secondary-color);
+    background-color: var(--niebla);
+    border-radius: .6rem;
+    color: var(--tinta);
 }
 
 /* El viewBox es fijo (320 × 160): el ancho lo pone el contenedor y el alto sale de la proporción. */
@@ -29,31 +28,30 @@
 
 .chart__line {
     fill: none;
-    stroke: var(--primary-bg);
+    stroke: var(--violeta);
     stroke-width: 2;
     stroke-linejoin: round;
     stroke-linecap: round;
 }
 
 .chart__point {
-    fill: var(--primary-bg);
-    stroke: var(--secondary-bg);
+    fill: var(--violeta);
+    stroke: var(--niebla);
     stroke-width: 1;
 }
 
 .chart__axis {
-    stroke: var(--secondary-color);
+    stroke: var(--uva);
     stroke-width: 1;
-    opacity: .4;
 }
 
 .chart__label {
-    fill: var(--secondary-color);
+    fill: var(--uva);
     font-size: 10px;
 }
 
 .chart__caption {
     margin-top: .4rem;
     font-size: 1.4rem;
-    color: var(--secondary-color);
+    color: var(--tinta);
 }

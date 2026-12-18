@@ -13,7 +13,7 @@
     font-weight: 400;
 }
 
-/* app.css solo da estilo a input: la textarea lleva el mismo aspecto */
+/* app.css solo da estilo a input: la textarea lleva el mismo aspecto (el fondo Niebla le llega de .form) */
 .exercises__form textarea {
     outline: 0;
     border: none;
@@ -21,7 +21,6 @@
     padding: 1rem 1.6rem;
     font: inherit;
     font-size: 1.7rem;
-    background-color: #ffffff21;
     color: var(--secondary-color);
     resize: vertical;
 }
@@ -43,13 +42,13 @@
     width: 2.2rem;
     height: 2.2rem;
     padding: 0;
-    accent-color: var(--primary-bg);
+    accent-color: var(--violeta);
     cursor: pointer;
 }
 
 .exercises__help {
     font-size: 1.3rem;
-    opacity: .85;
+    color: var(--uva);
 }
 
 .exercises__actions {
@@ -77,13 +76,15 @@
     gap: 1.2rem;
 }
 
-/* Misma tarjeta que los formularios: fondo oscuro, borde claro */
+/* Loseta pequeña del bento: blanca con borde Lavanda, con menos radio que la del formulario. Dentro, los
+   enlaces y los bordes de la tarjeta van en Uva (--secondary-color). */
 .exercise {
+    --secondary-color: var(--uva);
     padding: 1.6rem 2rem;
-    background-color: var(--secondary-bg);
-    border: 1.5px solid #ffffff88;
-    border-radius: .5rem;
-    color: var(--secondary-color);
+    background-color: var(--blanco);
+    border: 1px solid var(--lavanda);
+    border-radius: 1.2rem;
+    color: var(--tinta);
     display: flex;
     flex-direction: column;
     gap: .8rem;
@@ -125,14 +126,21 @@
 .exercise__btn {
     padding: .8rem 1.4rem;
     font-size: 1.3rem;
-    background: var(--primary-bg);
-    color: var(--primary-color);
+    background: var(--lavanda);
+    color: var(--uva);
     cursor: pointer;
 }
 
-.exercise__btn--danger {
+.exercise__btn:hover {
+    background-color: var(--uva);
+    color: var(--niebla);
+}
+
+.exercise__btn--danger,
+.exercise__btn--danger:hover {
     background: var(--bg-red);
     color: var(--color-red);
+    border: 1px solid var(--border-red);
 }
 
 .exercise__btn:disabled {

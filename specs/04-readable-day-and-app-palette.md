@@ -140,7 +140,8 @@ plantilla de la que viene y los avisos. Está construido con `createElement` y `
 - Las losetas siguen la regla de Planning: `1.6rem` de radio la de fuera, `1.2rem` la de dentro, `0.6rem` lo más interior, sin sombras ni
   degradados.
 - El Violeta se reserva para lo que pide atención: el botón de la acción principal de cada página y el foco.
-- El contraste se mide en cada página: texto al menos 4.5:1, y bordes de campos, botones y foco al menos 3:1.
+- El contraste se mide en cada página: texto al menos 4.5:1, y bordes de campos, foco y botones sin texto al menos 3:1. Un botón
+  con texto se reconoce por su texto (WCAG 1.4.11), así que su fondo puede ser Lavanda sobre blanco.
 
 ## Plan de implementación
 
@@ -171,7 +172,8 @@ plantilla de la que viene y los avisos. Está construido con `createElement` y `
 - [ ] Ninguna página necesita `class="planning"` para tener la paleta.
 - [ ] Un toast de éxito, uno de aviso, uno de error y uno de info se ven verde, amarillo, rojo y violeta en una página de Auth, en una de
       Training y en una de Planning.
-- [ ] En las trece páginas, a 375px y a 1280px, el texto tiene un contraste de al menos 4.5:1, y bordes, botones y foco al menos 3:1.
+- [ ] En las trece páginas, a 375px y a 1280px, el texto tiene un contraste de al menos 4.5:1, y los bordes de los campos, el foco y
+      los botones sin texto, al menos 3:1.
 - [ ] Ninguna de las trece páginas se sale de lo ancho a 375px.
 - [ ] La gráfica de Estadísticas usa la paleta, y sus ejes y su línea tienen un contraste de al menos 3:1.
 - [ ] Las páginas de Planning se ven igual que antes del paso 1.
@@ -223,6 +225,9 @@ plantilla de la que viene y los avisos. Está construido con `createElement` y `
   quedar debajo de otra.
 - **Sí:** en el móvil, el detalle como hoja desde abajo. Se descartó el diálogo centrado siempre.
 - **Sí:** este spec va antes del 03.
+- **Sí:** los botones secundarios siguen en Lavanda (1.44:1 sobre la loseta blanca), porque su texto Uva (7.4:1) los identifica, como
+  permite WCAG 1.4.11. Decidido al implementar el paso 3 (2026-12-17), al chocar "botones ≥ 3:1" con "Planning se ve igual". Se
+  descartaron un borde Uva de 1px y botones de contorno sin fondo, que cambiaban Planning.
 - **No:** la vista de mes con las actividades (necesita una ruta nueva en el backend), la posición del toast en el móvil, "hoy" a
   medianoche y el duplicado al volver a aplicar. Quedan para otros specs.
 

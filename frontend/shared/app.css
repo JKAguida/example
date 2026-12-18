@@ -91,6 +91,9 @@ jk-navigation {
 
 .layout__main {
     padding: 2rem;
+    /* Como elemento de la rejilla, sin esto crecería hasta el ancho de su contenido más ancho (la tabla de progreso
+       de Estadísticas) y la página se saldría de la pantalla en el móvil, en lugar de desplazarse la tabla. */
+    min-width: 0;
 }
 
 .layout__footer {

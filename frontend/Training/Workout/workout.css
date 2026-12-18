@@ -23,17 +23,18 @@
     align-items: center;
     gap: .4rem 1.2rem;
     padding: 1.2rem 1.6rem;
-    background-color: var(--secondary-bg);
-    color: var(--secondary-color);
-    border: 1.5px solid #ffffff88;
-    border-radius: .5rem;
+    --secondary-color: var(--uva);
+    background-color: var(--blanco);
+    color: var(--tinta);
+    border: 1px solid var(--lavanda);
+    border-radius: 1.6rem;
 }
 
 .workout__label {
     grid-column: 1 / -1;
-    font-size: 1.3rem;
-    text-transform: uppercase;
-    letter-spacing: .05em;
+    font-size: 1.4rem;
+    font-weight: bold;
+    color: var(--uva);
 }
 
 /* Números de ancho fijo: los dígitos no bailan al cambiar */
@@ -62,6 +63,18 @@
     cursor: pointer;
     padding: 1rem 1.6rem;
     font-size: 1.5rem;
+}
+
+/* Los que no llevan otra clase (el descanso, ir a la otra sesión) son secundarios, como los de las tarjetas.
+   Sin el :not, esta regla le ganaría a btn--accent y a exercises__cancel: pesa lo mismo y se carga después. */
+.workout__btn:not(.btn--accent, .exercises__cancel) {
+    background-color: var(--lavanda);
+    color: var(--uva);
+}
+
+.workout__btn:not(.btn--accent, .exercises__cancel):hover {
+    background-color: var(--uva);
+    color: var(--niebla);
 }
 
 .workout__btn:disabled {
@@ -99,7 +112,7 @@
     padding: .4rem .8rem .4rem 1.2rem;
     min-height: 4.4rem;
     border: 1px solid var(--secondary-color);
-    border-radius: .5rem;
+    border-radius: .6rem;
     font-size: 1.5rem;
 }
 
@@ -115,12 +128,12 @@
 .workout__set-check input {
     width: 2.4rem;
     height: 2.4rem;
-    accent-color: var(--primary-bg);
+    accent-color: var(--violeta);
     cursor: pointer;
 }
 
 .workout__set--done {
-    background-color: #ffffff21;
+    background-color: var(--lavanda);
 }
 
 .workout__set--done .workout__set-check span {
@@ -212,13 +225,13 @@
     }
 }
 
-/* Si la sesión está guardada en tu cuenta. Va dentro del cronómetro (fondo oscuro). */
+/* Si la sesión está guardada en tu cuenta. Va dentro del cronómetro. */
 .workout__sync {
     grid-column: 1 / -1;
     font-size: 1.3rem;
 }
 
-/* Algo impide guardarla en la cuenta: el mismo fondo claro que los avisos de error, para que se lea sobre el oscuro */
+/* Algo impide guardarla en la cuenta: los colores de los avisos de error */
 .workout__sync--warning {
     padding: .4rem .8rem;
     border-radius: .4rem;
@@ -226,14 +239,16 @@
     color: var(--color-red);
 }
 
-/* Aviso de la sesión en curso de otra rutina, encima de la rutina */
+/* Aviso de la sesión en curso de otra rutina, encima de la rutina. "Descartar esa sesión" (exercises__cancel)
+   toma su texto y su borde de --secondary-color: aquí, el rojo del aviso. */
 .workout__other {
+    --secondary-color: var(--color-red);
     display: grid;
     gap: 1rem;
     margin-bottom: 2rem;
     padding: 1.2rem 1.6rem;
-    border: 1.5px solid var(--color-red);
-    border-radius: .5rem;
+    border: 1px solid var(--border-red);
+    border-radius: 1.2rem;
     background-color: var(--bg-red);
     color: var(--color-red);
     font-size: 1.5rem;
