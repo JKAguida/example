@@ -1,6 +1,6 @@
 # SPEC 02 — Plantillas de día y planificación semanal por horas
 
-> **Estado:** Aprobado
+> **Estado:** Implementado
 > **Depende de:** ninguno
 > **Fecha:** 2026-12-16
 > **Objetivo:** Planificar cada semana, de domingo a sábado, aplicando plantillas de día y añadiendo actividades sueltas con su horario.
