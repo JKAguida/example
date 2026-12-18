@@ -22,9 +22,13 @@ export function minutesOf(time) {
  * Dos bloques se cruzan si comparten algún minuto: 09:00-10:00 y 10:00-11:00 no se cruzan. Los que se cruzan
  * se reparten columnas, y cada uno sabe con cuáles choca *en ese día*, para escribir el aviso a su lado.
  *
+ * `stack` es el orden de apilado dentro de su grupo de cruces, de 1 en adelante: queda encima la que empieza más tarde
+ * y, a igual inicio, la más corta. Sirve cuando los bloques se montan (la cascada del móvil); un bloque que no se cruza
+ * con ninguno tiene 1.
+ *
  * @param {Array<object>} activities las del día, como las da la API
  * @param {Array<object>} previousDay las del día anterior; de ellas solo cuentan las que pasan de medianoche
- * @returns {{ untimed: object[], blocks: Array<{ activity, part, top, bottom, column, columns, overlaps: Array<{ activity, part }> }> }}
+ * @returns {{ untimed: object[], blocks: Array<{ activity, part, top, bottom, column, columns, stack, overlaps: Array<{ activity, part }> }> }}
  */
 export function layoutDay(activities, previousDay = []) {
     const untimed = activities.filter(a => !hasTime(a)).sort(compareActivities);
@@ -66,7 +70,7 @@ function endOf(activity) {
 }
 
 function block(activity, part, top, bottom) {
-    return { activity, part, top, bottom, column: 0, columns: 1, overlaps: [] };
+    return { activity, part, top, bottom, column: 0, columns: 1, stack: 1, overlaps: [] };
 }
 
 /** Por inicio; a igual inicio, la más larga primero, para que ocupe la columna de la izquierda. Después, como la API. */
@@ -81,6 +85,7 @@ function compareIds(a, b) {
 /**
  * Agrupa los bloques que se encadenan cruzándose y, dentro de cada grupo, da a cada uno la primera columna libre.
  * Todos los del grupo comparten el número de columnas, para que tengan el mismo ancho y no se monten.
+ * El apilado sigue el orden de `byPosition`: cada bloque del grupo queda encima de los anteriores.
  */
 function placeInColumns(blocks) {
     let group = [];
@@ -96,6 +101,7 @@ function placeInColumns(blocks) {
         if (column === -1) column = columnEnds.length;
         columnEnds[column] = one.bottom;
         one.column = column;
+        one.stack = group.length + 1;
         group.push(one);
         groupBottom = Math.max(groupBottom, one.bottom);
     }

@@ -9,6 +9,7 @@ const act = (title, start = null, end = null) => ({ id: `id-${String(++ids).padS
 const show = blocks => blocks.map(b => `${b.activity.title}:${b.part}:${b.top}-${b.bottom}:${b.column}/${b.columns}`);
 const named = (blocks, title) => blocks.find(b => b.activity.title === title);
 const crossesWith = (blocks, title) => named(blocks, title).overlaps.map(o => `${o.activity.title}:${o.part}`);
+const stacks = blocks => blocks.map(b => `${b.activity.title}:${b.stack}`).join();
 
 // Minutos
 check('minutesOf: "00:00" es 0, "09:30" es 570, "23:59" es 1439', [minutesOf('00:00'), minutesOf('09:30'), minutesOf('23:59')].join() === '0,570,1439');
@@ -58,6 +59,22 @@ check('minutesOf: "00:00" es 0, "09:30" es 570, "23:59" es 1439', [minutesOf('00
     const same = [act('Misma', '09:00', '10:00'), act('Misma', '09:00', '10:00')];
     const { blocks } = layoutDay([same[1], same[0]]);
     check('dos iguales se ordenan por id y se avisan entre sí', blocks.map(b => b.activity.id).join() === same.map(a => a.id).join() && blocks.every(b => b.overlaps.length === 1));
+}
+{
+    const { blocks } = layoutDay([act('Trabajar', '09:00', '14:00'), act('Reunión', '10:00', '11:00'), act('Llamada', '10:30', '10:40')]);
+    check('apilado: queda encima la que empieza más tarde', stacks(blocks) === 'Trabajar:1,Reunión:2,Llamada:3', stacks(blocks));
+}
+{
+    const { blocks } = layoutDay([act('Corta', '09:00', '09:30'), act('Larga', '09:00', '11:00'), act('Media', '09:00', '10:00')]);
+    check('apilado: a igual inicio, la más corta encima', stacks(blocks) === 'Larga:1,Media:2,Corta:3', stacks(blocks));
+}
+{
+    const { blocks } = layoutDay([act('Correr', '06:30', '07:30')], [act('Dormir', '23:00', '07:00')]);
+    check('apilado: la continuación del día anterior empieza a las 00:00 y queda debajo', stacks(blocks) === 'Dormir:1,Correr:2', stacks(blocks));
+}
+{
+    const { blocks } = layoutDay([act('Desayunar', '07:00', '07:30'), act('Leer', '07:15', '08:00'), act('Comer', '14:00', '15:00')]);
+    check('apilado: cuenta dentro de cada grupo; la que no se cruza con ninguna tiene 1', stacks(blocks) === 'Desayunar:1,Leer:2,Comer:1', stacks(blocks));
 }
 {
     const day = [act('Uno', '09:00', '10:00'), act('Dos', '09:30', '10:30')];
