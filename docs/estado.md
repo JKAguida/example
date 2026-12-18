@@ -693,7 +693,42 @@ lo decidido, en `docs/decisiones/planning.md`; lo que queda atrasado si falla un
 - **La spec cambió una vez**, a petición del usuario (2026-12-17): un día a la vez con tira de semana y "Ver mes", en vez de siete columnas
 - **Falta**: aplicar la `016`, la `017` y la `018` en la base de este equipo (`mysqldump` antes); recorrerlo con una cuenta de verdad; ver
   con datos reales que la búsqueda de días de una plantilla usa su índice (con la tabla casi vacía, `EXPLAIN` eligió la clave primaria);
-  que el usuario revise los criterios de aceptación y pase la spec a "Implementado"
+  que el usuario revise los criterios de aceptación y pase la spec a "Implementado" (hecho: la spec pasó a "Implementado" el 2026-12-17 y
+  la rama se fusionó en `main`)
+
+## Paleta para toda la app y un día legible (spec 04) — escrito el 2026-12-17
+
+La paleta, los toasts y el bento de Planning en las trece páginas, y en "Mi semana" un alto mínimo, cascada en el móvil y el detalle de
+cada actividad. Rama `spec-04-readable-day-and-app-palette`, un commit por paso (`131750b`, `bae6984`, `379f331`, `039b19d`, `ff2850e`,
+`860b421` y el de esta documentación). Alcance y criterios en `specs/04-readable-day-and-app-palette.md`; lo decidido, en
+`docs/decisiones/frontend.md` y `docs/decisiones/planning.md`.
+
+- **Tests en Node**: `stack`, `cascade`, `pushedTop` y las columnas por alto mínimo en `day-layout` (37 comprobaciones); el detalle por su
+  cuenta (`activity-detail`, 31) y desde la página (`week`, 95). Los de Auth y Training pasan sin cambiar lo que comprueban. Los 18
+  archivos, en verde
+- **Probado en Chromium** (playwright-core, zona de México, copia con base desechable), a 375px y a 1280px, con un script por paso que mide
+  el contraste de cada texto, campo, botón sin texto y contorno de foco, el desbordamiento y los errores de consola:
+  - Paso 1: Planning idéntico antes y después en estilos calculados y píxeles (20 estados); toasts reales de error, éxito y aviso con
+    8.20, 8.30 y 7.79:1
+  - Paso 2: las siete páginas de Auth (36 estados), con un error de cada formulario; Planning, 244 estados de hover y foco idénticos
+  - Paso 3: las cuatro de Training (21 estados), entrenando una rutina en el móvil dos días distintos con el reloj adelantado, una sesión a
+    medias con sus avisos y la gráfica (ejes 9.43:1, línea 5.49:1)
+  - Paso 5: tres que se cruzan en cascada (0, 16 y 32px) con la más tardía encima; dos a la vez con la corta encima; una de diez minutos
+    seguida de otra, legibles las dos (lado a lado a 1280, empujada a 375); a 1280 las columnas en la misma posición que antes
+  - Paso 6: el detalle con hora, sin hora y de la continuación (marca con la fecha de ayer); hoja abajo a 375 y centrado a 1280; marcar
+    deja el detalle abierto, persiste al recargar y el toast se ve encima del velo; editar, borrar con y sin confirmar, Escape, la X,
+    tocar fuera (solo en el móvil) y todo con el teclado
+- **Bugs encontrados al hacerlo y arreglados**: dos enlaces ilegibles en Training ("Continuarla" y "Descartar esa sesión", 1.09:1, ya
+  pasaba); Estadísticas desbordaba a 375px (ya pasaba); "Añadir" crecía y reglas viejas del diálogo ganaban al bajar la especificidad; el
+  toast quedaba detrás del velo del detalle; el foco se perdía al marcar con el teclado desde el detalle, y al cancelar el formulario
+  tras marcar
+- **La spec cambió al implementarla**, cada vez con la decisión del usuario: los botones Lavanda (criterio de contraste precisado), las
+  que solo se tocan por el alto mínimo, los toasts como popover, cerrar tocando fuera en el móvil y la X
+- **Visto y sin arreglar** (para otro spec): los placeholders tienen el mismo color que lo escrito; a 375px las losetas de Auth van de
+  borde a borde; `--glass-bg` está en `app.css` y nadie lo usa; en las tarjetas compactas de "Mi semana" el aviso "Se cruza con…" queda
+  tapado (se lee en el detalle)
+- **Falta**: que el usuario verifique los criterios de aceptación, recorra "Mi semana" en un móvil de verdad y pase la spec a
+  "Implementado"; probar en un navegador que no sea Chromium
 
 ---
 
@@ -730,6 +765,9 @@ La regla general ("se trabaja en `main`, sin worktrees; Claude no hace commits")
   worktree, una pausa por paso. Algunos commits los hizo el usuario y el resto Claude, cada uno cuando el usuario lo pidió ("haz el
   commit", "continua", "procede"), solo con los archivos del paso. El cambio de la spec lo aplicó Claude a petición del usuario ("Tú"), en
   un commit aparte. Sin push. Tampoco cambia la regla general
+- Excepción del 2026-12-17, pedida por el usuario con `/spec-impl` para el spec 04: rama `spec-04-readable-day-and-app-palette`, sin
+  worktree, una pausa por paso. Los commits de los pasos los hizo Claude cuando el usuario lo aprobó ("Dale", "continua", "si"), solo con
+  los archivos del paso. Sin push. Tampoco cambia la regla general
 - Excepción del 2026-12-15, pedida por el usuario con `/batch` ("Haz las tres entregas") para el límite de intentos: rama
   `feat/limite-intentos` en el worktree `.trees/limite-intentos`, con la base común escrita primero, y cinco agentes en sus worktrees con
   commit, push y PR contra esa rama (#18 a #22). Claude los fusionó ahí, con el plan aprobado, y abrió un solo PR a `main`, que fusiona el

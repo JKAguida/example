@@ -67,7 +67,7 @@ quitar, propagar), `DayTemplateRepository` y `PlannedDayRepository` (con un cont
 controllers y sus dos listeners. Del front, en Node (`composer test-frontend`): el
 guard de `api.js`, el candado del refresh, el token de los enlaces, el generador de UUIDv7, el aviso de demasiados intentos y las páginas de confirmar cuenta,
 ejercicios, rutinas, entrenar y estadísticas (con el progreso y la gráfica), "Mis plantillas" y "Mi semana" (con la colocación de los
-bloques, las fechas y el modelo de la semana). Lo demás se prueba levantando la app.
+bloques, las fechas, el modelo de la semana y el detalle de una actividad). Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -133,7 +133,7 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
 
 ---
 
-## Estado (resumen al 2026-12-15; la bitácora completa, con qué se probó en cada cambio, en `docs/estado.md`)
+## Estado (resumen al 2026-12-17; la bitácora completa, con qué se probó en cada cambio, en `docs/estado.md`)
 
 - **Auth: terminado**, con front de punta a punta. Casos de uso, repositorios, capa HTTP y listeners con tests
 - **Training: entregas 1 a 10 y 11a-11c escritas**: ejercicios, rutinas, entrenar una rutina, unilaterales,
@@ -149,7 +149,10 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
   `016` y verlo en el navegador. Antes de publicar detrás de un proxy, leer `docs/deuda.md`
 - **Planning (spec 02): escrito del 2026-12-16 al 2026-12-17** en la rama `spec-02-planning-week`: plantillas de día, "Mi semana" (un día a
   la vez con tira de semana y "Ver mes") y los cambios de una plantilla que llegan de hoy en adelante. Falta aplicar la `016`, la `017` y la
-  `018` aquí, recorrerlo con una cuenta de verdad y que el usuario pase la spec a "Implementado"
+  `018` aquí y recorrerlo con una cuenta de verdad. La spec está en "Implementado" y fusionada en `main`
+- **Paleta para toda la app y día legible (spec 04): escrito el 2026-12-17** en la rama `spec-04-readable-day-and-app-palette`: la paleta,
+  los toasts y el bento de Planning en las trece páginas; en "Mi semana", alto mínimo, cascada en el móvil y el detalle de cada actividad.
+  Falta que el usuario verifique los criterios y pase la spec a "Implementado"
 - **Propuesto, sin aprobar**: la "doble progresión" en el dominio y sugerencias con una API de IA detrás de un
   puerto (choca con "sin API externa" de Training)
 
@@ -213,8 +216,8 @@ bin/cli.php           bootstrap CLI (seed-roles, create-admin, purge-expired-tok
 config/auth.php       rutas de las llaves RSA
 database/migrations/  SQL numerado (MySQL)
 frontend/             Auth/{Register,Login,Me,...} + Training/{Exercises,Routines,Workout,Stats}
-                      + Planning/{Templates,Week,shared} (shared: paleta de Planning,
-                        actividades, formulario de actividad y colocación de bloques)
+                      + Planning/{Templates,Week,shared} (shared: actividades, formulario y
+                        detalle de actividad y colocación de bloques; la paleta, en shared/app.css)
                       + shared/{api,toast,error-message,form-validations,logout,link-token,uuidv7,time-zone}
 tests/frontend/       tests del front en Node (run.mjs + un .test.mjs por pieza)
 ```

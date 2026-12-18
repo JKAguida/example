@@ -76,3 +76,31 @@ Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a 
 - **`shared/error-message.js` da el texto de un error**: el `msg` del servidor, salvo con `TOO_MANY_ATTEMPTS`, que enseña los minutos de
   espera ("Vuelve a intentarlo en 13 minutos."). Decide por el `code` y redondea hacia arriba, para que quien vuelva a la hora indicada no
   siga bloqueado. Lo usan login, registro, recuperar y reenviar. Sin cuenta atrás ni reintentos (2026-12-15)
+
+## Paleta y bento de toda la app (spec 04, 2026-12-17)
+
+Spec `specs/04-readable-day-and-app-palette.md`, con lo descartado de cada decisión.
+
+- **Una sola paleta, 60 · 30 · 10, en `frontend/shared/app.css`**: es el único archivo que escribe colores; los demás usan sus variables.
+  La excepción son los ocho colores de las actividades, en `frontend/Planning/shared/activities.css`. Niebla `#F5F2FF` y blanco (60 %),
+  Lavanda `#DDD0FF` y Uva `#4B2E83` (30 %), Violeta `#6C44D9` (10 %), texto Tinta `#2B1A4F`. Era la paleta de Planning; se llevó a toda
+  la app a petición del usuario, para que las páginas no se vean de tres maneras. Ninguna página necesita ya `class="planning"` para tener
+  sus colores
+- **Bento**: losetas blancas con borde Lavanda, sin sombras ni degradados, y menos radio cuanto más dentro (`1.6rem` fuera, `1.2rem` dentro,
+  `0.6rem` lo más interior). Dentro de una loseta, `--secondary-color` pasa a Uva. La letra es la del sistema: sin descargas ni cambios en
+  la CSP
+- **Violeta solo para lo que pide atención**: `.btn--accent` en la acción principal de cada página (guardar, añadir, iniciar la rutina) y
+  el contorno del foco, que vuelve en `main` y en los diálogos. Los botones secundarios van en Lavanda con texto Uva: sobre blanco el
+  fondo da 1.44:1, pero un botón con texto se reconoce por su texto (WCAG 1.4.11, 7.4:1). Decidido por el usuario el 2026-12-17; se
+  descartaron un borde Uva de 1px y botones de contorno, que cambiaban Planning
+- **Reglas de formulario globales**: `.form` es una loseta y sus campos van sobre Niebla, para todas las páginas. Al pasar de `.planning
+  .form` a `.form` bajó la especificidad, y reglas viejas de igual peso cargadas después empezaron a ganar: se quitaron. Al mover CSS
+  global, comparar estilos calculados y píxeles antes y después, también con hover y foco
+- **Toasts con los colores estándar en toda la app**: éxito verde, aviso amarillo, error rojo e info Violeta. `toast.js` pone siempre
+  `toast--info` y encima la del tipo: info va primero en el CSS
+- **Los toasts son popovers** (`popover="manual"` y `showPopover()` en `toast.js`): el navegador los pinta en la capa superior, encima de
+  un `<dialog>` modal abierto y de su velo. Antes, con el detalle de una actividad abierto, el aviso quedaba detrás, oscurecido. Por ser
+  popover, `app.css` le fija `inset` y `margin: 0` (el navegador lo centraría). Decidido por el usuario el 2026-12-17; se descartaron un
+  aviso propio dentro del detalle y cerrar el detalle si el cambio falla
+- **`.layout__main` lleva `min-width: 0`**: como elemento de la rejilla crecía hasta su contenido más ancho, y Estadísticas con la tabla de
+  progreso abierta se salía de la pantalla a 375px (ya pasaba antes del spec)
