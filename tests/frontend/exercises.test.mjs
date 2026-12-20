@@ -99,7 +99,7 @@ const CURL = { id: 'id-curl', name: 'Curl a una mano', notes: null, videoUrl: nu
 console.log('== Cargar la lista ==');
 {
     const p = await open([list([PRESS, MALO])]);
-    check('sale GET /training/exercises con el access token', p.fetches.length === 1 && p.fetches[0].method === 'GET' && p.fetches[0].url === 'http://localhost:8000/training/exercises' && p.fetches[0].auth === 'Bearer token-de-prueba', JSON.stringify(p.fetches[0]));
+    check('sale GET /training/exercises con el access token', p.fetches.length === 1 && p.fetches[0].method === 'GET' && p.fetches[0].url === '/api/training/exercises' && p.fetches[0].auth === 'Bearer token-de-prueba', JSON.stringify(p.fetches[0]));
     check('se pinta una tarjeta por ejercicio', cards(p).length === 2);
     check('el nombre va como texto, sin interpretarse', part(cards(p)[0], 'exercise__name').textContent === PRESS.name);
     check('las notas van como texto, con sus saltos', part(cards(p)[0], 'exercise__notes')?.textContent === PRESS.notes);
@@ -131,7 +131,7 @@ console.log('== Crear ==');
     p.el['name'].value = ' Press '; p.el['notes'].value = 'Bajar lento'; p.el['videoUrl'].value = 'https://example.com/p.gif';
     await fire(p.el['exercise-form'], 'submit');
     const post = p.fetches[1];
-    check('sale POST /training/exercises/create', post?.method === 'POST' && post.url === 'http://localhost:8000/training/exercises/create');
+    check('sale POST /training/exercises/create', post?.method === 'POST' && post.url === '/api/training/exercises/create');
     check('  con los campos tal cual, bilateral sin marcar y sin id', JSON.stringify(post?.body) === JSON.stringify({ name: ' Press ', notes: 'Bajar lento', videoUrl: 'https://example.com/p.gif', unilateral: false }), JSON.stringify(post?.body));
     check('  después vuelve a pedir la lista y la pinta', p.fetches[2]?.method === 'GET' && cards(p).length === 1);
     check('  aviso de éxito y formulario vacío', p.toasts().some(t => t.classes.includes('toast--success')) && p.el['name'].value === '');
@@ -176,7 +176,7 @@ console.log('== Editar ==');
     check('  cambia el título y muestra "Cancelar edición"', p.el['form-title'].textContent === 'Editar ejercicio' && !p.el['cancel-btn'].classList.contains('hidden'));
     p.el['notes'].value = '';
     await fire(p.el['exercise-form'], 'submit');
-    check('al guardar sale POST /training/exercises/update con el id', p.fetches[1]?.url === 'http://localhost:8000/training/exercises/update' && p.fetches[1].body.id === 'id-press' && p.fetches[1].body.notes === '');
+    check('al guardar sale POST /training/exercises/update con el id', p.fetches[1]?.url === '/api/training/exercises/update' && p.fetches[1].body.id === 'id-press' && p.fetches[1].body.notes === '');
     check('  después vuelve al alta', p.el['form-title'].textContent === 'Nuevo ejercicio' && p.el['cancel-btn'].classList.contains('hidden'));
     p.el['name'].value = 'Otro';
     await quiet(async () => {}); // el siguiente envío ya es un alta
@@ -223,7 +223,7 @@ console.log('== Borrar ==');
 {
     const p = await open([list([PRESS]), { status: 200, json: { code: null, msg: 'Ejercicio eliminado.' } }, list([])]);
     await fire(buttons(cards(p)[0])[1], 'click');
-    check('confirmado: POST /training/exercises/delete con el id y nada más', p.fetches[1]?.url === 'http://localhost:8000/training/exercises/delete' && JSON.stringify(p.fetches[1].body) === JSON.stringify({ id: 'id-press' }));
+    check('confirmado: POST /training/exercises/delete con el id y nada más', p.fetches[1]?.url === '/api/training/exercises/delete' && JSON.stringify(p.fetches[1].body) === JSON.stringify({ id: 'id-press' }));
     check('  recarga la lista', p.fetches[2]?.method === 'GET' && cards(p).length === 0);
 }
 {

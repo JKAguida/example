@@ -108,7 +108,7 @@ console.log('== Cargar las estadísticas ==');
     const p = await open([ok(STATS)]);
     check('sale GET /training/stats con la zona del navegador en la query y el access token',
         p.fetches.length === 1 && p.fetches[0].method === 'GET' && p.fetches[0].auth === 'Bearer token-de-prueba'
-        && p.fetches[0].url === 'http://localhost:8000/training/stats?timeZone=America%2FMexico_City', JSON.stringify(p.fetches));
+        && p.fetches[0].url === '/api/training/stats?timeZone=America%2FMexico_City', JSON.stringify(p.fetches));
     check('  sin cuerpo', p.fetches[0].body === null);
     check('a la vez sale una sola petición del progreso por ejercicio', p.progressFetches.length === 1, JSON.stringify(p.progressFetches));
     check('se pintan las siete tarjetas, en orden', JSON.stringify(read(p).map(t => t.split(':')[0])) === JSON.stringify(

@@ -54,8 +54,8 @@ avisa de que falta algo, para y díselo al usuario; no sigas en un worktree a me
   usuario lo apruebe), una decisión a la vez, tests primero, PHPStan y PHPUnit, y ejecutar el camino real
 - Para no chocar con otra ejecución en `main` u otro worktree:
   - tests de integración con otra base: `DB_TEST_NAME=<DB_NAME>_test_<nombre_con_guiones_bajos> composer test`
-  - servidores `php -S` en puertos que no sean 8000 ni 3000 (el front tiene `http://localhost:8000` fijo en
-    `frontend/shared/api.js`: si hay que probar el front contra la API del worktree, dilo y acuerda cómo)
+  - servidores `php -S` en un puerto que no sea el 8000: `php -S localhost:<puerto> router-dev.php` sirve el front y
+    la API del worktree en ese origen (el front llama a `/api`, sin host fijo)
 - Las migraciones nuevas no se aplican en la base de este equipo sin pedirlo
 
 ## 5. Al terminar

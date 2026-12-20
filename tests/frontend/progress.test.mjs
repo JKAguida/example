@@ -150,7 +150,7 @@ console.log('== Pedir el progreso ==');
     const p = await open({ progress: ok({ exercises: [CURL, SENTADILLA] }) });
     const f = progressFetches(p);
     check('sale un GET /training/exercise-progress sin query, con el access token y sin cuerpo',
-        f.length === 1 && f[0].url === 'http://localhost:8000/training/exercise-progress' && f[0].method === 'GET'
+        f.length === 1 && f[0].url === '/api/training/exercise-progress' && f[0].method === 'GET'
         && f[0].auth === 'Bearer token-de-prueba' && f[0].body === null, JSON.stringify(f));
     check('también se piden las estadísticas', p.fetches.some(x => x.url.includes('/training/stats?')), JSON.stringify(p.fetches.map(x => x.url)));
 }
@@ -367,7 +367,7 @@ console.log('== Access token caducado ==');
         stats: [expired, okStats(STATS)],
         refresh: [ok({ accessToken: 'token-nuevo' })],
     });
-    const urls = p.fetches.map(f => f.url.replace('http://localhost:8000', ''));
+    const urls = p.fetches.map(f => f.url.replace('/api', ''));
     check('las dos peticiones caducadas a la vez renuevan una sola vez (la cookie solo sirve una vez)',
         urls.filter(u => u === '/auth/refresh').length === 1, JSON.stringify(urls));
     check('  y las dos se repiten con el token nuevo', progressFetches(p).length === 2 && progressFetches(p)[1].auth === 'Bearer token-nuevo'

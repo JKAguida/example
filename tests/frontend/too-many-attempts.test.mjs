@@ -75,7 +75,7 @@ async function open(page, answer) {
     globalThis.setTimeout = (fn, ms) => { b.timers.push(ms); return b.timers.length; };
     globalThis.clearTimeout = () => {};
     globalThis.fetch = async (url, config) => {
-        const path = url.replace('http://localhost:8000', '');
+        const path = url.replace('/api', '');
         b.fetches.push(`${config.method} ${path}`);
         // El login pregunta al abrirse si ya hay una sesión: aquí nunca la hay.
         const r = path === '/auth/refresh' ? { status: 401, json: { code: 'TOKEN_INVALID', msg: 'Sin sesión.' } } : answer;

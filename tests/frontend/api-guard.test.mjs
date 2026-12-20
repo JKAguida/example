@@ -29,7 +29,7 @@ async function open(routes, { token = 'token-viejo', profileCopy = true } = {}) 
     // Una copia caducada: obliga a me() a preguntar al servidor, y deja ver si se borra.
     if (profileCopy) window.localStorage.setItem('profileJKApp', JSON.stringify({ saved_at: 1, profile: { userName: 'Ana' } }));
     globalThis.fetch = async (url, config) => {
-        const route = url.replace('http://localhost:8000', '');
+        const route = url.replace('/api', '');
         env.calls.push(`${config.method} ${route}`);
         const r = routes[route]?.shift();
         if (!r) throw new Error(`sin respuesta preparada para ${route}`);

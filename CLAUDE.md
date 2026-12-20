@@ -86,8 +86,7 @@ vendor/bin/phpstan analyse --level 7 tests   # los tests también pasan limpios 
 composer test-frontend              # los tests del front en Node ≥ 18 (tests/frontend/, sin npm)
 node tests/frontend/routines.test.mjs   # uno solo
 
-php -S localhost:8000 -t public     # API. El front tiene http://localhost:8000 fijo en frontend/shared/api.js
-php -S localhost:3000 -t frontend   # front estático (sirve cualquier servidor con raíz en frontend/)
+php -S localhost:8000 router-dev.php   # front y API en un solo origen: /api/... va a public/index.php y lo demás sale de frontend/
 
 php bin/cli.php seed-roles          # antes de crear cualquier usuario; se puede repetir (guarda los que faltan)
 php bin/cli.php create-admin        # interactivo
@@ -109,8 +108,9 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
 
 - Las migraciones de `database/migrations/` se aplican con `migrate`, que pregunta una por una. En una base que ya tenía tablas,
   antes hay que registrar lo aplicado con `migrate --baseline=NNN`. La copia de seguridad (`mysqldump`) sigue siendo manual
-- Usar `localhost`, no `127.0.0.1`: CORS compara el origen contra `ORIGIN_ONE` de forma exacta, y los
-  enlaces de los correos se arman con ese mismo valor
+- `ORIGIN_ONE` es el origen donde se abre la app (en desarrollo, `http://localhost:8000`): los enlaces de los correos
+  se arman con ese valor, y CORS lo compara de forma exacta. Desde el 2026-12-19 el front llama a `/api` en su mismo
+  origen (`router-dev.php` aquí, `deploy/virtualhost.conf` en Apache), así que CORS ya no interviene
 - `create-admin` pasa por el mismo flujo que el registro: la cuenta nace sin verificar y manda el correo de
   confirmación. Sin SMTP funcionando el admin no puede iniciar sesión
 - `JWT_SECRET_WORD` sigue en `.env.template` pero ningún código la lee (el JWT es RS256 con las llaves `.pem`)
@@ -153,6 +153,8 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
 - **Paleta para toda la app y día legible (spec 04): escrito el 2026-12-17** en la rama `spec-04-readable-day-and-app-palette`: la paleta,
   los toasts y el bento de Planning en las trece páginas; en "Mi semana", alto mínimo, cascada en el móvil y el detalle de cada actividad.
   Falta que el usuario verifique los criterios y pase la spec a "Implementado"
+- **Despliegue en Apache: en curso desde el 2026-12-19.** Hecho: el front llama a `/api` en su mismo origen y desarrollo usa
+  `router-dev.php`. Falta: la copia en `/var/www/my_app`, su `.env`, los permisos de la llave, las migraciones y activar el sitio
 - **Propuesto, sin aprobar**: la "doble progresión" en el dominio y sugerencias con una API de IA detrás de un
   puerto (choca con "sin API externa" de Training)
 
@@ -212,6 +214,8 @@ src/
                       TemplateActivitiesJson), Persistence, EventListener, Router, Di
 
 public/index.php      bootstrap HTTP
+router-dev.php        router de `php -S` para desarrollo: /api a public/index.php, lo demás de frontend/
+deploy/               virtualhost.conf: el sitio de Apache (front en /, API en /api)
 bin/cli.php           bootstrap CLI (seed-roles, create-admin, purge-expired-tokens, migrate-status, migrate)
 config/auth.php       rutas de las llaves RSA
 database/migrations/  SQL numerado (MySQL)

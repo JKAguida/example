@@ -128,3 +128,17 @@ Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a 
     petición lo borra lo volvía a crear, y dos enlaces de recuperar contraseña pedidos a la vez quedaban válidos los dos
   - Se descartó bloquear todo antes de cualquier lectura: una lectura nueva puesta delante devolvería el fallo sin avisar
   - Precio: hay que acordarse de usarlo. Lo vigila `ApplyTemplateWhileTheDayChangesTest`, con dos conexiones (decidido el 2026-12-16)
+- **Front y API en un solo origen, con la API bajo `/api`** (2026-12-19). El prefijo se quita antes de llegar a la aplicación: tanto
+  `router-dev.php` como la `RewriteRule` de `deploy/virtualhost.conf` entregan la ruta sin `/api` en `PATH_INFO`, que `Request` lee antes
+  que `REQUEST_URI`. Ni `Request` ni los routers saben del prefijo
+  - Se descartó que `Request` lo recorte leyendo una variable de entorno (así lo hace el almacén): aquí bastaba con `PATH_INFO`
+  - `router-dev.php` se niega a correr fuera de `php -S`, y fuera de `frontend/` no sirve nada (`realpath()` y comparar el comienzo)
+  - **CORS se queda sin uso real**: con un solo origen el navegador no lo necesita. `CORSMiddleware` sigue en cada petición y `ORIGIN_ONE`
+    sigue haciendo falta para los enlaces de los correos. Quitarlo es otra decisión, sin tomar
+  - Los tests de integración siguen levantando la API sola, con `-t` y sin prefijo: ese camino no cambió
+- **Despliegue en Apache: un vhost propio en el puerto 8443**, en `deploy/virtualhost.conf` (2026-12-19). Archivo propio en
+  `sites-available` y no dentro del del almacén: se activa, se desactiva y falla por separado, con sus logs
+  - Por puerto y no por nombre: en la red local no hay DNS, y un nombre habría que darlo de alta en cada dispositivo
+  - El código desplegado va en `/var/www/my_app`, una copia aparte de la carpeta de trabajo y **fuera de `/var/www/html`**, que es la
+    raíz del puerto 80: dentro, `.env`, las llaves y `.git` tendrían URL. Solo `frontend/` y `public/` quedan publicadas
+  - Las reglas van en el vhost con `AllowOverride None`, sin `.htaccess`

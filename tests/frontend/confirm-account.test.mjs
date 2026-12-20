@@ -116,7 +116,7 @@ console.log('== confirm-account.js (pide la contraseña) ==');
     check('  el formulario se muestra y el campo recibe el foco', !b.elements['form'].classList.contains('hidden') && b.elements['rawPassword'].focused === true);
     check('  la barra queda sin el token', JSON.stringify(b.replaceStateCalls) === JSON.stringify([[null, '', PAGE]]) && b.location.hash === '');
     await submit(b, ' mi contraseña ');
-    check('al enviar: una petición POST /auth/confirm sin nada en la URL', b.fetches.length === 1 && b.fetches[0].method === 'POST' && b.fetches[0].url === 'http://localhost:8000/auth/confirm', `${b.fetches[0]?.method} ${b.fetches[0]?.url}`);
+    check('al enviar: una petición POST /auth/confirm sin nada en la URL', b.fetches.length === 1 && b.fetches[0].method === 'POST' && b.fetches[0].url === '/api/auth/confirm', `${b.fetches[0]?.method} ${b.fetches[0]?.url}`);
     check('  con el token y la contraseña tal cual en el cuerpo', b.fetches[0]?.body === JSON.stringify({ confirmation: TOKEN, rawPassword: ' mi contraseña ' }), b.fetches[0]?.body?.replace(TOKEN, '<token>'));
     check('  pinta el mensaje del servidor', b.elements['confirm-msg'].innerText === 'Cuenta confirmada, ya puede iniciar sesión' && !b.elements['confirm-container'].classList.contains('hidden'));
     b.timers.forEach(t => t.fn());

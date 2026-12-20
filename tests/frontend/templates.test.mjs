@@ -71,7 +71,7 @@ async function open(responses, { confirmAnswer = true, zone = 'America/Mexico_Ci
     globalThis.setTimeout = () => 0; globalThis.clearTimeout = () => {};
     globalThis.Intl = { ...realIntl, DateTimeFormat: () => ({ resolvedOptions: () => ({ timeZone: zone }) }) };
     globalThis.fetch = async (url, config) => {
-        fetches.push({ path: url.replace('http://localhost:8000', ''), method: config.method, body: config.body ? JSON.parse(config.body) : null, auth: config.headers.Authorization });
+        fetches.push({ path: url.replace('/api', ''), method: config.method, body: config.body ? JSON.parse(config.body) : null, auth: config.headers.Authorization });
         const r = responses.shift() ?? { status: 500, json: { code: 'SERVER_ERROR', msg: 'sin respuesta preparada' } };
         if (r.network) throw new Error('Failed to fetch');
         return { ok: r.status >= 200 && r.status < 300, status: r.status, json: async () => r.json };
