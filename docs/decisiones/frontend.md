@@ -345,3 +345,12 @@ antes de la siguiente: (1) más nubes y estrellas, (2) bruma por capas y sombras
   - **Mirando de frente al sol, el cristal que tiene delante queda deslumbrado.** Se probó no sumar rayos sobre lo azulado y solo
     salvaba la base del cristal (el cuerpo ya sale casi blanco por el bloom): una mancha cian peor que el deslumbramiento. Se quitó
   - `quality.godRaySamples`: 48 pasos por píxel; 24 en el móvil
+- **Entrega 4, gradación de color: las curvas del procesado de imagen de Babylon** (`ColorCurves` en `postprocess.js`), con el
+  plan aprobado (solo código, sin LUT). Las sombras se tiñen con el tono de `--valle-cielo-alto` (violeta, unos 252°) y las luces
+  con el de `--valle-sol` (ámbar, unos 30°); `hueDegrees` saca el tono de la paleta para no escribir grados sueltos. Va dentro del
+  shader de imageProcessing que ya existía: no suma pasadas (apagarla y encenderla no cambia los fps)
+  - **Valores** (`COLOR_GRADING`), probados en el navegador con la cámara quieta: sombras 60 con exposición +20, luces 45,
+    saturación de medios +10. Con 35/20 el cambio no pasaba de 3 niveles; con 100 el pasto en sombra caía a la mitad; con
+    exposición +40 en las sombras se lavaban las rocas. Precio aceptado: teñir hacia un violeta oscuro oscurece el primer plano
+    (el pasto en sombra baja de 96 a 68 de rojo): queda más sombrío, como la imagen de referencia
+  - Descartada una LUT (`.cube` o `.3dl`): un archivo más que generar y nada que no den las curvas para dos tonos

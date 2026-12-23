@@ -1,5 +1,5 @@
 // La atmósfera del valle: los fragmentos de shader que reemplazan la niebla de Babylon (frontend/Games/Valley/atmosphere.js)
-// y los rayos de luz (godrays.js). Aquí se prueba el texto que se genera (que conserve lo de Babylon, que no pida uniforms nuevos y que lleve la
+// los rayos de luz (godrays.js) y el tono de la gradación de color (postprocess.js). Aquí se prueba el texto que se genera (que conserve lo de Babylon, que no pida uniforms nuevos y que lleve la
 // paleta y el sol); cómo se ve, en el navegador. Se ejecuta con `composer test-frontend` o
 // `node tests/frontend/valley-atmosphere.test.mjs`.
 import { readFileSync } from 'node:fs';
@@ -8,6 +8,7 @@ import { check, finish, importFresh, ROOT } from './support/harness.mjs';
 
 const { ATMOSPHERE, atmosphereShaders } = await importFresh('frontend/Games/Valley/atmosphere.js');
 const { FRAGMENT_SHADER, sunVisibility } = await importFresh('frontend/Games/Valley/godrays.js');
+const { hueDegrees } = await importFresh('frontend/Games/Valley/postprocess.js');
 
 // La declaración de niebla de Babylon 9.40 (la copia de frontend/lib/), recortada a lo que importa.
 const ORIGINAL = '#ifdef FOG\n#define FOGMODE_NONE 0.\nuniform vec4 vFogInfos;uniform vec3 vFogColor;varying vec3 vFogDistance;float CalcFogFactor()\n{return 1.0;}\n#endif\n';
@@ -50,6 +51,21 @@ console.log('== rayos de luz ==');
     const numbers = shader.replace(/for \(int i = 0; i < \d+; i\+\+\)/, '').match(/(?<![\w.])\d+(?:\.\d+)?(?![\w.])/g) ?? [];
     check('  todos sus números son decimales (GLSL no mezcla enteros y decimales)', numbers.every((n) => n.includes('.')),
         numbers.filter((n) => !n.includes('.')).join(', '));
+}
+
+console.log('== gradación de color ==');
+{
+    const near = (a, b) => Math.abs(a - b) < 0.01;
+    check('el tono de los primarios: rojo 0, verde 120, azul 240', hueDegrees({ r: 1, g: 0, b: 0 }) === 0
+        && near(hueDegrees({ r: 0, g: 1, b: 0 }), 120) && near(hueDegrees({ r: 0, g: 0, b: 1 }), 240));
+    check('  un magenta da la vuelta por 300, no un número negativo', near(hueDegrees({ r: 1, g: 0, b: 1 }), 300));
+    check('  un gris no tiene tono: 0', hueDegrees({ r: 0.4, g: 0.4, b: 0.4 }) === 0);
+    const hex = (h) => ({ r: parseInt(h.slice(1, 3), 16) / 255, g: parseInt(h.slice(3, 5), 16) / 255, b: parseInt(h.slice(5, 7), 16) / 255 });
+    const css = readFileSync(path.join(ROOT, 'frontend/Games/Valley/valley.css'), 'utf8');
+    const color = (name) => hex(css.match(new RegExp(`--valle-${name}:\\s*(#[0-9A-Fa-f]{6})`))[1]);
+    const shadows = hueDegrees(color('cielo-alto')), highlights = hueDegrees(color('sol'));
+    check('  las sombras de la paleta tiran al violeta (entre 240 y 290)', shadows > 240 && shadows < 290, shadows.toFixed(1));
+    check('  y las luces al ámbar (entre 20 y 50)', highlights > 20 && highlights < 50, highlights.toFixed(1));
 }
 
 console.log('== la copia de Babylon ==');

@@ -1031,6 +1031,19 @@ Con el enfoque que eligió el usuario (desenfoque radial propio). Decisiones en 
 - **Visto, sin tocar**: mirando de frente al sol, el cristal que tiene delante se deslumbra; más resplandor que haces definidos
 - **Sin probar**: un móvil real y la página real con sesión
 
+## Atmósfera del valle, entrega 4: gradación de color — escrita el 2026-12-23
+
+Cierra la atmósfera. Decisiones en `docs/decisiones/frontend.md`.
+
+- **Hecho**: `ColorCurves` en `postprocess.js` (sombras al violeta del cielo alto, luces al ámbar del sol, `COLOR_GRADING` y
+  `hueDegrees` puros)
+- **Probado**: 5 comprobaciones nuevas en `valley-atmosphere.test.mjs` (tonos de los primarios, la vuelta por 360, el gris, y que
+  la paleta dé un violeta y un ámbar; se comprobó que la de la vuelta falla si se quita el `% 360`). `composer test-frontend` (28
+  archivos) y PHPStan en verde. Con Playwright, cámara quieta y la misma página: las curvas se aplican con los tonos de la paleta
+  (251,6° y 30,3°), sin errores en la consola; se midió el color medio de seis zonas con 35/20, 100/100, 60/45 y 50/45 con exposición
+  40; apagarlas y encenderlas no cambia los fps (54 y 54, dos veces cada uno, con user agent de móvil)
+- **Sin probar**: un móvil real y la página real con sesión
+
 ---
 
 ## Excepciones al modo de trabajo
