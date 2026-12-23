@@ -319,3 +319,17 @@ antes de la siguiente: (1) más nubes y estrellas, (2) bruma por capas y sombras
   final, no solo la luz del sol. Descartados: un postproceso con profundidad (otra pasada de toda la escena, unos 4 millones de
   triángulos más, caro en el móvil) y pasar el terreno a `StandardMaterial` con un plugin propio de mezcla (rehacer el terreno, con
   riesgo de cambiar cómo se ve)
+- **Entrega 2, bruma por capas y sombras de nubes (2026-12-23)**: `atmosphere.js` genera los dos fragmentos (pura la parte que arma
+  el texto, con tests). Se comprobó en el navegador, con el código compilado, que todos los materiales con niebla (terreno, agua,
+  rocas, pinos, pasto, flores, piedrecitas) tienen `vPositionW`, `vEyePosition` y `viewDirectionW` antes del fragmento; el cristal
+  no usa niebla
+  - **Sin uniforms nuevos**: Babylon no los pasaría. Los colores (el de la paleta de lado, uno rosa violáceo de espaldas al sol
+    mezclando `--valle-niebla` con `--valle-nube-sombra`, y `--valle-sol` hacia él) y la dirección del sol van como constantes en
+    el texto del shader. **El tiempo viaja en `scene.fogStart`** (`vFogInfos.y`): con niebla exponencial, Babylon solo lo usaba en
+    la fórmula reemplazada. La niebla de la escena sigue en `FOGMODE_EXP2`, que es lo que hace que los materiales incluyan el fragmento
+  - **Neblina con la altura integrada a lo largo de la línea de vista** (fórmula cerrada de la niebla exponencial con la altura),
+    sobre la bruma de distancia de antes algo más fina: espesa en el fondo del valle, fina en lo alto, y bien también mirando
+    desde arriba
+  - **Sombras de nube: el estiramiento del sol bajo se limita al de un sol a unos 17°**. Con el de verdad (6°) cada metro de altura
+    desplazaba 10 m el punto de la nube y en las laderas salían rayas. Manchas de unos 130 m, cubren un 40 % del suelo de media
+  - Un test lee la copia de Babylon y avisa si cambian los fragmentos que se reemplazan

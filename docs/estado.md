@@ -998,6 +998,24 @@ Plan de cuatro entregas aprobado con la elección de cómo hacer la bruma (reemp
   en verde (el shader no tiene tests en Node)
 - **Sin probar**: un móvil real (son unas cuantas lecturas de ruido más por píxel del cielo) y la página real con sesión
 
+## Atmósfera del valle, entrega 2: bruma por capas y sombras de nubes — escrita el 2026-12-23
+
+Con el enfoque que eligió el usuario (reemplazar la niebla de Babylon). Decisiones en `docs/decisiones/frontend.md`.
+
+- **Hecho**: `atmosphere.js` (fragmentos de niebla propios, tiempo en `scene.fogStart`); la niebla sale de `sky.js` y `world.js` la
+  instala tras el cielo
+- **Probado**: `valley-atmosphere.test.mjs` (13 comprobaciones: conserva la declaración de Babylon, sin uniforms nuevos, colores y
+  sol en el texto, estiramiento limitado, y que la copia de Babylon tenga los fragmentos). Se comprobó que el test del estiramiento
+  falla con el del sol real. `composer test-frontend` (28 archivos) y PHPStan en verde. Con Playwright: todos los materiales compilan
+  con el fragmento nuevo (se leyó el código compilado del terreno) y sin errores ni avisos; la bruma se espesa en el fondo del valle y
+  se calienta hacia el sol. Las nubes se mueven: dos capturas con 300 s de diferencia cambian hasta 23 niveles de brillo por zona.
+  Con user agent de móvil, unos 50 fps
+- **Arreglado al probar**: con el sol real las sombras de nube salían como rayas en las laderas; y eran casi imperceptibles (más
+  cobertura y más oscuras)
+- **Visto, sin tocar**: a la altura de los ojos las sombras de nube se notan poco (manchas de 130 m: se ven pocas a la vez); de
+  espaldas al sol la pared del valle tapa el paisaje lejano, así que el tono rosa violáceo de la bruma apenas se ve
+- **Sin probar**: un móvil real y la página real con sesión
+
 ---
 
 ## Excepciones al modo de trabajo

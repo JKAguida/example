@@ -1,5 +1,5 @@
 /**
- * El atardecer: el cielo, el sol y la luz que da, y la niebla que difumina el fondo. El sol está bajo, al norte y algo al
+ * El atardecer: el cielo, el sol y la luz que da (la bruma está en atmosphere.js). El sol está bajo, al norte y algo al
  * oeste, detrás de las agujas, como en la imagen de referencia; la luz direccional sale del mismo punto que el sol que se
  * ve en el cielo.
  *
@@ -165,12 +165,6 @@ export function createSky(scene, palette, BABYLON) {
     sunLight.diffuse = palette.sol;
     sunLight.specular = palette.sol;
     sunLight.intensity = 1.3;
-
-    // Niebla exponencial del color de la bruma del atardecer: lo lejano se funde con el horizonte.
-    scene.fogMode = BABYLON.Scene.FOGMODE_EXP2;
-    scene.fogDensity = 0.0042;
-    scene.fogColor = palette.niebla;
-    scene.clearColor = palette.niebla.toColor4(1);
 
     return { sky, sunLight };
 }

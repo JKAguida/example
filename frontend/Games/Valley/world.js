@@ -8,6 +8,7 @@
  */
 import { valleyPalette } from './palette.js';
 import { createSky } from './sky.js';
+import { createAtmosphere } from './atmosphere.js';
 import { createTerrainMesh } from './terrain-mesh.js';
 import { createWater } from './water.js';
 import { createSpires } from './spires.js';
@@ -42,6 +43,7 @@ export async function createWorld(canvas) {
     const palette = valleyPalette(BABYLON);
     const quality = qualityFor({ isMobile: Boolean(engine.hostInformation?.isMobile) });
     const { sky, sunLight } = createSky(scene, palette, BABYLON);
+    createAtmosphere(scene, palette, sunLight.direction.scale(-1), BABYLON); // hacia el sol
     const terrain = createTerrainMesh(scene, palette, BABYLON);
 
     const [spireModels, boulderModels, pineModels, meadowModels] = await models;
