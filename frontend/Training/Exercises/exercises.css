@@ -2,6 +2,70 @@
     width: 100%;
     max-width: 60rem;
     margin-inline: auto;
+    /* Hueco al final para que el botón flotante no tape la última fila */
+    padding-bottom: 8rem;
+}
+
+/* Botón flotante de alta: círculo Violeta fijo abajo a la derecha. Los toasts salen arriba, así que no se pisan. */
+.exercises__new {
+    position: fixed;
+    right: 2rem;
+    bottom: 2rem;
+    z-index: 10;
+    width: 5.6rem;
+    height: 5.6rem;
+    padding: 0;
+    border-radius: 50%;
+    font-size: 3rem;
+    font-weight: 400;
+    line-height: 1;
+    box-shadow: 0 .4rem 1.2rem var(--velo);
+    cursor: pointer;
+}
+
+/* Al final de la página el botón quedaría encima de los enlaces del footer: se le deja un hueco Uva debajo. */
+.exercises ~ jk-footer .layout__footer {
+    padding-bottom: 9rem;
+}
+
+@media (min-width:768px) {
+    .exercises ~ jk-footer .layout__footer {
+        padding-bottom: 11rem;
+    }
+
+    .exercises__new {
+        right: 4rem;
+        bottom: 4rem;
+    }
+}
+
+/* Buscador: etiqueta, campo y contador. Fuera de .form el texto de los campos es Niebla, así que se pasa a Uva. */
+.exercises__search {
+    --secondary-color: var(--uva);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .6rem 1.2rem;
+    margin-bottom: 2rem;
+}
+
+.exercises__search-label {
+    width: 100%;
+    font-size: 1.6rem;
+}
+
+.exercises__search-input {
+    flex: 1 1 20rem;
+    min-width: 0;
+    background-color: var(--blanco);
+    border: 1px solid var(--lavanda);
+    border-bottom-color: var(--uva);
+    border-radius: .6rem .6rem 0 0;
+}
+
+.exercises__count {
+    font-size: 1.4rem;
+    color: var(--uva);
 }
 
 .exercises__form {
@@ -67,41 +131,65 @@
     font-size: 1.6rem;
 }
 
+.exercises__form {
+    margin-bottom: 2rem;
+}
+
 .exercises__list {
     list-style: none;
     padding: 0;
-    margin-top: 2rem;
-    display: flex;
-    flex-direction: column;
-    gap: 1.2rem;
-}
-
-/* Loseta pequeña del bento: blanca con borde Lavanda, con menos radio que la del formulario. Dentro, los
-   enlaces y los bordes de la tarjeta van en Uva (--secondary-color). */
-.exercise {
-    --secondary-color: var(--uva);
-    padding: 1.6rem 2rem;
-    background-color: var(--blanco);
-    border: 1px solid var(--lavanda);
-    border-radius: 1.2rem;
-    color: var(--tinta);
     display: flex;
     flex-direction: column;
     gap: .8rem;
 }
 
+/* Fila de la lista: loseta blanca con borde Lavanda. El desplegable ocupa lo que sobra y los botones van a la
+   derecha; si el nombre no cabe (móvil), los botones bajan a otra línea. Enlaces y bordes en Uva. */
+.exercise {
+    --secondary-color: var(--uva);
+    padding: .8rem 1.6rem;
+    background-color: var(--blanco);
+    border: 1px solid var(--lavanda);
+    border-radius: 1.2rem;
+    color: var(--tinta);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: .4rem 1rem;
+}
+
+/* Base pequeña para que en el móvil el nombre y los botones quepan en la misma línea; un nombre largo se parte. */
+.exercise__details {
+    flex: 1 1 12rem;
+    min-width: 0;
+}
+
+/* El resumen es el nombre: alto suficiente para pulsarlo con el dedo; el triángulo nativo indica que se despliega */
+.exercise__summary {
+    padding-block: .6rem;
+    font-size: 1.8rem;
+    cursor: pointer;
+}
+
 .exercise__name {
-    font-size: 2rem;
     overflow-wrap: anywhere;
 }
 
-/* Etiqueta pequeña bajo el nombre */
+/* Etiqueta pequeña junto al nombre */
 .exercise__tag {
-    align-self: flex-start;
-    padding: .2rem .8rem;
+    margin-left: .8rem;
+    padding: .1rem .8rem;
     border: 1px solid var(--secondary-color);
     border-radius: 1rem;
-    font-size: 1.3rem;
+    font-size: 1.2rem;
+    vertical-align: middle;
+}
+
+.exercise__body {
+    display: flex;
+    flex-direction: column;
+    gap: .6rem;
+    padding: .4rem 0 .8rem 1.6rem;
 }
 
 /* Las notas conservan sus saltos de línea */
@@ -109,6 +197,11 @@
     font-size: 1.5rem;
     white-space: pre-line;
     overflow-wrap: anywhere;
+}
+
+.exercise__none {
+    font-size: 1.4rem;
+    opacity: .75;
 }
 
 .exercise__link {
@@ -119,8 +212,8 @@
 
 .exercise__actions {
     display: flex;
-    gap: 1rem;
-    padding-top: .4rem;
+    gap: .8rem;
+    margin-left: auto;
 }
 
 .exercise__btn {

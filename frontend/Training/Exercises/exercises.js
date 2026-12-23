@@ -11,14 +11,25 @@ const videoUrlInput = window.document.getElementById('videoUrl');
 const unilateralInput = window.document.getElementById('unilateral');
 const saveBtn = window.document.getElementById('save-btn');
 const cancelBtn = window.document.getElementById('cancel-btn');
+const newBtn = window.document.getElementById('new-btn');
+const searchBox = window.document.getElementById('search-box');
+const searchInput = window.document.getElementById('search');
+const searchCount = window.document.getElementById('search-count');
 const list = window.document.getElementById('exercise-list');
 const emptyMsg = window.document.getElementById('empty-msg');
+const noMatchMsg = window.document.getElementById('no-match-msg');
 
 /** El id del ejercicio que se está editando, o null si el formulario es de alta. */
 let editingId = null;
+/** La última lista que mandó el servidor (ya ordenada por nombre); el buscador filtra sobre ella sin pedir nada. */
+let exercises = [];
+/** Si ya llegó una lista del servidor: con la carga fallida, `exercises` vacío no significa "no tienes ejercicios". */
+let loaded = false;
 
 form.addEventListener('submit', onSubmit);
-cancelBtn.addEventListener('click', resetForm);
+cancelBtn.addEventListener('click', closeForm);
+newBtn.addEventListener('click', openNewForm);
+searchInput.addEventListener('input', renderList);
 
 init();
 
@@ -38,39 +49,69 @@ async function loadExercises() {
         toast(null, 'error', 'No se pudieron cargar tus ejercicios. Intenta de nuevo más tarde.');
         return;
     }
-    const exercises = Array.isArray(response.data?.data?.exercises) ? response.data.data.exercises : [];
-    renderList(exercises);
+    exercises = Array.isArray(response.data?.data?.exercises) ? response.data.data.exercises : [];
+    loaded = true;
+    // Sin ejercicios no hay nada que buscar: el formulario de alta sale abierto y sin "Cancelar".
+    if (exercises.length === 0 && form.classList.contains('hidden')) openNewForm();
+    cancelBtn.classList.toggle('hidden', exercises.length === 0);
+    renderList();
 }
 
-function renderList(exercises) {
-    list.replaceChildren(...exercises.map(exerciseCard));
+/** Pinta los ejercicios cuyo nombre contiene lo buscado, sin distinguir mayúsculas ni acentos. */
+function renderList() {
+    const query = searchInput.value.trim();
+    const wanted = comparable(query);
+    const shown = wanted === '' ? exercises : exercises.filter(e => comparable(String(e.name ?? '')).includes(wanted));
+
+    list.replaceChildren(...shown.map(exerciseCard));
     emptyMsg.classList.toggle('hidden', exercises.length > 0);
+    searchBox.classList.toggle('hidden', exercises.length === 0);
+    searchCount.textContent = wanted === ''
+        ? (exercises.length === 1 ? '1 ejercicio' : `${exercises.length} ejercicios`)
+        : `${shown.length} de ${exercises.length}`;
+    noMatchMsg.textContent = `Ningún ejercicio coincide con «${query}».`;
+    noMatchMsg.classList.toggle('hidden', exercises.length === 0 || shown.length > 0);
 }
 
+/** "Curl de BÍCEPS" → "curl de biceps": quita los acentos (NFD separa la letra de su tilde) y pasa a minúsculas. */
+function comparable(text) {
+    return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('es');
+}
+
+/**
+ * Una fila por ejercicio: un <details> cuyo resumen es el nombre (y la etiqueta "Unilateral") y que al desplegarse
+ * enseña las notas y el enlace. Los botones van fuera del <summary>: dentro, los lectores de pantalla no los anuncian bien.
+ */
 function exerciseCard(exercise) {
     const item = window.document.createElement('li');
-    const title = window.document.createElement('h2');
+    const details = window.document.createElement('details');
+    const summary = window.document.createElement('summary');
+    const name = window.document.createElement('span');
+    const body = window.document.createElement('div');
     const actions = window.document.createElement('div');
     const editBtn = window.document.createElement('button');
     const deleteBtn = window.document.createElement('button');
 
     item.classList.add('exercise');
-    title.classList.add('exercise__name');
-    title.textContent = exercise.name;
-    item.append(title);
+    details.classList.add('exercise__details');
+    summary.classList.add('exercise__summary');
+    name.classList.add('exercise__name');
+    name.textContent = exercise.name;
+    summary.append(name);
 
     if (exercise.unilateral === true) {
         const tag = window.document.createElement('span');
         tag.classList.add('exercise__tag');
         tag.textContent = 'Unilateral';
-        item.append(tag);
+        summary.append(tag);
     }
 
+    body.classList.add('exercise__body');
     if (typeof exercise.notes === 'string' && exercise.notes !== '') {
         const notes = window.document.createElement('p');
         notes.classList.add('exercise__notes');
         notes.textContent = exercise.notes;
-        item.append(notes);
+        body.append(notes);
     }
 
     // El servidor solo guarda enlaces https, pero el href se vuelve a comprobar aquí: un "javascript:" en un
@@ -82,8 +123,16 @@ function exerciseCard(exercise) {
         link.target = '_blank';
         link.rel = 'noopener noreferrer';
         link.textContent = 'Ver ejecución';
-        item.append(link);
+        body.append(link);
     }
+    if (body.children.length === 0) {
+        const none = window.document.createElement('p');
+        none.classList.add('exercise__none');
+        none.textContent = 'Sin notas ni enlace.';
+        body.append(none);
+    }
+    details.append(summary, body);
+    item.append(details);
 
     actions.classList.add('exercise__actions');
     editBtn.type = 'button';
@@ -100,7 +149,14 @@ function exerciseCard(exercise) {
     return item;
 }
 
+/** Abre el formulario vacío, de alta. */
+function openNewForm() {
+    resetForm();
+    showForm();
+}
+
 function startEditing(exercise) {
+    resetForm();
     editingId = exercise.id;
     nameInput.value = exercise.name;
     notesInput.value = exercise.notes ?? '';
@@ -108,18 +164,32 @@ function startEditing(exercise) {
     unilateralInput.checked = exercise.unilateral === true;
     formTitle.textContent = 'Editar ejercicio';
     saveBtn.textContent = 'Guardar cambios';
-    cancelBtn.classList.remove('hidden');
-    clearFieldError();
+    showForm();
+}
+
+/** Muestra el formulario, lleva la vista hasta él y pone el foco en el nombre. El botón flotante se oculta mientras tanto. */
+function showForm() {
+    form.classList.remove('hidden');
+    newBtn.classList.add('hidden');
     form.scrollIntoView({ behavior: 'smooth' });
     nameInput.focus();
 }
 
+/** Vacía y oculta el formulario. Sin ejercicios se queda abierto: es lo único que se puede hacer en la página. */
+function closeForm() {
+    resetForm();
+    if (loaded && exercises.length === 0) return;
+    form.classList.add('hidden');
+    newBtn.classList.remove('hidden');
+    newBtn.focus();
+}
+
+/** Deja el formulario como alta vacía, sin tocar si se ve o no. */
 function resetForm() {
     editingId = null;
     form.reset();
     formTitle.textContent = 'Nuevo ejercicio';
     saveBtn.textContent = 'Guardar ejercicio';
-    cancelBtn.classList.add('hidden');
     clearFieldError();
 }
 
@@ -155,8 +225,10 @@ async function onSubmit(event) {
 async function handleSaveResponse(response, editing) {
     if (response.status === 200 || response.status === 201) {
         toast(null, 'success', editing ? 'Ejercicio actualizado.' : 'Ejercicio creado.');
-        resetForm();
+        // Tras un alta se limpia la búsqueda para que el nuevo se vea aunque no coincida con ella; al editar se conserva.
+        if (!editing) searchInput.value = '';
         await loadExercises();
+        closeForm();
         return;
     }
     if (response.status === null) {
@@ -171,8 +243,8 @@ async function handleSaveResponse(response, editing) {
     if (code === 'NOT_FOUND') {
         // Lo borró otra pestaña mientras se editaba: se vuelve al alta con la lista al día.
         toast(null, 'warning', 'Ese ejercicio ya no existe.');
-        resetForm();
         await loadExercises();
+        closeForm();
         return;
     }
     toast(null, 'error', msg ?? 'No se pudo guardar el ejercicio.');
@@ -200,8 +272,8 @@ async function deleteExercise(exercise, button) {
         toast(null, 'error', response.data?.msg ?? 'No se pudo borrar el ejercicio.');
         return;
     }
-    if (editingId === exercise.id) resetForm();
     await loadExercises();
+    if (editingId === exercise.id) closeForm();
 }
 
 /** Un solo aviso de campo a la vez, debajo del campo y anunciado a los lectores de pantalla. */

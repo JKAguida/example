@@ -39,7 +39,8 @@ class FakeElement {
     scrollIntoView() {}
 }
 
-const PAGE_IDS = ['exercise-form', 'form-title', 'name', 'notes', 'videoUrl', 'unilateral', 'save-btn', 'cancel-btn', 'exercise-list', 'empty-msg'];
+const PAGE_IDS = ['exercise-form', 'form-title', 'name', 'notes', 'videoUrl', 'unilateral', 'save-btn', 'cancel-btn', 'exercise-list', 'empty-msg',
+    'new-btn', 'search-box', 'search', 'search-count', 'no-match-msg'];
 let n = 0;
 
 /** Abre la página con una sesión ya guardada (token y copia del perfil) y esas respuestas del servidor, en orden. */
@@ -47,8 +48,8 @@ async function open(responses, { confirmAnswer = true } = {}) {
     all = []; innerHtmlWrites = 0;
     const byId = {};
     for (const id of PAGE_IDS) { const el = new FakeElement('x'); el.id = id; byId[id] = el; }
-    byId['cancel-btn'].classList.add('hidden');
-    byId['empty-msg'].classList.add('hidden');
+    // Como en el HTML: formulario, buscador y avisos empiezan ocultos.
+    for (const id of ['exercise-form', 'search-box', 'empty-msg', 'no-match-msg']) byId[id].classList.add('hidden');
     byId['exercise-form'].reset = () => { for (const f of ['name', 'notes', 'videoUrl']) byId[f].value = ''; byId['unilateral'].checked = false; };
     const body = new FakeElement('body');
     const fetches = [];
@@ -88,8 +89,12 @@ async function settle() { for (let i = 0; i < 10; i++) await new Promise(r => se
 async function fire(target, type, ev = { preventDefault() {} }) { await quiet(async () => { for (const fn of target.listeners[type] ?? []) await fn(ev); }); await settle(); }
 const list = (exercises) => ({ status: 200, json: { status: 'success', code: null, msg: 'ok', data: { exercises } } });
 const cards = p => p.el['exercise-list'].children;
-const part = (card, cls) => card.children.find(c => c.classList.contains(cls));
+/** El primer descendiente con esa clase, a cualquier profundidad. */
+const part = (el, cls) => { for (const c of el.children) { if (c.classList.contains(cls)) return c; const d = part(c, cls); if (d) return d; } return undefined; };
 const buttons = card => part(card, 'exercise__actions').children;
+const hidden = (p, id) => p.el[id].classList.contains('hidden');
+const names = p => cards(p).map(c => part(c, 'exercise__name').textContent);
+async function search(p, text) { p.el['search'].value = text; await fire(p.el['search'], 'input'); }
 const fieldError = p => all.find(e => e.id === 'field-error' && !e.removed);
 
 const PRESS = { id: 'id-press', name: 'Press <img src=x onerror=alert(1)>', notes: 'Bajar lento\nSin rebote', videoUrl: 'https://example.com/p.gif', unilateral: false };
@@ -110,19 +115,58 @@ console.log('== Cargar la lista ==');
     check('el aviso de lista vacía sigue oculto', p.el['empty-msg'].classList.contains('hidden'));
     check('nada escribe innerHTML', innerHtmlWrites === 0, String(innerHtmlWrites));
     check('un ejercicio bilateral no lleva la etiqueta "Unilateral"', part(cards(p)[0], 'exercise__tag') === undefined);
+    check('cada fila es un <details> con el nombre en el <summary>', part(cards(p)[0], 'exercise__details')?.tagName === 'details' && part(part(cards(p)[0], 'exercise__summary'), 'exercise__name') !== undefined);
+    check('  las notas y el enlace van en el desplegable, fuera del resumen', part(part(cards(p)[0], 'exercise__body'), 'exercise__notes') !== undefined && part(part(cards(p)[0], 'exercise__summary'), 'exercise__link') === undefined);
+    check('  los botones van fuera del <details>', part(part(cards(p)[0], 'exercise__details'), 'exercise__actions') === undefined && part(cards(p)[0], 'exercise__actions') !== undefined);
+    check('sin notas ni enlace, el desplegable lo dice', part(cards(p)[1], 'exercise__none')?.textContent === 'Sin notas ni enlace.');
+    check('con ejercicios, el formulario empieza oculto y el botón flotante visible', hidden(p, 'exercise-form') && !hidden(p, 'new-btn'));
+    check('  el buscador se ve, con el total', !hidden(p, 'search-box') && p.el['search-count'].textContent === '2 ejercicios');
 }
 {
     const p = await open([list([CURL, { ...PRESS, unilateral: 'true' }])]);
     check('un ejercicio unilateral lleva la etiqueta "Unilateral"', part(cards(p)[0], 'exercise__tag')?.textContent === 'Unilateral');
     check('  solo con un booleano true (un texto "true" no cuenta)', part(cards(p)[1], 'exercise__tag') === undefined);
+    check('  y va dentro del resumen, junto al nombre', part(part(cards(p)[0], 'exercise__summary'), 'exercise__tag') !== undefined);
 }
 {
     const p = await open([list([])]);
     check('lista vacía: se muestra el aviso', !p.el['empty-msg'].classList.contains('hidden') && cards(p).length === 0);
+    check('  el formulario de alta sale abierto, sin "Cancelar" y sin botón flotante', !hidden(p, 'exercise-form') && hidden(p, 'cancel-btn') && hidden(p, 'new-btn'));
+    check('  sin buscador', hidden(p, 'search-box'));
+    await fire(p.el['cancel-btn'], 'click');
+    check('  y no se cierra (es lo único que se puede hacer)', !hidden(p, 'exercise-form'));
 }
 {
     const p = await open([{ status: 500, json: { code: 'SERVER_ERROR', msg: 'x' } }]);
     check('si el listado falla: aviso de error', p.toasts().some(t => t.classes.includes('toast--error')), JSON.stringify(p.toasts()));
+    check('  el formulario no se abre solo (no se sabe si hay ejercicios)', hidden(p, 'exercise-form') && !hidden(p, 'new-btn'));
+    await fire(p.el['new-btn'], 'click');
+    await fire(p.el['cancel-btn'], 'click');
+    check('  abierto a mano, "Cancelar" lo cierra', hidden(p, 'exercise-form') && !hidden(p, 'new-btn'));
+}
+
+console.log('== Buscar ==');
+{
+    const BICEPS = { id: 'id-biceps', name: 'Curl de BÍCEPS', notes: null, videoUrl: null, unilateral: false };
+    const SENTADILLA = { id: 'id-sent', name: 'Sentadilla', notes: null, videoUrl: null, unilateral: false };
+    const p = await open([list([CURL, BICEPS, SENTADILLA])]);
+    await search(p, 'curl');
+    check('filtra por lo que contiene el nombre, sin pedir nada al servidor', JSON.stringify(names(p)) === JSON.stringify(['Curl a una mano', 'Curl de BÍCEPS']) && p.fetches.length === 1, JSON.stringify(names(p)));
+    check('  el contador dice cuántos de cuántos', p.el['search-count'].textContent === '2 de 3');
+    await search(p, '  biceps ');
+    check('sin distinguir mayúsculas ni acentos, e ignorando espacios a los lados', JSON.stringify(names(p)) === JSON.stringify(['Curl de BÍCEPS']), JSON.stringify(names(p)));
+    await search(p, 'MANO');
+    check('  en mayúsculas también', JSON.stringify(names(p)) === JSON.stringify(['Curl a una mano']));
+    await search(p, 'remo <b>');
+    check('sin coincidencias: lista vacía y aviso que nombra lo buscado, como texto', cards(p).length === 0 && !hidden(p, 'no-match-msg') && p.el['no-match-msg'].textContent === 'Ningún ejercicio coincide con «remo <b>».');
+    check('  no es el aviso de "todavía no tienes ejercicios"', hidden(p, 'empty-msg') && p.el['search-count'].textContent === '0 de 3');
+    await search(p, '');
+    check('búsqueda vacía: todos, sin aviso y con el total', cards(p).length === 3 && hidden(p, 'no-match-msg') && p.el['search-count'].textContent === '3 ejercicios');
+    check('  nada escribe innerHTML', innerHtmlWrites === 0);
+}
+{
+    const p = await open([list([CURL])]);
+    check('con un solo ejercicio, el contador va en singular', p.el['search-count'].textContent === '1 ejercicio');
 }
 
 console.log('== Crear ==');
@@ -136,6 +180,24 @@ console.log('== Crear ==');
     check('  después vuelve a pedir la lista y la pinta', p.fetches[2]?.method === 'GET' && cards(p).length === 1);
     check('  aviso de éxito y formulario vacío', p.toasts().some(t => t.classes.includes('toast--success')) && p.el['name'].value === '');
     check('  el botón vuelve a estar activo', p.el['save-btn'].disabled === false);
+    check('  con el primer ejercicio ya creado, el formulario se cierra y vuelve el botón flotante', hidden(p, 'exercise-form') && !hidden(p, 'new-btn') && !hidden(p, 'cancel-btn'));
+}
+{
+    const REMO = { id: 'id-remo', name: 'Remo', notes: null, videoUrl: null, unilateral: false };
+    const p = await open([list([CURL]), { status: 201, json: { data: { exercise: REMO } } }, list([CURL, REMO])]);
+    await fire(p.el['new-btn'], 'click');
+    check('el botón flotante abre el formulario de alta vacío y se oculta', !hidden(p, 'exercise-form') && hidden(p, 'new-btn') && p.el['form-title'].textContent === 'Nuevo ejercicio' && p.el['name'].focused === true);
+    await search(p, 'curl');
+    p.el['name'].value = 'Remo';
+    await fire(p.el['exercise-form'], 'submit');
+    check('tras un alta se limpia la búsqueda y se ve el nuevo', p.el['search'].value === '' && names(p).includes('Remo'), JSON.stringify(names(p)));
+}
+{
+    const p = await open([list([CURL])]);
+    await fire(p.el['new-btn'], 'click');
+    p.el['name'].value = 'a medias';
+    await fire(p.el['cancel-btn'], 'click');
+    check('Cancelar el alta: cierra, vacía y devuelve el foco al botón flotante', hidden(p, 'exercise-form') && p.el['name'].value === '' && !hidden(p, 'new-btn') && p.el['new-btn'].focused === true);
 }
 {
     const p = await open([list([]), { status: 201, json: { code: null, msg: 'Ejercicio creado.', data: { exercise: CURL } } }, list([CURL])]);
@@ -173,11 +235,11 @@ console.log('== Editar ==');
     const p = await open([list([PRESS]), { status: 200, json: { code: null, data: { exercise: PRESS } } }, list([PRESS])]);
     await fire(buttons(cards(p)[0])[0], 'click');
     check('Editar rellena el formulario con el ejercicio', p.el['name'].value === PRESS.name && p.el['notes'].value === PRESS.notes && p.el['videoUrl'].value === PRESS.videoUrl && p.el['unilateral'].checked === false);
-    check('  cambia el título y muestra "Cancelar edición"', p.el['form-title'].textContent === 'Editar ejercicio' && !p.el['cancel-btn'].classList.contains('hidden'));
+    check('  abre el formulario con el título de edición y oculta el botón flotante', p.el['form-title'].textContent === 'Editar ejercicio' && !hidden(p, 'exercise-form') && !hidden(p, 'cancel-btn') && hidden(p, 'new-btn'));
     p.el['notes'].value = '';
     await fire(p.el['exercise-form'], 'submit');
     check('al guardar sale POST /training/exercises/update con el id', p.fetches[1]?.url === '/api/training/exercises/update' && p.fetches[1].body.id === 'id-press' && p.fetches[1].body.notes === '');
-    check('  después vuelve al alta', p.el['form-title'].textContent === 'Nuevo ejercicio' && p.el['cancel-btn'].classList.contains('hidden'));
+    check('  después vuelve al alta y se cierra', p.el['form-title'].textContent === 'Nuevo ejercicio' && hidden(p, 'exercise-form') && !hidden(p, 'new-btn'));
     p.el['name'].value = 'Otro';
     await quiet(async () => {}); // el siguiente envío ya es un alta
 }
@@ -211,6 +273,24 @@ console.log('== Editar ==');
     await fire(buttons(cards(p)[0])[0], 'click');
     await fire(p.el['cancel-btn'], 'click');
     check('Cancelar edición deja la casilla sin marcar', p.el['unilateral'].checked === false);
+}
+{
+    const p = await open([list([CURL, PRESS]), { status: 200, json: { data: { exercise: CURL } } }, list([CURL, PRESS])]);
+    await search(p, 'curl');
+    await fire(buttons(cards(p)[0])[0], 'click');
+    await fire(p.el['exercise-form'], 'submit');
+    check('al editar se conserva la búsqueda', p.el['search'].value === 'curl' && JSON.stringify(names(p)) === JSON.stringify(['Curl a una mano']), JSON.stringify(names(p)));
+}
+{
+    const p = await open([list([CURL, PRESS]), { status: 200, json: { code: null } }, list([PRESS])]);
+    await fire(buttons(cards(p)[0])[0], 'click');
+    await fire(buttons(cards(p)[0])[1], 'click');
+    check('borrar el ejercicio que se está editando cierra el formulario', hidden(p, 'exercise-form') && p.el['form-title'].textContent === 'Nuevo ejercicio');
+}
+{
+    const p = await open([list([CURL]), { status: 200, json: { code: null } }, list([])]);
+    await fire(buttons(cards(p)[0])[1], 'click');
+    check('borrar el último ejercicio abre el formulario de alta, sin "Cancelar"', !hidden(p, 'exercise-form') && hidden(p, 'cancel-btn') && hidden(p, 'search-box'));
 }
 
 console.log('== Borrar ==');

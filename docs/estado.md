@@ -766,6 +766,22 @@ rediseño. La etiqueta ya no está en el código.
 - **Sin probar**: con una cuenta de verdad contra la API (Claude no tiene credenciales), en un móvil real (el dedo, el teclado
   numérico, el ✓ dibujado con `appearance: none` en Safari) y entre dos dispositivos
 
+## "Mis ejercicios" con buscador y botón flotante — escrito el 2026-12-23
+
+Lo decidido, en `docs/decisiones/training.md` ("Mis ejercicios" con buscador, filas compactas y formulario plegado). Sin commit: lo
+revisa el usuario. El botón de alta iba en una barra junto al buscador; a mitad del cambio el usuario pidió que fuera flotante.
+
+- **Hecho**: `exercises.html` (botón flotante, buscador con contador, aviso de sin coincidencias, formulario oculto, "Cancelar" para
+  alta y edición), `exercises.js` (la lista guardada en `exercises`, `renderList()` filtra con `comparable()`, `openNewForm()`,
+  `showForm()` y `closeForm()`, filas con `<details>`) y `exercises.css` (el botón, el buscador, la fila y el hueco del footer)
+- **Probado**: `composer test-frontend` (18 archivos) en verde, con casos nuevos en `exercises.test.mjs`: estructura de la fila,
+  filtro sin mayúsculas ni acentos, contador, aviso de sin coincidencias como texto, abrir y cerrar con el botón y con "Cancelar",
+  limpiar la búsqueda tras un alta y conservarla al editar, la lista vacía y la carga fallida, borrar el que se edita y el último. La
+  página real con Playwright y la API sustituida (20 ejercicios de mentira) a 1280 y 390 px: buscar "BICEPS" (1 de 20), desplegar,
+  editar desde un resultado (foco en el nombre, botón oculto), cancelar (foco en el botón) y el aviso de "xyz". En el móvil, la
+  primera versión partía cada fila en dos líneas y el botón tapaba el footer: corregido y vuelto a mirar. Sin errores en consola
+- **Sin probar**: con una cuenta de verdad contra la API (Claude no tiene credenciales) y en un móvil real
+
 ---
 
 ## Excepciones al modo de trabajo

@@ -70,6 +70,24 @@ Decidido por el usuario el 2026-12-07, salvo lo marcado como de Claude.
   probable: otra pestaña borró un ejercicio) avisa bajo las entradas, recarga los ejercicios y conserva lo
   escrito; `NOT_FOUND` al editar vuelve al alta y recarga. Sin ejercicios, el formulario se oculta y se
   enlaza a "Mis ejercicios" (2026-12-07)
+- **"Mis ejercicios" con buscador, filas compactas y formulario plegado** (decidido por el usuario el 2026-12-23, para que
+  con 20 ejercicios o más no haya que desplazarse tanto). Con esto, "Mis rutinas" deja de copiar el patrón de esta página: sigue
+  con el de antes hasta que se decida por separado
+  - **Buscador** en el navegador, sobre la lista que ya trae `GET /training/exercises` (sin endpoint ni petición nueva): el texto
+    contenido en el nombre, sin distinguir mayúsculas ni acentos (NFD y sin diacríticos; "pena" también encuentra "peña"). Contador
+    "3 de 20" con `aria-live` y aviso propio cuando no coincide nada. Tras un alta se limpia la búsqueda para que el nuevo se vea;
+    al editar o borrar se conserva
+  - **Cada ejercicio, una fila** con un `<details>` nativo: el `<summary>` es el nombre (y "Unilateral"), y al desplegarlo salen las
+    notas y "Ver ejecución" ("Sin notas ni enlace." si no hay nada). Editar y Borrar van fuera del `<summary>`, porque dentro los
+    lectores de pantalla no los anuncian bien. Se descartaron quitar las notas de la fila (solo se verían al editar, y no salen en
+    otra página) y dejarlas siempre visibles (filas altas otra vez). Precio: desplegada en el móvil, la nota va en la columna estrecha
+    junto a los botones
+  - **El formulario empieza oculto** y lo abren un **botón flotante** (círculo "+" abajo a la derecha, con `aria-label`; pedido por el
+    usuario) o "Editar". Guardar o "Cancelar" lo cierran y el foco vuelve al botón, que se oculta mientras el formulario está abierto.
+    Sin ejercicios (lista cargada y vacía) sale abierto y sin "Cancelar"; si la carga falla no se abre solo. El footer de esta página
+    lleva un hueco debajo para que el botón no tape sus enlaces
+  - Se descartaron dos columnas en escritorio (en el móvil no cambia nada), un diálogo (foco, Escape y cambios sin guardar) y editar
+    dentro de la fila (más JS, un solo formulario abierto a la vez)
 - **Entrenar una rutina** (entrega 4, decidido por el usuario con el plan el 2026-12-07):
   - **Dos relojes**: el **descanso**, grande, con "Reiniciar", que no se guarda; y la **duración de la
     rutina**, de "Iniciar rutina" a "Terminar rutina", que es lo que se guarda. Se descartó un solo reloj:

@@ -15,8 +15,21 @@
     <main class="layout__main exercises">
         <h1 class="heading">Mis ejercicios</h1>
 
-        <!-- Alta y edición comparten formulario: editar rellena los campos y cambia el título y el botón. -->
-        <form class="form exercises__form" id="exercise-form" novalidate>
+        <!-- Botón flotante de alta, fijo abajo a la derecha. Se oculta mientras el formulario está abierto. -->
+        <button type="button" class="btn btn--accent exercises__new" id="new-btn" aria-label="Nuevo ejercicio" title="Nuevo ejercicio">
+            <span aria-hidden="true">+</span>
+        </button>
+
+        <!-- El buscador solo sale con algún ejercicio. -->
+        <div class="exercises__search hidden" id="search-box">
+            <label for="search" class="exercises__search-label">Buscar ejercicio</label>
+            <input type="search" id="search" class="exercises__search-input" placeholder="Ej. curl" autocomplete="off" aria-describedby="search-count">
+            <span class="exercises__count" id="search-count" aria-live="polite"></span>
+        </div>
+
+        <!-- Alta y edición comparten formulario: empieza oculto y lo abren "Nuevo ejercicio" (vacío) o "Editar" (relleno).
+             Sin ejercicios sale abierto. -->
+        <form class="form exercises__form hidden" id="exercise-form" novalidate>
             <h2 class="exercises__form-title" id="form-title">Nuevo ejercicio</h2>
             <div class="form__campo">
                 <label for="name" class="form__campo--label">Nombre</label>
@@ -40,11 +53,12 @@
             </div>
             <div class="form__campo exercises__actions">
                 <button type="submit" class="btn btn--accent" id="save-btn">Guardar ejercicio</button>
-                <button type="button" class="btn exercises__cancel hidden" id="cancel-btn">Cancelar edición</button>
+                <button type="button" class="btn exercises__cancel" id="cancel-btn">Cancelar</button>
             </div>
         </form>
 
         <p class="exercises__empty hidden" id="empty-msg">Todavía no tienes ejercicios. Crea el primero con el formulario.</p>
+        <p class="exercises__empty hidden" id="no-match-msg"></p>
         <ul class="exercises__list" id="exercise-list"></ul>
     </main>
 
