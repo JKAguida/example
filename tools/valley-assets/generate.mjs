@@ -16,7 +16,7 @@ const OUT = outIndex > 0 ? path.resolve(process.argv[outIndex + 1]) : path.join(
  * una cambia esa variante y nada más.
  */
 const FILES = [
-    { file: 'spires.glb', prefix: 'spire', recipe: spireRecipe, seeds: [1101, 2202, 3303, 4404], cell: 0.45 },
+    { file: 'spires.glb', prefix: 'spire', recipe: spireRecipe, seeds: [1101, 2202, 3303, 4404], cell: 0.5 },
     { file: 'boulders.glb', prefix: 'boulder', recipe: boulderRecipe, seeds: [51, 52, 53, 54, 55, 56], cell: 0.11 },
 ];
 

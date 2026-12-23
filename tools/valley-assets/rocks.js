@@ -1,6 +1,6 @@
 /**
- * Las rocas del valle, esculpidas por código: las agujas (racimos de columnas de roca fundidas, con estratos, grietas y un
- * talud de derrubios en la base) y las piedras sueltas (bloques con caras de fractura). Cada una es una función de
+ * Las rocas del valle, esculpidas por código: las agujas (anillos de columnas de roca fundidas alrededor del hueco de su
+ * cristal, con estratos, grietas y un talud de derrubios en la base) y las piedras sueltas (bloques con caras de fractura). Cada una es una función de
  * densidad (sdf.js) que surface nets convierte en malla. En los colores de los vértices no van colores, sino datos que el
  * juego convierte con la paleta (frontend/Games/Valley/rock-colors.js):
  *
@@ -20,31 +20,48 @@ import { vertexOcclusion } from './occlusion.js';
 const LAYER_HEIGHT = 1.6;
 
 /**
- * La receta de una aguja: su densidad, la caja donde buscarla y dónde va el cristal (la cima de la columna central).
- * Mismo `seed`, misma aguja.
+ * La receta de una aguja: un anillo de columnas que abraza un hueco hexagonal, donde va el cristal (como en la imagen de
+ * referencia: el cristal nace entre las rocas, no encima). Las columnas que tocan el hueco son las más altas y dentadas;
+ * otras más bajas, por fuera, dan masa al racimo. El hueco tiene un suelo de roca a la altura del talud, donde empieza el
+ * cristal con la base escondida. Devuelve la densidad, la caja donde buscarla y el encaje (`socket`: radio y suelo, con
+ * centro en el eje). Mismo `seed`, misma aguja.
  */
 export function spireRecipe(seed) {
     const random = seededRandom(seed);
     const height = 28 + random() * 8;
+    const socket = { radius: 3.6 + random() * 0.6, floor: 0 };
+    const talus = { radius: 10 + random() * 1.5, height: 3.5 + random() * 2 };
+    socket.floor = round(talus.height * 0.6);
+
     const columns = [];
-    const centralLean = [(random() - 0.5) * 0.05, (random() - 0.5) * 0.05];
-    columns.push({
-        cx: 0, cz: 0, sides: 6, apothem: 2.8 + random() * 0.5, angle: random() * Math.PI, taper: 0.3 + random() * 0.1,
-        lean: centralLean, height, capSlope: [(random() - 0.5) * 0.3, (random() - 0.5) * 0.3], depth: 6,
-    });
-    const count = 5 + Math.floor(random() * 4);
-    for (let i = 0; i < count; i++) {
-        const angle = (i / count) * Math.PI * 2 + random() * 0.6;
-        const distance = 2.6 + random() * 3.2;
+    // El anillo interior: columnas anchas pegadas al hueco, sin apenas huecos entre ellas, con dos casi tan altas como la
+    // aguja en lados opuestos.
+    const inner = 10 + Math.floor(random() * 4);
+    const tallest = Math.floor(random() * inner);
+    for (let i = 0; i < inner; i++) {
+        const angle = (i / inner) * Math.PI * 2 + (random() - 0.5) * 0.3;
+        const apothem = 1.7 + random() * 1.1;
+        const distance = socket.radius + apothem * 0.7;
+        const tall = i === tallest || i === (tallest + Math.floor(inner / 2)) % inner;
         const cx = Math.cos(angle) * distance, cz = Math.sin(angle) * distance;
-        // Las de fuera, más bajas y algo inclinadas hacia fuera (se abren como un haz).
         columns.push({
-            cx, cz, sides: 5 + Math.floor(random() * 3), apothem: 1.3 + random() * 1.3, angle: random() * Math.PI,
-            taper: 0.15 + random() * 0.25, lean: [cx * 0.012, cz * 0.012], height: height * (0.25 + random() * 0.55),
-            capSlope: [(random() - 0.5) * 0.6, (random() - 0.5) * 0.6], depth: 6,
+            cx, cz, sides: 5 + Math.floor(random() * 3), apothem, angle: random() * Math.PI, taper: 0.25 + random() * 0.3,
+            lean: [cx * 0.006, cz * 0.006], height: height * (tall ? 0.85 + random() * 0.15 : 0.35 + random() * 0.45),
+            capSlope: [(random() - 0.5) * 1.2, (random() - 0.5) * 1.2], depth: 6,
         });
     }
-    const talus = { radius: 7 + random() * 1.5, height: 3 + random() * 2 };
+    // El segundo anillo, de media altura e inclinado hacia fuera: la masa escalonada del racimo.
+    const outer = 6 + Math.floor(random() * 3);
+    for (let i = 0; i < outer; i++) {
+        const angle = (i / outer) * Math.PI * 2 + random() * 0.7;
+        const distance = socket.radius + 3.8 + random() * 1.8;
+        const cx = Math.cos(angle) * distance, cz = Math.sin(angle) * distance;
+        columns.push({
+            cx, cz, sides: 5 + Math.floor(random() * 3), apothem: 1.5 + random() * 1.1, angle: random() * Math.PI,
+            taper: 0.25 + random() * 0.3, lean: [cx * 0.012, cz * 0.012], height: height * (0.2 + random() * 0.35),
+            capSlope: [(random() - 0.5) * 1.2, (random() - 0.5) * 1.2], depth: 6,
+        });
+    }
     const layerSeed = seed % 100000;
 
     function layerTone(y, x, z) {
@@ -71,14 +88,16 @@ export function spireRecipe(seed) {
         // Erosión: un ruido estirado a lo alto que dobla las columnas sin borrar sus caras planas, y uno fino que pica.
         d += (fbm3(x * 0.2, y * 0.06, z * 0.2, { octaves: 3, seed: seed + 3 }) - 0.5) * 0.7;
         d += (valueNoise3(x * 1.3, y * 1.3, z * 1.3, seed + 11) - 0.5) * 0.15;
-        return d;
+        // El hueco del cristal, al final y sin ruido: la roca no lo invade nunca. Por debajo del suelo, roca maciza.
+        const hole = Math.min(socket.radius + 0.15 - r, y - socket.floor);
+        return Math.max(d, hole);
     }
 
-    const reach = 5.8 + 2.9 + 1.5; // la columna más lejana, con su ancho y lo que las abolla el ruido
+    const reach = Math.max(...columns.map((c) => Math.hypot(c.cx, c.cz) + c.apothem + c.height * 0.02), talus.radius) + 1.5;
     return {
         density,
         bounds: { min: [-reach - 1, -5, -reach - 1], max: [reach + 1, height + 3, reach + 1] },
-        anchorXZ: [centralLean[0] * height, centralLean[1] * height],
+        extras: { socket: { center: [0, 0], radius: round(socket.radius), floor: socket.floor } },
         tone: (x, y, z) => layerTone(y, x, z),
         variation: (x, y, z) => fbm3(x * 0.05, y * 0.05, z * 0.05, { octaves: 2, seed: seed + 21 }),
     };
@@ -119,7 +138,7 @@ export function boulderRecipe(seed) {
 /**
  * La malla de una receta con sus datos por vértice. `cell` es el tamaño del detalle en metros. Devuelve las posiciones,
  * normales, índices, los datos en bytes (RGBA: oclusión, estrato, variación, 255) y lo que el juego necesita saber:
- * `footprint` (el radio que ocupa a ras de suelo) y, si la receta tiene `anchorXZ`, `anchor` (la cima donde va el cristal).
+ * `footprint` (el radio que ocupa a ras de suelo), `height` y los `extras` de la receta (el encaje del cristal).
  */
 export function buildRock(recipe, cell, { occlusionRays = 32 } = {}) {
     const { density, bounds } = recipe;
@@ -146,14 +165,7 @@ export function buildRock(recipe, cell, { occlusionRays = 32 } = {}) {
         if (y > 0) footprint = Math.max(footprint, Math.hypot(x, z));
     }
 
-    const extras = { footprint: round(footprint) };
-    if (recipe.anchorXZ) {
-        // La cima de la columna central: se baja desde arriba por su eje hasta encontrar la roca.
-        const [ax, az] = recipe.anchorXZ;
-        let y = bounds.max[1];
-        while (y > 0 && density(ax, y, az) > 0) y -= cell * 0.25;
-        extras.anchor = [round(ax), round(y), round(az)];
-    }
+    const extras = { footprint: round(footprint), ...recipe.extras };
     let top = 0;
     for (let v = 1; v < positions.length; v += 3) top = Math.max(top, positions[v]);
     extras.height = round(top);

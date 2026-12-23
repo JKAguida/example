@@ -53,15 +53,24 @@ console.log('== agujas ==');
     const recipe = spireRecipe(1101);
     check('misma semilla, misma aguja', recipe.density(1.2, 7.3, -0.4) === spireRecipe(1101).density(1.2, 7.3, -0.4));
     check('  otra semilla, otra aguja', recipe.density(1.2, 7.3, -0.4) !== spireRecipe(2202).density(1.2, 7.3, -0.4));
-    check('  roca en el centro, aire fuera de la caja',
-        recipe.density(0, 5, 0) < 0 && recipe.density(recipe.bounds.max[0], 5, 0) > 0 && recipe.density(0, recipe.bounds.max[1], 0) > 0);
-    const rock = buildRock(recipe, 0.9, { occlusionRays: 12 }); // basta y va rápido; el generador usa 0,45 m
-    const { anchor, footprint, height } = rock.extras;
+    check('  aire fuera de la caja', recipe.density(recipe.bounds.max[0], 5, 0) > 0 && recipe.density(0, recipe.bounds.max[1], 0) > 0);
+    const rock = buildRock(recipe, 0.9, { occlusionRays: 12 }); // basta y va rápido; el generador usa 0,5 m
+    const { socket, footprint, height } = rock.extras;
     check('malla con vértices y triángulos', rock.positions.length > 0 && rock.indices.length % 3 === 0);
-    check('  el cristal va en la cima: sobre la roca y cerca de lo más alto',
-        Math.abs(recipe.density(...anchor)) < 0.9 && recipe.density(anchor[0], anchor[1] - 1, anchor[2]) < 0 && anchor[1] > height * 0.8,
+    check('  el encaje del cristal, en el eje y con su radio', socket && socket.center.join() === '0,0' && socket.radius > 3 && socket.floor > 0,
         JSON.stringify(rock.extras));
-    check('  ocupa a ras de suelo menos que su caja', footprint > 3 && footprint < recipe.bounds.max[0]);
+    const inHole = [0.3, 0.6, 0.9].flatMap((share) => [socket.floor + 1, height * 0.5, height * 0.9]
+        .map((y) => recipe.density(socket.radius * share, y, socket.radius * share * 0.3)));
+    check('  el hueco está vacío por encima de su suelo (la roca no atraviesa el cristal)', inHole.every((d) => d > 0));
+    check('  y por debajo del suelo hay roca', recipe.density(0, socket.floor - 0.5, 0) < 0);
+    const around = Array.from({ length: 8 }, (_, k) => k * Math.PI / 4).map((a) => {
+        // Por cada dirección, si a media altura del talud hay roca justo fuera del hueco.
+        for (let r = socket.radius + 0.3; r < socket.radius + 5; r += 0.3) if (recipe.density(Math.cos(a) * r, socket.floor + 2, Math.sin(a) * r) < 0) return true;
+        return false;
+    });
+    check('  las rocas lo rodean por todos lados', around.every(Boolean), around.join());
+    check('  hay columnas casi tan altas como la aguja junto al hueco', height > 25);
+    check('  ocupa a ras de suelo menos que su caja', footprint > 5 && footprint < recipe.bounds.max[0]);
     check('  datos por vértice: RGBA con alfa 255', rock.data.length === rock.positions.length / 3 * 4 && rock.data.every((v, i) => i % 4 !== 3 || v === 255));
     let buried = 0, buriedCount = 0, high = 0, highCount = 0;
     for (let v = 0; v < rock.positions.length / 3; v++) {
@@ -83,7 +92,7 @@ console.log('== piedras ==');
         check(`piedra ${seed}: de un metro, más o menos`, rock.extras.footprint > 0.6 && rock.extras.footprint < 1.5 && rock.extras.height > 0.4 && rock.extras.height < 2.2,
             JSON.stringify(rock.extras));
         check('  con una parte enterrada y otra fuera', minY < 0 && maxY > 0);
-        check('  sin cima para cristal', rock.extras.anchor === undefined);
+        check('  sin encaje de cristal', rock.extras.socket === undefined);
     }
 }
 
@@ -92,13 +101,13 @@ console.log('== lector .glb del juego ==');
     const positions = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]);
     const data = new Uint8Array([10, 20, 30, 255, 40, 50, 60, 255, 70, 80, 90, 255]);
     const glb = writeGlb({
-        meshes: [{ name: 'spire-0', material: 'roca', indices: [0, 1, 2], extras: { anchor: [0, 1, 0], footprint: 2 },
+        meshes: [{ name: 'spire-0', material: 'roca', indices: [0, 1, 2], extras: { socket: { center: [0, 0], radius: 3, floor: 1 }, footprint: 2 },
             attributes: { POSITION: { array: positions, type: 'VEC3' }, COLOR_0: { array: data, type: 'VEC4' } } }],
         materials: [{ name: 'roca' }],
     });
     const meshes = parseGlb(toArrayBuffer(glb));
     const piece = meshes['spire-0'];
-    check('cada malla por su nombre, con extras y material', piece && piece.extras.footprint === 2 && piece.extras.anchor[1] === 1 && piece.material === 'roca');
+    check('cada malla por su nombre, con extras y material', piece && piece.extras.footprint === 2 && piece.extras.socket.radius === 3 && piece.material === 'roca');
     check('  posiciones en Float32Array, intactas', piece.attributes.POSITION instanceof Float32Array && piece.attributes.POSITION.every((v, i) => v === positions[i]));
     check('  datos en bytes, intactos', piece.attributes.COLOR_0 instanceof Uint8Array && piece.attributes.COLOR_0.every((v, i) => v === data[i]));
     check('  índices de 16 bits', piece.indices instanceof Uint16Array && piece.indices.join() === '0,1,2');
@@ -122,8 +131,8 @@ console.log('== los modelos del repositorio ==');
     const read = (name) => parseGlb(toArrayBuffer(readFileSync(path.join(ROOT, 'frontend/Games/Valley/assets', name))));
     const spires = read('spires.glb');
     const boulders = read('boulders.glb');
-    check('spires.glb: cuatro agujas con su cima y su radio', Object.keys(spires).sort().join() === 'spire-0,spire-1,spire-2,spire-3'
-        && Object.values(spires).every((m) => m.extras.anchor?.length === 3 && m.extras.footprint > 0 && m.extras.height > 20));
+    check('spires.glb: cuatro agujas con su encaje y su radio', Object.keys(spires).sort().join() === 'spire-0,spire-1,spire-2,spire-3'
+        && Object.values(spires).every((m) => m.extras.socket?.radius > 0 && m.extras.footprint > 0 && m.extras.height > 20));
     check('boulders.glb: seis piedras con su radio', Object.keys(boulders).length === 6 && Object.values(boulders).every((m) => m.extras.footprint > 0));
     check('  todas con normales, datos y la ranura roca', [...Object.values(spires), ...Object.values(boulders)].every((m) =>
         m.material === 'roca' && m.attributes.NORMAL && m.attributes.COLOR_0 instanceof Uint8Array

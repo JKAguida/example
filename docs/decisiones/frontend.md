@@ -253,3 +253,18 @@ cambio de atmósfera, que queda para después.
     exacta de su shader. El plugin mezcla tres lecturas de la textura de roca según la normal y suma el relieve con la mezcla
     "UDN"
   - Resolución: 0,45 m en las agujas (unos 29 000 triángulos cada una) y 0,11 m en las piedras (unos 1 900). En total 2,5 MB
+- **El cristal nace entre las rocas, no encima (2026-12-23)**: lo vio el usuario comparando con su imagen. Las agujas son
+  ahora un anillo de columnas anchas (dos casi tan altas como la aguja) y un segundo anillo más bajo alrededor de un hueco
+  hexagonal con suelo de roca; el hueco se recorta al final de la densidad, sin ruido, para que la roca nunca atraviese el
+  cristal. El modelo marca su encaje (`extras.socket`: centro, radio y suelo) en vez de una cima. El cristal toma el radio del
+  encaje y mide entre 1,5 y 2,1 veces lo alto de la roca (el `crystalHeight` del reparto solo elige dentro de ese margen);
+  `crystalRadius` del reparto deja de usarse, como `rockHeight`
+  - **El talud puede pasar un 30 % del radio reservado**: con el racimo más ancho, encajar el talud en el radio del reparto
+    encogía las agujas. Los pinos guardan 5 m más, el río 4 m y las matas que quedan debajo del talud no se ven
+- **Cristales con punta biselada y chispas dentro (2026-12-23)**, pedido por el usuario junto con lo anterior: `crystals.js`
+  (sale de `spires.js`). La punta es un chaflán y una pirámide rematada por una cara pequeña, como un cuarzo. Un plugin del
+  material, en `CUSTOM_FRAGMENT_BEFORE_FOG` (todavía en espacio gamma), dibuja un degradado (color del cristal abajo, blanco
+  cálido arriba, más luz donde la cara mira a la cámara) y las chispas: seis puntos hacia dentro por la línea de vista, una
+  chispa posible por celda de 0,8 m, más abundantes abajo, que titilan. Como están a distintas profundidades, al moverse se
+  desplazan entre sí y parecen dentro. La altura dentro del cristal (0 a 1) llega como atributo propio por vértice
+  (`crystalHeight`), calculado tras fusionar las mallas

@@ -930,6 +930,20 @@ plano. Decisiones en `docs/decisiones/frontend.md`. Sin commit: lo revisa el usu
   las agujas son la mayor parte), y la página real con sesión (falta la `016`)
 - **Visto, sin tocar**: de cerca, la textura de roca dibuja vetas sinuosas en las caras que miran arriba
 
+## El cristal entre las rocas, con punta biselada y chispas dentro — escrito el 2026-12-23
+
+Lo vio el usuario: los cristales estaban encima de la roca y en su imagen nacen entre ella. Decisiones en `docs/decisiones/frontend.md`.
+
+- **Hecho**: receta de aguja en anillo con hueco y encaje (`rocks.js`, `extras.socket`); `crystals.js` nuevo (forma biselada, plugin
+  de degradado y chispas, brillo y chispas de fuera, que salen de `spires.js`); `spires.js` coloca el cristal en el encaje. Las
+  agujas a 0,5 m: 164 000 triángulos, 3,2 MB, 17 s de generación
+- **Probado**: `valley-rocks.test.mjs` (42 comprobaciones; las de la cima pasan a ser del encaje: hueco vacío por encima de su suelo,
+  roca debajo y alrededor en ocho direcciones). Se comprobó que el test del hueco falla si se quita el recorte. `composer
+  test-frontend` (25 archivos) y PHPStan en verde. Con Playwright a 1280 × 720 y 390 × 844: sin errores ni avisos, 60 fps estables
+  (una primera medida de 34 en el móvil era el arranque), el cristal entre columnas de cerca y de lejos, con chispas y degradado
+- **Sin probar**: el rendimiento en un móvil real (el plugin de chispas hace seis lecturas por píxel del cristal) y la página real
+  con sesión (falta la `016`)
+
 ---
 
 ## Excepciones al modo de trabajo
