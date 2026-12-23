@@ -182,3 +182,35 @@ pícara en tercera persona con Havok y teclado y ratón; 3, la primera persona; 
   `vegetation`, `palette`) se prueban en el navegador. El valle sale de una semilla fija: es siempre el mismo
 - **Sin `adaptToDeviceRatio`** en el motor del valle: en pantallas densas dibuja a resolución CSS, que basta para un paisaje y ahorra
   mucho en el móvil. El agua dibuja la escena dos veces más (reflejo y refracción a 512 px): es lo más caro
+
+## Que el valle no se vea liso: texturas, sombras, postproceso y pasto (2026-12-23)
+
+El usuario vio el terreno "muy liso" (un color por vértice cada 2 m y sin sombras). Se explicaron las técnicas (texturas de detalle,
+mapas de normales, sombras, geometría de pasto) y decidió:
+
+- **Texturas generadas en código**, no fotos CC0 (fotográficas, chocan con el low-poly) ni la librería de texturas procedurales de
+  Babylon (otra dependencia, con un pasto genérico). `detail-textures.js` (puro, con tests) calcula pasto, roca y arena que se repiten
+  sin costuras, cada una con una **máscara de luminosidad** (gris alrededor de `DETAIL_MEAN`, que multiplica el color de los vértices:
+  no es un color nuevo, y el material compensa con `1 / DETAIL_MEAN`) y un **mapa de normales**. Las ondas del agua usan ya el mismo
+  `normalPixels`. `noise.js` admite un periodo distinto por eje (`periodY`) para las vetas del pasto
+- **El terreno pasa a `TerrainMaterial`** (librería de materiales). Su mapa de mezcla (`terrain-mix.js`, puro, 512 px, 0,8 m por
+  píxel) sigue las reglas de los colores por vértice: roca en lo empinado y arena en el lecho y la orilla. Cómo lo lee el material
+  (leído en su shader): el rojo multiplica el pasto, el verde lo cambia por roca y el azul por arena, así que el rojo va siempre a 255.
+  La fila 0 del mapa es el norte: comprobado en el navegador con un mapa de prueba. Las agujas y las piedras llevan la textura de roca
+- **Sombras del sol**: `CascadedShadowGenerator` (`shadows.js`); proyectan el terreno, las agujas, los pinos y las piedras, no los
+  cristales (translúcidos). `darkness` 0,35: la luz del cielo rellena las sombras
+- **Postproceso** (`postprocess.js`, `DefaultRenderingPipeline`): bloom, algo de contraste, grano y viñeta del color `--valle-suelo-luz`.
+  **Sin mapeo de tonos**, aunque el plan decía ACES: con ACES y con el neutro de Khronos se apagaban el naranja del cielo y el
+  resplandor del sol; se comparó con capturas. Va atado a la cámara: el cambio de cámara de la entrega 3 tendrá que pasarle la nueva
+- **Con postproceso, todo material tiene que entregar su color en espacio lineal**: los de Babylon lo hacen solos cuando
+  `scene.imageProcessingConfiguration.applyByPostProcess` es true, y el pipeline lo devuelve a gamma. El shader propio del cielo no lo
+  hacía y quedaba lavado (pasaba dos veces a gamma); ahora convierte él mismo, mirando ese valor en cada fotograma. Se descartó poner
+  `fromLinearSpace = false` en el pipeline: arreglaba el cielo pero oscurecía y saturaba todo lo demás. Cualquier shader propio que se
+  añada tiene que hacer lo mismo
+- **Matas de pasto** alrededor de la cámara: `grass.js` (puro, con tests) las reparte por celdas de 8 m con una semilla por celda (la
+  misma celda da siempre las mismas, en cualquier orden) fuera del agua, de las laderas empinadas y de las agujas; `grass-field.js` las
+  dibuja con instancias finas y rehace la lista al cambiar de celda, encogiendo las del borde para que no se corten en un círculo. El
+  viento es un `MaterialPluginBase` del núcleo que inyecta un balanceo en el shader de vértices (`CUSTOM_VERTEX_UPDATE_WORLDPOS`)
+  proporcional a la altura dentro de la mata. Las briznas llevan la normal hacia arriba: se iluminan como el suelo
+- **`quality.js`** (puro): en el móvil (`engine.hostInformation.isMobile`), sombras de 1024 px y 2 cascadas en vez de 2048 y 3, FXAA en
+  vez de MSAA ×4, y pasto en 20 m con 60 candidatas por celda en vez de 32 m con 110

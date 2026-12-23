@@ -156,7 +156,8 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
 - **Despliegue en Apache: en curso desde el 2026-12-19.** Hecho: el front llama a `/api` en su mismo origen y desarrollo usa
   `router-dev.php`. Falta: la copia en `/var/www/my_app`, su `.env`, los permisos de la llave, las migraciones y activar el sitio
 - **El valle de cristales ("Juego", Babylon.js): entrega 1 de 4, el bioma, escrita el 2026-12-23** (reemplaza la página de prueba).
-  Faltan la pícara en tercera persona con Havok, la primera persona y el táctil. Falta verla con una sesión iniciada
+  Después, texturas generadas, sombras, postproceso y matas de pasto. Faltan la pícara en tercera persona con Havok, la primera
+  persona y el táctil. Falta verla con una sesión iniciada y medir el rendimiento en un móvil real
 - **Propuesto, sin aprobar**: la "doble progresión" en el dominio y sugerencias con una API de IA detrás de un
   puerto (choca con "sin API externa" de Training)
 
@@ -225,8 +226,9 @@ frontend/             Auth/{Register,Login,Me,...} + Training/{Exercises,Routine
                       + Planning/{Templates,Week,shared} (shared: actividades, formulario y
                         detalle de actividad y colocación de bloques; la paleta, en shared/app.css)
                       + shared/{api,toast,error-message,form-validations,logout,link-token,uuidv7,time-zone,name-search}
-                      + Games/Valley (el valle de cristales: módulos puros noise, river, terrain y layout
-                        + piezas de Babylon) + lib/{babylon,havok} (Babylon.js, materiales, cargador glTF y Havok, copiados)
+                      + Games/Valley (el valle de cristales: módulos puros noise, river, terrain, layout, detail-textures,
+                        terrain-mix, grass y quality + piezas de Babylon) + lib/{babylon,havok} (Babylon.js, materiales,
+                        cargador glTF y Havok, copiados)
 tests/frontend/       tests del front en Node (run.mjs + un .test.mjs por pieza)
 ```
 

@@ -14,16 +14,16 @@ export function hash2(ix, iy, seed) {
 
 /**
  * Ruido de valor en (x, y), en [0, 1). Interpola los valores de las cuatro esquinas de la celda con una curva suave, para
- * que no se noten las aristas de la rejilla. Con `period` se repite cada `period` unidades en los dos ejes: sirve para
- * una textura que se repite sin costuras.
+ * que no se noten las aristas de la rejilla. Con `period` se repite cada `period` unidades en x y cada `periodY` en y (por
+ * defecto, el mismo): sirve para una textura que se repite sin costuras, también con vetas alargadas en un eje.
  */
-export function valueNoise(x, y, seed = 0, period = 0) {
+export function valueNoise(x, y, seed = 0, period = 0, periodY = period) {
     const ix = Math.floor(x);
     const iy = Math.floor(y);
     const fx = x - ix;
     const fy = y - iy;
-    const wrap = (n) => (period > 0 ? ((n % period) + period) % period : n);
-    const x0 = wrap(ix), x1 = wrap(ix + 1), y0 = wrap(iy), y1 = wrap(iy + 1);
+    const wrap = (n, p) => (p > 0 ? ((n % p) + p) % p : n);
+    const x0 = wrap(ix, period), x1 = wrap(ix + 1, period), y0 = wrap(iy, periodY), y1 = wrap(iy + 1, periodY);
 
     const u = fx * fx * (3 - 2 * fx);
     const v = fy * fy * (3 - 2 * fy);
@@ -36,13 +36,13 @@ export function valueNoise(x, y, seed = 0, period = 0) {
  * Varias capas de ruido, cada una con el doble de detalle y la mitad de fuerza (fBm): colinas grandes con ondulaciones
  * pequeñas encima. Devuelve un valor en [0, 1).
  */
-export function fbm(x, y, { octaves = 4, seed = 0, period = 0 } = {}) {
+export function fbm(x, y, { octaves = 4, seed = 0, period = 0, periodY = period } = {}) {
     let sum = 0;
     let amplitude = 1;
     let total = 0;
     let frequency = 1;
     for (let i = 0; i < octaves; i++) {
-        sum += amplitude * valueNoise(x * frequency, y * frequency, seed + i * 101, period * frequency);
+        sum += amplitude * valueNoise(x * frequency, y * frequency, seed + i * 101, period * frequency, periodY * frequency);
         total += amplitude;
         amplitude *= 0.5;
         frequency *= 2;

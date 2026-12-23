@@ -37,6 +37,7 @@ uniform vec3 colorSun;
 uniform vec3 colorCloud;
 uniform vec3 colorCloudShadow;
 uniform float time;
+uniform float linearOutput;
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 
@@ -82,6 +83,10 @@ void main(void) {
         color = mix(color, cloud, cover * 0.9);
     }
 
+    // Con postproceso (postprocess.js), Babylon espera que cada material entregue su color en espacio lineal y lo
+    // devuelve a gamma al final; los materiales de Babylon lo hacen solos y este shader tiene que hacerlo a mano. Sin
+    // esta conversión, el cielo pasaría dos veces a gamma y quedaría lavado.
+    if (linearOutput > 0.5) color = pow(color, vec3(2.2));
     gl_FragColor = vec4(color, 1.0);
 }
 `;
@@ -94,7 +99,7 @@ export function createSky(scene, palette, BABYLON) {
     const skyMaterial = new BABYLON.ShaderMaterial('sky-material', scene, { vertex: 'valleySky', fragment: 'valleySky' }, {
         attributes: ['position'],
         uniforms: ['worldViewProjection', 'sunDirection', 'colorBelow', 'colorHorizon', 'colorMiddle', 'colorTop',
-            'colorSun', 'colorCloud', 'colorCloudShadow', 'time'],
+            'colorSun', 'colorCloud', 'colorCloudShadow', 'time', 'linearOutput'],
     });
     skyMaterial.backFaceCulling = false; // se ve desde dentro de la caja
     skyMaterial.setVector3('sunDirection', sun);
@@ -110,6 +115,9 @@ export function createSky(scene, palette, BABYLON) {
     scene.onBeforeRenderObservable.add(() => {
         time += scene.getEngine().getDeltaTime() / 1000;
         skyMaterial.setFloat('time', time);
+        // applyByPostProcess es true cuando hay un pipeline con procesado de imagen: se mira en cada fotograma, así el
+        // cielo acierta tanto con postproceso como sin él.
+        skyMaterial.setFloat('linearOutput', scene.imageProcessingConfiguration.applyByPostProcess ? 1 : 0);
     });
 
     const sky = BABYLON.MeshBuilder.CreateBox('sky', { size: 1000 }, scene);

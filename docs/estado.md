@@ -874,6 +874,27 @@ controles, la excepción de colores y el cielo propio), en `docs/decisiones/fron
 - **Sin probar**: con una sesión iniciada en la página real (falta la `016`), en un móvil real (el agua es lo más caro) y el
   `virtualhost.conf` en un Apache (no hay uno aquí)
 
+## El valle sin aspecto liso: texturas, sombras, postproceso y pasto — escrito el 2026-12-23
+
+Pedido por el usuario ("el terreno y todo se ve muy liso"). Decisiones en `docs/decisiones/frontend.md`. Sin commit: lo revisa el usuario.
+
+- **Hecho**: módulos puros `detail-textures.js`, `terrain-mix.js`, `grass.js` y `quality.js`; piezas de Babylon `textures.js`,
+  `shadows.js`, `postprocess.js` y `grass-field.js` (con el plugin del viento); el terreno con `TerrainMaterial`, las agujas y las
+  piedras con textura de roca, el agua con el `normalPixels` compartido; `periodY` en `noise.js`; el cielo entrega color lineal con
+  postproceso
+- **Probado**: `composer test-frontend` (23 archivos; nuevos `valley-textures`, 31 comprobaciones, y `valley-grass`, 22: texturas sin
+  costura, gris medio, normales unitarias, pesos y orientación del mapa de mezcla, matas deterministas por celda, dentro de su celda y
+  fuera del agua, de las laderas y de las agujas, celdas cercanas, ajustes del móvil) y PHPStan en verde. Con Playwright a 1280 × 720 y
+  390 × 844: sin errores ni avisos en consola, unas 6150 matas en escritorio, 47 fps en el navegador de pruebas (sin tarjeta gráfica
+  real; antes del pasto, 60), sombras largas de agujas y pinos vistas desde el aire, el viento compilado en el shader (`VALLEY_WIND`) y
+  la orientación del mapa de mezcla con un mapa de prueba (mitad norte en arena negra)
+- **Arreglado al probar**: texturas demasiado marcadas (rayas de cebra en la roca, alfombra en el pasto); el cielo lavado con
+  postproceso (doble paso a gamma, ver Decisiones); ACES apagaba el atardecer (sin mapeo de tonos); pasto ralo (briznas más anchas, 7
+  por mata, más por celda)
+- **Sin probar**: el rendimiento en un móvil real (el agua, las sombras y el pasto juntos), el balanceo del viento a la vista (solo se
+  comprobó que el shader lo lleva) y la página real con sesión (falta la `016`)
+- **Visto, sin tocar**: el pasto del suelo se nota repetido cada 3 m cerca de la cámara cuando no hay matas encima (más allá de 32 m)
+
 ---
 
 ## Excepciones al modo de trabajo

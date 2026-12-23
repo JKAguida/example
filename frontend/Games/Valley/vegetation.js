@@ -2,7 +2,9 @@
  * Los pinos y las piedras sueltas. Cada uno se modela una vez y se repite con instancias "finas" (thin instances): una sola
  * malla y una matriz por copia, así cientos de pinos cuestan un único dibujo.
  */
+import { DETAIL_MEAN } from './detail-textures.js';
 import { valueNoise } from './noise.js';
+import { detailTexture } from './textures.js';
 
 export function createVegetation(scene, palette, { treeList, boulderList }, BABYLON) {
     const pine = pineMesh(scene, palette, BABYLON);
@@ -64,7 +66,13 @@ function boulderMesh(scene, palette, BABYLON) {
     BABYLON.VertexData.ComputeNormals(positions, boulder.getIndices(), normals);
     boulder.updateVerticesData(BABYLON.VertexBuffer.NormalKind, normals);
     paint(boulder, palette.roca, BABYLON);
-    boulder.material = vertexColorMaterial('boulder-material', scene, BABYLON);
+    const material = vertexColorMaterial('boulder-material', scene, BABYLON);
+    const rockDetail = detailTexture('rock', scene, BABYLON, { uScale: 2 });
+    material.diffuseTexture = rockDetail.luminance;
+    material.bumpTexture = rockDetail.normal;
+    const compensation = 1 / DETAIL_MEAN; // la máscara de gris oscurece: se compensa
+    material.diffuseColor = new BABYLON.Color3(compensation, compensation, compensation);
+    boulder.material = material;
     return boulder;
 }
 

@@ -1,9 +1,17 @@
 /**
- * La malla del terreno: una rejilla de WORLD.size de lado cuyas alturas salen de heightAt (terrain.js) y cuyos colores van
- * por vértice: lecho bajo el agua, verde en la orilla, roca en lo empinado y pasto dorado con manchas de luz y de sombra.
+ * La malla del terreno: una rejilla de WORLD.size de lado cuyas alturas salen de heightAt (terrain.js). El color grande va
+ * por vértice (lecho bajo el agua, verde en la orilla, roca en lo empinado y pasto dorado con manchas de luz y de sombra);
+ * el detalle fino lo ponen tres texturas generadas en código (pasto, roca y arena) que TerrainMaterial mezcla según el
+ * mapa de terrain-mix.js, con su relieve.
  */
+import { DETAIL_MEAN } from './detail-textures.js';
 import { fbm, lerp, smoothstep } from './noise.js';
+import { MIX_SIZE, mixMapPixels } from './terrain-mix.js';
 import { WORLD, heightAt } from './terrain.js';
+import { detailTexture, textureFromPixels } from './textures.js';
+
+/** Cada cuántos metros se repite cada textura de detalle sobre el suelo. */
+const TILE_METERS = { grass: 3, rock: 6, sand: 2.5 };
 
 /** Una celda cada 2 m: 40 401 vértices, suficiente para las colinas y barato en el móvil. */
 const SUBDIVISIONS = 200;
@@ -28,12 +36,29 @@ export function createTerrainMesh(scene, palette, BABYLON) {
     // Las alturas cambian la caja que lo envuelve: sin esto, Babylon lo daría por fuera de la vista desde las colinas.
     ground.refreshBoundingInfo();
 
-    const material = new BABYLON.StandardMaterial('terrain-material', scene);
-    material.diffuseColor = new BABYLON.Color3(1, 1, 1); // el color lo ponen los vértices
-    material.specularColor = new BABYLON.Color3(0, 0, 0); // el pasto no brilla
-    ground.material = material;
+    ground.material = terrainMaterial(scene, BABYLON);
     ground.freezeWorldMatrix();
     return ground;
+}
+
+/**
+ * TerrainMaterial: el rojo del mapa de mezcla multiplica el pasto, el verde lo cambia por roca y el azul por arena (ver
+ * terrain-mix.js). Las texturas son máscaras de gris alrededor de DETAIL_MEAN que multiplican el color de los vértices;
+ * diffuseColor lo compensa para que el conjunto no se oscurezca.
+ */
+function terrainMaterial(scene, BABYLON) {
+    const material = new BABYLON.TerrainMaterial('terrain-material', scene);
+    material.mixTexture = textureFromPixels('terrain-mix', mixMapPixels(), MIX_SIZE, scene, BABYLON, { repeat: false });
+    const layers = [['grass', 1], ['rock', 2], ['sand', 3]];
+    for (const [kind, slot] of layers) {
+        const { luminance, normal } = detailTexture(kind, scene, BABYLON, { uScale: WORLD.size / TILE_METERS[kind] });
+        material[`diffuseTexture${slot}`] = luminance;
+        material[`bumpTexture${slot}`] = normal;
+    }
+    const compensation = 1 / DETAIL_MEAN;
+    material.diffuseColor = new BABYLON.Color3(compensation, compensation, compensation);
+    material.specularColor = new BABYLON.Color3(0, 0, 0); // el pasto no brilla
+    return material;
 }
 
 /** Cuatro números (RGBA) por vértice, a partir de su altura, su inclinación (normal.y) y dos ruidos para las manchas. */

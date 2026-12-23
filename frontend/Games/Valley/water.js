@@ -3,8 +3,10 @@
  * el cauce, así que solo se ve donde está el río. Usa WaterMaterial (librería de materiales de Babylon), que refleja y
  * deja ver el fondo, con un mapa de ondas generado aquí mismo con el ruido del valle (sin descargar ninguna imagen).
  */
+import { normalPixels } from './detail-textures.js';
 import { fbm } from './noise.js';
 import { WORLD } from './terrain.js';
+import { textureFromPixels } from './textures.js';
 
 /** Resolución de las texturas de reflejo y refracción: el agua dibuja la escena dos veces más, a este tamaño. */
 const RENDER_TARGET_SIZE = 512;
@@ -32,34 +34,18 @@ export function createWater(scene, palette, BABYLON, { reflected = [] } = {}) {
 }
 
 /**
- * Un mapa de normales de 256 × 256 que se repite sin costuras: cada píxel guarda hacia dónde se inclina la superficie del
- * agua en ese punto, calculado a partir de un ruido periódico. No es un color de la paleta: son direcciones codificadas en
- * RGB, como en cualquier mapa de normales.
+ * Un mapa de normales de 256 × 256 que se repite sin costuras, calculado a partir de un ruido periódico con las mismas
+ * funciones que las texturas de detalle (detail-textures.js). No es un color de la paleta: son direcciones codificadas
+ * en RGB, como en cualquier mapa de normales.
  */
 function waveNormalMap(scene, BABYLON) {
     const size = 256;
     const period = 8; // celdas de ruido por lado: con periodo, el borde derecho empalma con el izquierdo
-    const height = (px, py) => fbm((px / size) * period, (py / size) * period, { octaves: 3, seed: WORLD.seed + 21, period });
-
-    const texture = new BABYLON.DynamicTexture('water-waves', { width: size, height: size }, scene, true);
-    const context = texture.getContext();
-    const image = context.createImageData(size, size);
-    const strength = 6;
+    const heights = new Float32Array(size * size);
     for (let py = 0; py < size; py++) {
         for (let px = 0; px < size; px++) {
-            const dx = (height((px + 1) % size, py) - height((px - 1 + size) % size, py)) * strength;
-            const dy = (height(px, (py + 1) % size) - height(px, (py - 1 + size) % size)) * strength;
-            const length = Math.hypot(dx, dy, 1);
-            const o = (py * size + px) * 4;
-            image.data[o] = ((-dx / length) * 0.5 + 0.5) * 255;
-            image.data[o + 1] = ((-dy / length) * 0.5 + 0.5) * 255;
-            image.data[o + 2] = ((1 / length) * 0.5 + 0.5) * 255;
-            image.data[o + 3] = 255;
+            heights[py * size + px] = fbm((px / size) * period, (py / size) * period, { octaves: 3, seed: WORLD.seed + 21, period });
         }
     }
-    context.putImageData(image, 0, 0);
-    texture.update();
-    texture.wrapU = BABYLON.Texture.WRAP_ADDRESSMODE;
-    texture.wrapV = BABYLON.Texture.WRAP_ADDRESSMODE;
-    return texture;
+    return textureFromPixels('water-waves', normalPixels(heights, size, 6), size, scene, BABYLON);
 }

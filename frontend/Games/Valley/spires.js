@@ -3,8 +3,10 @@
  * brilla saliendo del más alto. Todas las rocas van en una sola malla y todos los cristales en otra (dos dibujos en vez de
  * doce). El brillo lo da un GlowLayer que solo afecta a los cristales, y unas chispas suben a su alrededor.
  */
+import { DETAIL_MEAN } from './detail-textures.js';
 import { seededRandom, valueNoise } from './noise.js';
 import { heightAt } from './terrain.js';
+import { detailTexture } from './textures.js';
 
 export function createSpires(scene, palette, spireList, BABYLON) {
     const rockParts = [];
@@ -69,7 +71,11 @@ export function createSpires(scene, palette, spireList, BABYLON) {
     roughen(rocks, BABYLON);
     rocks.convertToFlatShadedMesh(); // caras planas: la roca se ve tallada, low-poly
     const rockMaterial = new BABYLON.StandardMaterial('rock-material', scene);
-    rockMaterial.diffuseColor = palette.roca;
+    // La textura de roca da 2 vueltas al pilar y se repite 2 veces a lo alto: los estratos quedan horizontales.
+    const rockDetail = detailTexture('rock', scene, BABYLON, { uScale: 2, vScale: 2 });
+    rockMaterial.diffuseTexture = rockDetail.luminance;
+    rockMaterial.bumpTexture = rockDetail.normal;
+    rockMaterial.diffuseColor = palette.roca.scale(1 / DETAIL_MEAN); // compensa el gris medio de la máscara
     rockMaterial.specularColor = palette.rocaOscura.scale(0.15);
     rocks.material = rockMaterial;
     rocks.freezeWorldMatrix();

@@ -1,8 +1,8 @@
 /**
- * Arma el valle completo en un lienzo: cielo y luces, terreno, río, agujas con cristales, pinos y piedras, y una cámara
- * provisional para recorrerlo (en la entrega 2 la reemplaza el jugador). No sabe nada de la sesión ni de la API: recibe el
- * lienzo y devuelve el motor y la escena, como scene.js en la página de prueba. Usa la global BABYLON (babylon.js) y los
- * materiales de babylonjs.materials.min.js, que valley.html carga antes.
+ * Arma el valle completo en un lienzo: cielo y luces, terreno, río, agujas con cristales, pinos, piedras y pasto, sombras
+ * del sol y el acabado de la imagen, y una cámara provisional para recorrerlo (en la entrega 2 la reemplaza el jugador).
+ * No sabe nada de la sesión ni de la API: recibe el lienzo y devuelve el motor y la escena. Usa la global BABYLON
+ * (babylon.js) y los materiales de babylonjs.materials.min.js, que valley.html carga antes.
  */
 import { valleyPalette } from './palette.js';
 import { createSky } from './sky.js';
@@ -10,6 +10,10 @@ import { createTerrainMesh } from './terrain-mesh.js';
 import { createWater } from './water.js';
 import { createSpires } from './spires.js';
 import { createVegetation } from './vegetation.js';
+import { createShadows } from './shadows.js';
+import { createPostProcess } from './postprocess.js';
+import { createGrassField } from './grass-field.js';
+import { qualityFor } from './quality.js';
 import { boulders, spawnPoint, spires, trees } from './layout.js';
 import { WORLD, heightAt } from './terrain.js';
 
@@ -25,7 +29,8 @@ export function createWorld(canvas) {
     scene.skipPointerMovePicking = true; // nada en el valle se selecciona con el ratón
 
     const palette = valleyPalette(BABYLON);
-    const { sky } = createSky(scene, palette, BABYLON);
+    const quality = qualityFor({ isMobile: Boolean(engine.hostInformation?.isMobile) });
+    const { sky, sunLight } = createSky(scene, palette, BABYLON);
     const terrain = createTerrainMesh(scene, palette, BABYLON);
 
     const spireList = spires();
@@ -36,8 +41,14 @@ export function createWorld(canvas) {
     }, BABYLON);
 
     createWater(scene, palette, BABYLON, { reflected: [sky, terrain, rocks, crystals, pine, boulder] });
+    createShadows(scene, sunLight, {
+        casters: [terrain, rocks, pine, boulder],
+        receivers: [terrain, rocks, pine, boulder],
+    }, quality, BABYLON);
 
     const camera = provisionalCamera(scene, canvas, BABYLON);
+    createGrassField(scene, camera, palette, { spireList, quality }, BABYLON);
+    createPostProcess(scene, camera, palette, quality, BABYLON);
 
     engine.runRenderLoop(() => scene.render());
     return { engine, scene, camera };
