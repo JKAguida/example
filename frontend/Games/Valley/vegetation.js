@@ -1,24 +1,31 @@
 /**
  * Los pinos y las piedras sueltas. Cada uno se modela una vez y se repite con instancias "finas" (thin instances): una sola
- * malla y una matriz por copia, así cientos de pinos cuestan un único dibujo.
+ * malla y una matriz por copia, así cientos de pinos cuestan un único dibujo. Las piedras son modelos generados
+ * (assets/boulders.glb, de tools/valley-assets/): seis variantes, un dibujo por variante.
  */
-import { DETAIL_MEAN } from './detail-textures.js';
-import { valueNoise } from './noise.js';
-import { detailTexture } from './textures.js';
+import { placeRocks, rockMaterial, rockMesh } from './rock-models.js';
 
-export function createVegetation(scene, palette, { treeList, boulderList }, BABYLON) {
+/** boulderModels: las piezas de boulders.glb (parseGlb). */
+export function createVegetation(scene, palette, { treeList, boulderList, boulderModels }, BABYLON) {
     const pine = pineMesh(scene, palette, BABYLON);
     placeInstances(pine, treeList.map((t) => ({
         x: t.x, y: t.y - 0.2, z: t.z, scale: [t.scale, t.scale, t.scale], rotation: t.rotation,
     })), BABYLON);
 
-    const boulder = boulderMesh(scene, palette, BABYLON);
-    placeInstances(boulder, boulderList.map((b) => ({
-        // Medio hundida: asoma del suelo o del agua en vez de posarse encima.
-        x: b.x, y: b.y - b.size * b.stretch * 0.35, z: b.z, scale: [b.size, b.size * b.stretch, b.size * 1.1], rotation: b.rotation,
-    })), BABYLON);
+    // Escala uniforme: con una deformada, la luz de las caras saldría torcida. La variedad de formas la dan las variantes.
+    const variants = Object.keys(boulderModels).sort();
+    const material = rockMaterial('boulder-material', scene, BABYLON, { tileSize: 1.6 });
+    const boulders = [];
+    variants.forEach((name, variant) => {
+        const mine = boulderList.filter((_, index) => index % variants.length === variant);
+        if (mine.length === 0) return;
+        const mesh = rockMesh(name, boulderModels[name], palette, material, scene, BABYLON);
+        // El modelo ya trae su parte enterrada bajo y = 0; se hunde algo más por si el suelo baja hacia un lado.
+        placeRocks(mesh, mine.map((b) => ({ x: b.x, y: b.y - b.size * 0.15, z: b.z, scale: b.size, rotation: b.rotation })), BABYLON);
+        boulders.push(mesh);
+    });
 
-    return { pine, boulder };
+    return { pine, boulders };
 }
 
 /** Un pino low-poly: tronco y tres conos de copa, cada parte con su color en los vértices, y caras planas. */
@@ -48,32 +55,6 @@ function pineMesh(scene, palette, BABYLON) {
     pine.convertToFlatShadedMesh();
     pine.material = vertexColorMaterial('pine-material', scene, BABYLON);
     return pine;
-}
-
-/** Una piedra: un icosaedro facetado, deformado con ruido para que cada cara tenga su inclinación. */
-function boulderMesh(scene, palette, BABYLON) {
-    const boulder = BABYLON.MeshBuilder.CreateIcoSphere('boulders', { radius: 1, subdivisions: 1, flat: true, updatable: true }, scene);
-    const positions = boulder.getVerticesData(BABYLON.VertexBuffer.PositionKind);
-    for (let i = 0; i < positions.length; i += 3) {
-        // Depende solo de la posición: los vértices repetidos de caras vecinas se mueven igual y no se abren grietas.
-        const k = 0.75 + valueNoise(positions[i] * 2 + 3, positions[i + 2] * 2 + positions[i + 1] * 1.7) * 0.5;
-        positions[i] *= k;
-        positions[i + 1] *= k;
-        positions[i + 2] *= k;
-    }
-    boulder.updateVerticesData(BABYLON.VertexBuffer.PositionKind, positions);
-    const normals = [];
-    BABYLON.VertexData.ComputeNormals(positions, boulder.getIndices(), normals);
-    boulder.updateVerticesData(BABYLON.VertexBuffer.NormalKind, normals);
-    paint(boulder, palette.roca, BABYLON);
-    const material = vertexColorMaterial('boulder-material', scene, BABYLON);
-    const rockDetail = detailTexture('rock', scene, BABYLON, { uScale: 2 });
-    material.diffuseTexture = rockDetail.luminance;
-    material.bumpTexture = rockDetail.normal;
-    const compensation = 1 / DETAIL_MEAN; // la máscara de gris oscurece: se compensa
-    material.diffuseColor = new BABYLON.Color3(compensation, compensation, compensation);
-    boulder.material = material;
-    return boulder;
 }
 
 /** Pone una copia de la malla en cada sitio, con su escala y su giro, y recalcula la caja que envuelve a todas. */

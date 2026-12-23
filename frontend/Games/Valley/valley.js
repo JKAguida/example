@@ -25,7 +25,16 @@ async function init() {
         return;
     }
 
-    const { engine, scene } = createWorld(canvas);
+    let world;
+    try {
+        world = await createWorld(canvas);
+    } catch (error) {
+        // Lo más probable: no llegaron los modelos de las rocas (assets/*.glb).
+        console.error(error);
+        status.textContent = 'No se pudo cargar el valle. Intenta de nuevo más tarde.';
+        return;
+    }
+    const { engine, scene } = world;
     // El lienzo cambia de tamaño con la ventana (y al girar el móvil): el motor ajusta su resolución.
     window.addEventListener('resize', () => engine.resize());
     // El aviso se quita cuando los shaders (cielo, agua, brillo) están compilados y se ve el valle entero.

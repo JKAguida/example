@@ -2,7 +2,8 @@
  * Arma el valle completo en un lienzo: cielo y luces, terreno, río, agujas con cristales, pinos, piedras y pasto, sombras
  * del sol y el acabado de la imagen, y una cámara provisional para recorrerlo (en la entrega 2 la reemplaza el jugador).
  * No sabe nada de la sesión ni de la API: recibe el lienzo y devuelve el motor y la escena. Usa la global BABYLON
- * (babylon.js) y los materiales de babylonjs.materials.min.js, que valley.html carga antes.
+ * (babylon.js) y los materiales de babylonjs.materials.min.js, que valley.html carga antes. Es asíncrono: las rocas son
+ * modelos generados (assets/*.glb) que se descargan mientras se arman el cielo y el terreno.
  */
 import { valleyPalette } from './palette.js';
 import { createSky } from './sky.js';
@@ -14,14 +15,19 @@ import { createShadows } from './shadows.js';
 import { createPostProcess } from './postprocess.js';
 import { createGrassField } from './grass-field.js';
 import { qualityFor } from './quality.js';
+import { loadGlb } from './rock-models.js';
 import { boulders, spawnPoint, spires, trees } from './layout.js';
 import { WORLD, heightAt } from './terrain.js';
 
 /** Altura de los ojos sobre el suelo, en metros. */
 const EYE_HEIGHT = 1.7;
 
-export function createWorld(canvas) {
+export async function createWorld(canvas) {
     const BABYLON = window.BABYLON;
+    const models = Promise.all([
+        loadGlb(new URL('./assets/spires.glb', import.meta.url)),
+        loadGlb(new URL('./assets/boulders.glb', import.meta.url)),
+    ]);
     // Con antialias; sin adaptToDeviceRatio: en pantallas muy densas dibuja a la resolución CSS, que basta para un
     // paisaje y ahorra mucho trabajo en el móvil.
     const engine = new BABYLON.Engine(canvas, true, {}, false);
@@ -33,18 +39,18 @@ export function createWorld(canvas) {
     const { sky, sunLight } = createSky(scene, palette, BABYLON);
     const terrain = createTerrainMesh(scene, palette, BABYLON);
 
+    const [spireModels, boulderModels] = await models;
     const spireList = spires();
-    const { rocks, crystals } = createSpires(scene, palette, spireList, BABYLON);
-    const { pine, boulder } = createVegetation(scene, palette, {
+    const { rocks, crystals } = createSpires(scene, palette, spireList, spireModels, BABYLON);
+    const { pine, boulders: boulderMeshes } = createVegetation(scene, palette, {
         treeList: trees({ spireList }),
         boulderList: boulders({ spireList }),
+        boulderModels,
     }, BABYLON);
 
-    createWater(scene, palette, BABYLON, { reflected: [sky, terrain, rocks, crystals, pine, boulder] });
-    createShadows(scene, sunLight, {
-        casters: [terrain, rocks, pine, boulder],
-        receivers: [terrain, rocks, pine, boulder],
-    }, quality, BABYLON);
+    const solids = [terrain, ...rocks, pine, ...boulderMeshes];
+    createWater(scene, palette, BABYLON, { reflected: [sky, ...solids, crystals] });
+    createShadows(scene, sunLight, { casters: solids, receivers: solids }, quality, BABYLON);
 
     const camera = provisionalCamera(scene, canvas, BABYLON);
     createGrassField(scene, camera, palette, { spireList, quality }, BABYLON);

@@ -911,6 +911,25 @@ plano. Decisiones en `docs/decisiones/frontend.md`. Sin commit: lo revisa el usu
   por vértice y la textura recortada llegan a Babylon, sin errores en consola
 - **Sin probar**: nada del juego cambia todavía
 
+## Generador de modelos del valle — paso 2 de 4 (las rocas), escrito el 2026-12-23
+
+- **Hecho**: en `tools/valley-assets/`, `sdf.js` (prismas, elipsoides, cortes, unión suave), `occlusion.js` (oclusión por vértice
+  contra la roca y el suelo), `rocks.js` (recetas de agujas y piedras) y `generate.mjs` (`composer valley-assets`), que escribe
+  `frontend/Games/Valley/assets/spires.glb` (2,3 MB) y `boulders.glb` (225 KB) en 7 s. En el juego, `glb-reader.js` y
+  `rock-colors.js` (puros), `rock-models.js` (mallas, plugin de detalle en tres ejes, instancias); `spires.js` y `vegetation.js` usan
+  los modelos; `world.js` pasa a ser asíncrono (descarga los dos .glb mientras arma el resto) y `valley.js` avisa si no llegan
+- **Probado**: `tests/frontend/valley-rocks.test.mjs` (38 comprobaciones: piezas de esculpir, oclusión en un pozo y a cielo abierto,
+  agujas deterministas con la cima sobre la roca y lo enterrado más ocluido, piedras de un metro con parte enterrada, el lector .glb,
+  los colores con la paleta y los .glb del repositorio). `composer test-frontend` (25 archivos) y PHPStan en verde. La regeneración
+  da los mismos bytes. `router-dev.php` sirve los .glb como `model/gltf-binary`. Con Playwright a 1280 × 720 y 390 × 844: sin errores
+  ni avisos, 57 fps (escritorio) y 59 (móvil) en el navegador de pruebas, listo en menos de medio segundo; agujas de cerca al sol y a
+  contraluz y una piedra en el río
+- **Arreglado al probar**: las caras de dentro (sentido de los triángulos); los rectángulos negros del `TriPlanarMaterial` (plugin
+  propio); agujas "derretidas" (menos erosión y más estrecha la unión de columnas); piedras con 4000 triángulos (bajadas a unos 1900)
+- **Sin probar**: el rendimiento en un móvil real (unos 2,7 millones de triángulos por fotograma contando sombras, reflejo y brillo;
+  las agujas son la mayor parte), y la página real con sesión (falta la `016`)
+- **Visto, sin tocar**: de cerca, la textura de roca dibuja vetas sinuosas en las caras que miran arriba
+
 ---
 
 ## Excepciones al modo de trabajo

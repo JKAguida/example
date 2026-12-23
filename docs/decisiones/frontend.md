@@ -234,3 +234,22 @@ cambio de atmósfera, que queda para después.
 - **Esculpir con surface nets** sobre funciones de densidad (negativa dentro), en vez de marching cubes: sin tablas de
   casos y con mallas más regulares
 - **El ruido 3D va en `noise.js`** del juego (`valueNoise3`, `fbm3`): generador y juego comparten el mismo ruido
+- **Paso 2, las rocas (2026-12-23)**: cuatro agujas (`spires.glb`) y seis piedras (`boulders.glb`). Las piedrecitas pasan al paso
+  4, donde se siembran, para no subir modelos que nada usa
+  - **Cada aguja usa una variante por turno** (con seis agujas salen las cuatro), girada y con **escala uniforme**
+    `radio del reparto / radio del modelo`: ocupa a ras de suelo justo lo que `layout.js` le reservó, y el pasto, los pinos y las
+    piedras siguen sin meterse en la roca. La altura sale del modelo, así que `rockHeight` y `pillars` de `layout.js` (y
+    `stretch` de las piedras) ya no se usan; se dejaron para no cambiar el reparto (cada campo consume un número del generador
+    con semilla). El cristal va en la cima que trae el modelo (`extras.anchor`)
+  - **Escala uniforme también en las piedras**: con una deformada, la luz de las caras sale torcida. La variedad la dan las
+    variantes
+  - **Lector `.glb` propio** (`glb-reader.js`, puro) en vez del cargador glTF de Babylon: el cargador cuelga las mallas de un
+    nodo con escala negativa (de mano derecha a izquierda) y eso complica las instancias finas y la posición del cristal. Los
+    números se leen tal cual (la roca sale reflejada, da igual) y se invierte el sentido de los triángulos: sin invertirlo
+    Babylon dibujaba las caras de dentro (comprobado en el navegador)
+  - **El detalle en los tres ejes lo hace un plugin propio sobre `StandardMaterial`** (`rock-models.js`), no el
+    `TriPlanarMaterial` de la librería: con él, las agujas daban píxeles inválidos que el bloom convertía en rectángulos negros
+    (sin bloom no se veían; con `StandardMaterial` desaparecían; sin el relieve ni el brillo seguían). No se llegó a la línea
+    exacta de su shader. El plugin mezcla tres lecturas de la textura de roca según la normal y suma el relieve con la mezcla
+    "UDN"
+  - Resolución: 0,45 m en las agujas (unos 29 000 triángulos cada una) y 0,11 m en las piedras (unos 1 900). En total 2,5 MB

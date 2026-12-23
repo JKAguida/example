@@ -32,6 +32,7 @@
     },
     "scripts": {
         "test": "phpunit",
-        "test-frontend": "node tests/frontend/run.mjs"
+        "test-frontend": "node tests/frontend/run.mjs",
+        "valley-assets": "node tools/valley-assets/generate.mjs"
     }
 }

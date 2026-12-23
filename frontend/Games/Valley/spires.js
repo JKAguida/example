@@ -1,84 +1,60 @@
 /**
- * Las agujas de roca con su cristal: cada aguja es un racimo de pilares de piedra facetados, con un cristal hexagonal que
- * brilla saliendo del más alto. Todas las rocas van en una sola malla y todos los cristales en otra (dos dibujos en vez de
- * doce). El brillo lo da un GlowLayer que solo afecta a los cristales, y unas chispas suben a su alrededor.
+ * Las agujas de roca con su cristal. La roca es un modelo generado (assets/spires.glb, de tools/valley-assets/): un
+ * racimo de columnas fundidas con estratos, grietas y un talud en la base. Hay cuatro variantes y cada aguja usa una,
+ * girada y a la escala que pide su radio; las copias de una variante son instancias finas (un dibujo por variante). El
+ * cristal hexagonal sale de la cima de la columna central, que el modelo trae marcada (`anchor`). El brillo lo da un
+ * GlowLayer que solo afecta a los cristales, y unas chispas suben a su alrededor.
  */
-import { DETAIL_MEAN } from './detail-textures.js';
-import { seededRandom, valueNoise } from './noise.js';
 import { heightAt } from './terrain.js';
-import { detailTexture } from './textures.js';
+import { placeRocks, rockMaterial, rockMesh } from './rock-models.js';
 
-export function createSpires(scene, palette, spireList, BABYLON) {
-    const rockParts = [];
+/** spireModels: las piezas de spires.glb (parseGlb). */
+export function createSpires(scene, palette, spireList, spireModels, BABYLON) {
+    const variants = Object.keys(spireModels).sort();
+    const material = rockMaterial('spire-rock-material', scene, BABYLON, { tileSize: 5 });
+    const rocks = [];
     const crystalParts = [];
     const crystalTops = [];
 
-    for (const spire of spireList) {
-        const random = seededRandom(spire.seed);
-        // La base se hunde un poco en el suelo, por si la ladera baja por un lado.
-        const baseY = Math.min(...[0, 1, 2, 3].map((k) => heightAt(
-            spire.x + Math.cos(k * Math.PI / 2) * spire.radius * 0.6,
-            spire.z + Math.sin(k * Math.PI / 2) * spire.radius * 0.6,
-        ))) - 2;
+    variants.forEach((name, variant) => {
+        // Las agujas se reparten las variantes por turno: con seis agujas, las cuatro salen y ninguna más de dos veces.
+        const mine = spireList.filter((_, index) => index % variants.length === variant);
+        if (mine.length === 0) return;
+        const model = spireModels[name];
+        const { footprint, anchor } = model.extras;
+        const mesh = rockMesh(name, model, palette, material, scene, BABYLON);
+        const matrices = placeRocks(mesh, mine.map((spire) => {
+            const scale = spire.radius / footprint; // ocupa a ras de suelo justo el radio que el reparto le reservó
+            // La base va a la altura más baja del suelo bajo la aguja: el talud del modelo, enterrado, tapa la ladera.
+            const ground = Math.min(...Array.from({ length: 8 }, (_, k) => heightAt(
+                spire.x + Math.cos(k * Math.PI / 4) * spire.radius * 0.85,
+                spire.z + Math.sin(k * Math.PI / 4) * spire.radius * 0.85,
+            )));
+            return { x: spire.x, y: ground - 0.5, z: spire.z, scale, rotation: spire.rotation };
+        }), BABYLON);
+        rocks.push(mesh);
 
-        let tallest = null;
-        for (let p = 0; p < spire.pillars; p++) {
-            // El primero es el central y el más alto; los demás, más bajos, alrededor.
-            const central = p === 0;
-            const angle = spire.rotation + (p / spire.pillars) * Math.PI * 2;
-            const distance = central ? 0 : spire.radius * (0.35 + random() * 0.35);
-            const height = spire.rockHeight * (central ? 1 : 0.35 + random() * 0.5);
-            const width = spire.radius * (central ? 0.9 : 0.45 + random() * 0.3);
-            const pillar = BABYLON.MeshBuilder.CreateCylinder(`rock-${p}`, {
-                height,
-                diameterBottom: width,
-                diameterTop: width * (0.25 + random() * 0.25),
-                tessellation: 6 + Math.floor(random() * 3),
-                subdivisions: 4,
+        mine.forEach((spire, i) => {
+            const top = BABYLON.Vector3.TransformCoordinates(new BABYLON.Vector3(...anchor), matrices[i]);
+            // Metido algo más de medio radio en la roca, para que parezca crecer de ella.
+            const crystalBase = top.y - spire.crystalRadius * 0.6;
+            const prism = BABYLON.MeshBuilder.CreateCylinder('crystal-body', {
+                height: spire.crystalHeight,
+                diameter: spire.crystalRadius * 2,
+                tessellation: 6,
             }, scene);
-            pillar.position.set(
-                spire.x + Math.cos(angle) * distance,
-                baseY + height / 2,
-                spire.z + Math.sin(angle) * distance,
-            );
-            pillar.rotation.y = random() * Math.PI;
-            pillar.rotation.z = central ? 0 : (random() - 0.5) * 0.18; // los de fuera, algo inclinados
-            rockParts.push(pillar);
-            if (central) tallest = { x: pillar.position.x, z: pillar.position.z, top: baseY + height, width };
-        }
-
-        // El cristal sale de la punta del pilar central, metido un tercio de su ancho para que parezca crecer de la roca.
-        const crystalBase = tallest.top - tallest.width * 0.35;
-        const prism = BABYLON.MeshBuilder.CreateCylinder('crystal-body', {
-            height: spire.crystalHeight,
-            diameter: spire.crystalRadius * 2,
-            tessellation: 6,
-        }, scene);
-        prism.position.set(tallest.x, crystalBase + spire.crystalHeight / 2, tallest.z);
-        const tip = BABYLON.MeshBuilder.CreateCylinder('crystal-tip', {
-            height: spire.crystalRadius * 2.4,
-            diameterTop: 0,
-            diameterBottom: spire.crystalRadius * 2,
-            tessellation: 6,
-        }, scene);
-        tip.position.set(tallest.x, crystalBase + spire.crystalHeight + spire.crystalRadius * 1.2, tallest.z);
-        crystalParts.push(prism, tip);
-        crystalTops.push({ x: tallest.x, z: tallest.z, base: crystalBase, height: spire.crystalHeight, radius: spire.crystalRadius });
-    }
-
-    const rocks = BABYLON.Mesh.MergeMeshes(rockParts, true, true);
-    rocks.name = 'spire-rocks';
-    roughen(rocks, BABYLON);
-    rocks.convertToFlatShadedMesh(); // caras planas: la roca se ve tallada, low-poly
-    const rockMaterial = new BABYLON.StandardMaterial('rock-material', scene);
-    // La textura de roca da 2 vueltas al pilar y se repite 2 veces a lo alto: los estratos quedan horizontales.
-    const rockDetail = detailTexture('rock', scene, BABYLON, { uScale: 2, vScale: 2 });
-    rockMaterial.diffuseTexture = rockDetail.luminance;
-    rockMaterial.bumpTexture = rockDetail.normal;
-    rockMaterial.diffuseColor = palette.roca.scale(1 / DETAIL_MEAN); // compensa el gris medio de la máscara
-    rockMaterial.specularColor = palette.rocaOscura.scale(0.15);
-    rocks.material = rockMaterial;
-    rocks.freezeWorldMatrix();
+            prism.position.set(top.x, crystalBase + spire.crystalHeight / 2, top.z);
+            const tip = BABYLON.MeshBuilder.CreateCylinder('crystal-tip', {
+                height: spire.crystalRadius * 2.4,
+                diameterTop: 0,
+                diameterBottom: spire.crystalRadius * 2,
+                tessellation: 6,
+            }, scene);
+            tip.position.set(top.x, crystalBase + spire.crystalHeight + spire.crystalRadius * 1.2, top.z);
+            crystalParts.push(prism, tip);
+            crystalTops.push({ x: top.x, z: top.z, base: crystalBase, height: spire.crystalHeight, radius: spire.crystalRadius });
+        });
+    });
 
     const crystals = BABYLON.Mesh.MergeMeshes(crystalParts, true, true);
     crystals.name = 'spire-crystals';
@@ -108,22 +84,6 @@ export function createSpires(scene, palette, spireList, BABYLON) {
     for (const top of crystalTops) sparkles(scene, palette, top, BABYLON);
 
     return { rocks, crystals };
-}
-
-/**
- * Desplaza cada vértice un poco según un ruido de su posición: la roca deja de parecer un cilindro. Como el desplazamiento
- * depende solo de la posición, los vértices repetidos de una costura se mueven igual y no se abren grietas.
- */
-function roughen(mesh, BABYLON) {
-    const positions = mesh.getVerticesData(BABYLON.VertexBuffer.PositionKind);
-    for (let i = 0; i < positions.length; i += 3) {
-        const x = positions[i], y = positions[i + 1], z = positions[i + 2];
-        positions[i] += (valueNoise(x * 0.4, y * 0.4 + 17) - 0.5) * 1.6;
-        positions[i + 2] += (valueNoise(z * 0.4 + 31, y * 0.4) - 0.5) * 1.6;
-        positions[i + 1] += (valueNoise(x * 0.3 + 5, z * 0.3) - 0.5) * 0.8;
-    }
-    mesh.updateVerticesData(BABYLON.VertexBuffer.PositionKind, positions);
-    mesh.refreshBoundingInfo();
 }
 
 /** Chispas que suben despacio alrededor de un cristal y se apagan: partículas aditivas del color del cristal. */
