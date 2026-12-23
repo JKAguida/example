@@ -3,7 +3,8 @@
  * oeste, detrás de las agujas, como en la imagen de referencia; la luz direccional sale del mismo punto que el sol que se
  * ve en el cielo.
  *
- * El cielo es un shader propio con el núcleo de Babylon (degradado, resplandor del sol y nubes de ruido), con los colores
+ * El cielo es un shader propio con el núcleo de Babylon (degradado, resplandor del sol, dos capas de nubes de ruido y las
+ * primeras estrellas), con los colores
  * --valle-* de valley.css. Se descartó SkyMaterial (librería de materiales): su modelo físico deja el cielo gris azulado
  * oscuro lejos del sol cuando el sol está bajo, y la imagen es un atardecer anaranjado (decidido por el usuario el
  * 2026-12-23, ver docs/decisiones/frontend.md).
@@ -36,6 +37,7 @@ uniform vec3 colorTop;
 uniform vec3 colorSun;
 uniform vec3 colorCloud;
 uniform vec3 colorCloudShadow;
+uniform vec3 colorStar;
 uniform float time;
 uniform float linearOutput;
 
@@ -47,6 +49,8 @@ float noise(vec2 p) {
     vec2 u = f * f * (3.0 - 2.0 * f);
     return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x), u.y);
 }
+
+float hash3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
 
 float fbm(vec2 p) {
     float sum = 0.0;
@@ -74,12 +78,34 @@ void main(void) {
     color += colorSun * (pow(toSun, 6.0) * 0.35 + pow(toSun, 60.0) * 0.5);
     color = mix(color, colorSun * 1.35, smoothstep(0.9992, 0.9996, toSun));
 
-    // Nubes: ruido proyectado sobre un techo plano (por eso se aplanan hacia el horizonte), que se mueve despacio.
     if (h > 0.0) {
+        // Las primeras estrellas: una posible por celda de una rejilla sobre la dirección, solo en el violeta de arriba
+        // y lejos del resplandor del sol, cada una con su brillo y su ritmo de titilar.
+        vec3 grid = d * 260.0;
+        vec3 cell = floor(grid);
+        float star = hash3(cell);
+        if (star > 0.993) {
+            float size = 1.0 - smoothstep(0.08, 0.3, length(fract(grid) - 0.5));
+            float twinkle = 0.65 + 0.35 * sin(time * (1.5 + fract(star * 977.0) * 3.0) + star * 4000.0);
+            float night = smoothstep(0.2, 0.6, h) * (1.0 - smoothstep(0.0, 0.5, toSun));
+            color += colorStar * size * twinkle * night * (0.5 + 1.0 * hash3(cell + 7.0));
+        }
+
+        // Nubes altas: velos estirados en una dirección, sobre un techo más alto (se aplanan menos hacia el horizonte),
+        // encendidos por el sol cerca de él y rosados lejos.
+        vec2 high = d.xz / (h + 0.05) * 0.5 + vec2(time * 0.0015, time * 0.0006);
+        float veil = fbm(vec2(high.x * 0.25 + high.y * 0.2, high.y * 5.0 - high.x * 0.6));
+        float veilCover = smoothstep(0.56, 0.8, veil) * smoothstep(0.03, 0.3, h) * (1.0 - smoothstep(0.75, 1.0, h));
+        vec3 veilColor = mix(colorCloudShadow, colorCloud, 0.6) + colorSun * pow(toSun, 3.0) * 0.6;
+        color = mix(color, veilColor, veilCover * 0.45);
+
+        // Nubes bajas: ruido proyectado sobre un techo plano (por eso se aplanan hacia el horizonte), que se mueve despacio.
         vec2 uv = d.xz / (h + 0.12) * 1.3 + vec2(time * 0.004, 0.0);
         float cover = smoothstep(0.44, 0.7, fbm(uv)) * smoothstep(0.0, 0.1, h) * (1.0 - smoothstep(0.55, 0.95, h));
         vec3 cloud = mix(colorCloudShadow, colorCloud, smoothstep(0.35, 0.8, fbm(uv * 1.7 + 0.35)));
         cloud += colorSun * pow(toSun, 4.0) * 0.35; // las que están cerca del sol, encendidas
+        // El borde fino de las nubes que tienen el sol detrás, plateado (donde la nube es delgada, pasa la luz).
+        cloud += colorSun * cover * (1.0 - cover) * 2.5 * pow(toSun, 10.0);
         color = mix(color, cloud, cover * 0.9);
     }
 
@@ -99,7 +125,7 @@ export function createSky(scene, palette, BABYLON) {
     const skyMaterial = new BABYLON.ShaderMaterial('sky-material', scene, { vertex: 'valleySky', fragment: 'valleySky' }, {
         attributes: ['position'],
         uniforms: ['worldViewProjection', 'sunDirection', 'colorBelow', 'colorHorizon', 'colorMiddle', 'colorTop',
-            'colorSun', 'colorCloud', 'colorCloudShadow', 'time', 'linearOutput'],
+            'colorSun', 'colorCloud', 'colorCloudShadow', 'colorStar', 'time', 'linearOutput'],
     });
     skyMaterial.backFaceCulling = false; // se ve desde dentro de la caja
     skyMaterial.setVector3('sunDirection', sun);
@@ -110,6 +136,7 @@ export function createSky(scene, palette, BABYLON) {
     skyMaterial.setColor3('colorSun', palette.sol);
     skyMaterial.setColor3('colorCloud', palette.nube);
     skyMaterial.setColor3('colorCloudShadow', palette.nubeSombra);
+    skyMaterial.setColor3('colorStar', palette.estrella);
 
     let time = 0;
     scene.onBeforeRenderObservable.add(() => {

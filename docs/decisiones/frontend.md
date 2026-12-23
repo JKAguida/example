@@ -301,3 +301,21 @@ cambio de atmósfera, que queda para después.
     una especie (con alguna mezclada); las piedrecitas, sobre todo en la orilla, al pie de las agujas y en las laderas
     empinadas, y alguna suelta. Se mecen con el viento del pasto (`createWindPlugin` pasa a exportarse). No proyectan sombras
   - `quality`: `flowersPerCell` y `pebblesPerCell` (40 y 24; en el móvil, 20 y 12), en el radio del pasto
+
+## Atmósfera del valle (desde el 2026-12-23)
+
+Lo que quedaba del plan "Atmósfera primero", aplazado hasta terminar el generador. Cuatro entregas, cada una revisada y con su commit
+antes de la siguiente: (1) más nubes y estrellas, (2) bruma por capas y sombras de nubes, (3) rayos de luz, (4) gradación de color.
+
+- **Entrega 1, el cielo (2026-12-23)**: en el mismo shader de `sky.js`, una capa alta de velos estirados en una dirección (sobre un
+  techo más alto que las nubes de siempre, encendidos por el sol cerca de él), el borde plateado de las nubes bajas que tienen el sol
+  detrás y las primeras estrellas: una posible por celda de una rejilla sobre la dirección, solo en el violeta de arriba y lejos del
+  resplandor del sol, con brillo y ritmo de titilar propios. Color nuevo `--valle-estrella` (crema muy claro), para no escribir el
+  color en el shader
+- **La bruma por capas y las sombras de nubes reemplazan el fragmento de niebla de Babylon** (`fogFragment` de
+  `Effect.IncludesShadersStore`), decidido por el usuario el 2026-12-23. Es el único punto que comparten todos los materiales,
+  `TerrainMaterial` incluido, que no acepta plugins. Precio aceptado: depende de un detalle interno de Babylon (fijo mientras no se
+  cambie la copia de `frontend/lib/`; al actualizarla, revisar que el fragmento siga existiendo) y la sombra de nube oscurece el color
+  final, no solo la luz del sol. Descartados: un postproceso con profundidad (otra pasada de toda la escena, unos 4 millones de
+  triángulos más, caro en el móvil) y pasar el terreno a `StandardMaterial` con un plugin propio de mezcla (rehacer el terreno, con
+  riesgo de cambiar cómo se ve)

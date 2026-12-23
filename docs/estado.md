@@ -985,6 +985,19 @@ Paso 3 del plan del generador, aprobado antes ("dale"). Decisiones en `docs/deci
   mismo código) y no sirven para comparar
 - **Sin probar**: un móvil real y la página real con sesión (falta la `016`)
 
+## Atmósfera del valle, entrega 1: nubes altas y estrellas — escrita el 2026-12-23
+
+Plan de cuatro entregas aprobado con la elección de cómo hacer la bruma (reemplazar la niebla de Babylon). Decisiones en
+`docs/decisiones/frontend.md`, sección "Atmósfera del valle".
+
+- **Hecho**: en `sky.js`, velos altos, borde plateado de las nubes con el sol detrás y estrellas que titilan; `--valle-estrella` en
+  `valley.css` y `palette.js`
+- **Probado**: con Playwright a 1280 × 720, sin errores de consola. Mirando al lado contrario del sol se ven las estrellas en el
+  violeta y los velos estirados; hacia el sol, los velos se encienden. Una primera versión dejaba las estrellas casi invisibles y los
+  velos como una bruma: se subió la densidad y el brillo de las estrellas y se estiraron los velos. `composer test-frontend` y PHPStan
+  en verde (el shader no tiene tests en Node)
+- **Sin probar**: un móvil real (son unas cuantas lecturas de ruido más por píxel del cielo) y la página real con sesión
+
 ---
 
 ## Excepciones al modo de trabajo

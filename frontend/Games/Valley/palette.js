@@ -6,7 +6,7 @@
 const NAMES = [
     'pasto', 'pasto-luz', 'pasto-sombra', 'pasto-verde', 'lecho', 'roca', 'roca-oscura', 'agua', 'cristal',
     'pino', 'pino-claro', 'tronco', 'flor', 'flor-clara', 'flor-centro', 'niebla', 'sol', 'cielo', 'suelo-luz',
-    'cielo-horizonte', 'cielo-medio', 'cielo-alto', 'nube', 'nube-sombra',
+    'cielo-horizonte', 'cielo-medio', 'cielo-alto', 'nube', 'nube-sombra', 'estrella',
 ];
 
 export function valleyPalette(BABYLON) {
