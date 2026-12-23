@@ -895,6 +895,22 @@ Pedido por el usuario ("el terreno y todo se ve muy liso"). Decisiones en `docs/
   comprobó que el shader lo lleva) y la página real con sesión (falta la `016`)
 - **Visto, sin tocar**: el pasto del suelo se nota repetido cada 3 m cerca de la cámara cuando no hay matas encima (más allá de 32 m)
 
+## Generador de modelos del valle — paso 1 de 4 (la base), escrito el 2026-12-23
+
+Pedido por el usuario para acercar el valle a su imagen de referencia. Plan aprobado: 1 base, 2 rocas, 3 pinos, 4 primer
+plano. Decisiones en `docs/decisiones/frontend.md`. Sin commit: lo revisa el usuario.
+
+- **Hecho**: `tools/valley-assets/png.js` (codificador PNG con el zlib de Node), `glb.js` (escritor y lector de glTF binario:
+  mallas, ranuras de material, texturas PNG con recorte) y `surface-nets.js` (volumen a malla, con normales del gradiente);
+  `hash3`, `valueNoise3` y `fbm3` en `noise.js`. Todavía no genera nada para el juego ni hay `composer valley-assets`: llegan
+  en el paso 2 con las rocas
+- **Probado**: `tests/frontend/valley-assets.test.mjs` (34 comprobaciones: PNG leído de vuelta, ruido 3D, una esfera cerrada,
+  sin agujeros, con topología de esfera y triángulos hacia fuera, el .glb y sus errores). Se comprobó que el test de
+  orientación falla si se invierte el sentido de los triángulos. En el navegador, un .glb de muestra generado aparte (una roca
+  de ruido de 5915 vértices, 234 KB, en 110 ms) se carga con el cargador glTF de `lib/`: nombres, ranuras, `extras`, colores
+  por vértice y la textura recortada llegan a Babylon, sin errores en consola
+- **Sin probar**: nada del juego cambia todavía
+
 ---
 
 ## Excepciones al modo de trabajo

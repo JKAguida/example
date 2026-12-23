@@ -67,7 +67,7 @@ quitar, propagar), `DayTemplateRepository` y `PlannedDayRepository` (con un cont
 controllers y sus dos listeners. Del front, en Node (`composer test-frontend`): el
 guard de `api.js`, el candado del refresh, el token de los enlaces, el generador de UUIDv7, el aviso de demasiados intentos, el buscador por nombre y las páginas de confirmar cuenta,
 ejercicios, rutinas, entrenar y estadísticas (con el progreso y la gráfica), "Mis plantillas" y "Mi semana" (con la colocación de los
-bloques, las fechas, el modelo de la semana y el detalle de una actividad), y el relieve y la colocación del valle del juego. Lo demás se prueba levantando la app.
+bloques, las fechas, el modelo de la semana y el detalle de una actividad), el relieve, la colocación, las texturas y el pasto del valle del juego, y la base de su generador de modelos. Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -219,6 +219,7 @@ src/
 public/index.php      bootstrap HTTP
 router-dev.php        router de `php -S` para desarrollo: /api a public/index.php, lo demás de frontend/
 deploy/               virtualhost.conf: el sitio de Apache (front en /, API en /api)
+tools/valley-assets/  generador de modelos del valle en Node, sin dependencias (PNG, .glb, surface nets)
 bin/cli.php           bootstrap CLI (seed-roles, create-admin, purge-expired-tokens, migrate-status, migrate)
 config/auth.php       rutas de las llaves RSA
 database/migrations/  SQL numerado (MySQL)

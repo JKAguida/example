@@ -50,6 +50,39 @@ export function fbm(x, y, { octaves = 4, seed = 0, period = 0, periodY = period 
     return sum / total;
 }
 
+/** Un número en [0, 1) para cada punto entero de una rejilla 3D y cada semilla. */
+export function hash3(ix, iy, iz, seed) {
+    return hash2(ix, (iy | 0) ^ Math.imul(iz | 0, 1013904223), seed);
+}
+
+/**
+ * Ruido de valor en 3D, en [0, 1): como valueNoise, interpolando las ocho esquinas del cubo. Lo usa el generador de
+ * modelos (tools/valley-assets/) para esculpir rocas en volumen.
+ */
+export function valueNoise3(x, y, z, seed = 0) {
+    const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z);
+    const fx = x - ix, fy = y - iy, fz = z - iz;
+    const u = fx * fx * (3 - 2 * fx);
+    const v = fy * fy * (3 - 2 * fy);
+    const w = fz * fz * (3 - 2 * fz);
+    const corner = (dx, dy, dz) => hash3(ix + dx, iy + dy, iz + dz, seed);
+    const bottom = lerp(lerp(corner(0, 0, 0), corner(1, 0, 0), u), lerp(corner(0, 1, 0), corner(1, 1, 0), u), v);
+    const top = lerp(lerp(corner(0, 0, 1), corner(1, 0, 1), u), lerp(corner(0, 1, 1), corner(1, 1, 1), u), v);
+    return lerp(bottom, top, w);
+}
+
+/** Varias capas de ruido 3D (fBm), en [0, 1). */
+export function fbm3(x, y, z, { octaves = 4, seed = 0 } = {}) {
+    let sum = 0, amplitude = 1, total = 0, frequency = 1;
+    for (let i = 0; i < octaves; i++) {
+        sum += amplitude * valueNoise3(x * frequency, y * frequency, z * frequency, seed + i * 101);
+        total += amplitude;
+        amplitude *= 0.5;
+        frequency *= 2;
+    }
+    return sum / total;
+}
+
 export function lerp(a, b, t) {
     return a + (b - a) * t;
 }

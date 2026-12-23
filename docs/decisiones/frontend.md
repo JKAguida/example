@@ -214,3 +214,23 @@ mapas de normales, sombras, geometría de pasto) y decidió:
   proporcional a la altura dentro de la mata. Las briznas llevan la normal hacia arriba: se iluminan como el suelo
 - **`quality.js`** (puro): en el móvil (`engine.hostInformation.isMobile`), sombras de 1024 px y 2 cascadas en vez de 2048 y 3, FXAA en
   vez de MSAA ×4, y pasto en 20 m con 60 candidatas por celda en vez de 32 m con 110
+
+## Generador de modelos del valle (desde el 2026-12-23)
+
+Para acercar el valle a la imagen de referencia (generada con IA: arte de referencia, no meta literal), el usuario decidió
+que los modelos (rocas esculpidas, pinos con follaje, flores y piedrecitas) los genere Claude con código, y antes que el
+cambio de atmósfera, que queda para después.
+
+- **Un script de Node sin dependencias** en `tools/valley-assets/`, como el resto del proyecto (sin npm). Descartados:
+  instalar Blender (300 MB y lo necesitaría quien regenere), generarlo todo al cargar la página (sin horneado en alta
+  resolución y carga más lenta) y los packs CC0 o de herramientas de IA (estilo ajeno; el usuario pidió que se generara todo)
+- **Los archivos generados se suben al repositorio** (`frontend/Games/Valley/assets/`), para que la web no tenga que
+  generarlos. Mismo resultado con la misma semilla
+- **Sin colores en los .glb**: materiales blancos y mates con nombre ("ranuras": roca, tronco, agujas…) que el juego pinta
+  con la paleta de `valley.css`. En los colores por vértice van datos (oclusión, máscaras), no colores
+- **Sin coordenadas de textura desplegadas ni mapas de normales horneados**: sin Blender, desplegar el UV de una roca
+  irregular es lo difícil. En su lugar, más geometría facetada, oclusión por vértice y el detalle fino proyectado desde los
+  tres ejes al dibujar. Si al verlo falta detalle, se reconsidera
+- **Esculpir con surface nets** sobre funciones de densidad (negativa dentro), en vez de marching cubes: sin tablas de
+  casos y con mallas más regulares
+- **El ruido 3D va en `noise.js`** del juego (`valueNoise3`, `fbm3`): generador y juego comparten el mismo ruido
