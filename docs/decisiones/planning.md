@@ -68,6 +68,9 @@ conviene tener a mano antes de tocar Planning, más lo que se decidió al implem
   anterior sale de `carriedOver`
 - **Una semana que llega tarde se descarta** si ya se eligió otra cosa, y una que no contiene el día pedido no se pinta
 - **"Hoy" sale del reloj local, no de `toISOString()`**: a las 23:30 en México, UTC ya es el día siguiente
+- **"Mis plantillas" con el diseño de "Mis ejercicios"** (decidido por el usuario el 2026-12-23; el detalle, en Decisiones → Training):
+  buscador por el nombre de la plantilla (no por sus actividades), botón flotante, formulario plegado y una fila con `<details>` que
+  despliega los bloques de actividad. Editar y Borrar quedan en la fila, como en ejercicios. Sin plantillas, el formulario sale abierto
 
 ## Un día legible (spec 04, 2026-12-17)
 

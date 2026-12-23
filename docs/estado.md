@@ -782,6 +782,58 @@ revisa el usuario. El botón de alta iba en una barra junto al buscador; a mitad
   primera versión partía cada fila en dos líneas y el botón tapaba el footer: corregido y vuelto a mirar. Sin errores en consola
 - **Sin probar**: con una cuenta de verdad contra la API (Claude no tiene credenciales) y en un móvil real
 
+## El mismo diseño en "Mis rutinas" y "Mis plantillas" — escrito el 2026-12-23
+
+Lo decidido, en `docs/decisiones/training.md` ("Mis rutinas" con el mismo diseño) y `docs/decisiones/planning.md`. Sin commit: lo revisa
+el usuario. Al hacer el plan apareció que el cambio de "Mis ejercicios" (commit `9e92b29`) ya había descuadrado las tarjetas de estas dos
+páginas, porque cargan `exercises.css`: este cambio lo arregla.
+
+- **Hecho**: `frontend/shared/name-search.js` (`comparable()` y `searchByName()`, sacados de `exercises.js`, que ahora lo usa);
+  `routines.{html,js,css}` (botón flotante, buscador, formulario plegado, fila con "Entrenar" y Editar/Borrar en el desplegable) y
+  `templates.{html,js}` (lo mismo, con Editar/Borrar en la fila). En las tres, el foco al abrir el formulario va con `preventScroll`
+- **Probado**: `composer test-frontend` (19 archivos) en verde: `name-search.test.mjs` nuevo y casos nuevos en `routines.test.mjs` y
+  `templates.test.mjs` (estructura de la fila, filtro, contador, aviso, botón flotante, lista vacía, carga fallida, limpiar la búsqueda
+  tras un alta y conservarla al editar, borrar la que se edita y la última; en rutinas, sin ejercicios y "Continuar" tras buscar). Las dos
+  páginas con Playwright y la API sustituida, a 1280 y 390 px: buscar ("1 de 8", "2 de 6"), desplegar, editar desde la fila, el botón
+  flotante y "Cancelar" (foco de vuelta al botón). Sin errores en consola
+- **Arreglado después, con grid** (pedido por el usuario): desplegada, la fila dejaba el contenido en la columna del nombre, estrecho en el
+  móvil. Ahora la fila es una rejilla en `exercises.css` (ver Decisiones → Training) y `routines.css` ajusta el ancho reservado. Visto con
+  Playwright en las tres páginas a 390 y 1280 px, con nombres largos y dos filas desplegadas: lo desplegado mide todo el ancho de la fila
+  (301 de 335 px en el móvil), ningún nombre pasa por debajo de los botones y el resumen es al menos igual de alto que ellos
+- **Después, en el móvil, nombre y botones en filas distintas** (pedido por el usuario con una captura: Firefox al 130 % partía "Turno
+  Mañana" letra a letra). `exercises.css` pasa a mobile-first: una columna por debajo de 768px y la rejilla desde ahí. Visto con
+  Playwright en las tres páginas a 250, 390 y 1280 px: ningún nombre solapa los botones; debajo de ellos hasta 767px y al lado desde 768px
+- **Sin probar**: con una cuenta de verdad contra la API (Claude no tiene credenciales) y en un móvil real
+
+## Revisión de responsividad — 2026-12-23
+
+Pedida por el usuario. Las 13 páginas con Playwright y la API sustituida, a 320, 390, 768, 1024 y 1440 px, midiendo desborde horizontal,
+texto que se sale de su caja, zonas de toque de menos de 24px y letra de menos de 12px, más los estados abiertos a 320px (menú, formularios,
+diálogos, "Ver mes"). Hallazgos, en el orden en que se arreglan (uno por cambio):
+
+1. **Entrenar, desde 768px, con las tarjetas descuadradas**: comparten `.exercise` con las listas. **Arreglado**: la fila pasa a
+   `.exercise--row` (ver Decisiones → Training). Visto a 390, 768 y 1280 px: tarjeta en columna, pastillas de 48px, "Izquierda" y
+   "Derecha" encima de sus series; las tres listas siguen en rejilla y sin desborde. Tests: el modificador en las tres listas y su
+   ausencia en las tarjetas de entrenar (19 archivos en verde)
+2. **"Mi semana" se desplaza en horizontal por debajo de ~400px**: `.week` sin columnas y la tira de 7 días en `1fr` (no baja de
+   346px). **Arreglado** en `week.css`: `minmax(0, 1fr)` en `.week`, `.week__side` (a 280px también se salía) y las 7 columnas de la
+   tira, y los días sin relleno lateral. Visto a 280, 320, 360, 390, 768 y 1280 px, con "Ver mes" abierto y con el detalle de una
+   actividad: sin desborde y con el día de la semana y el número dentro de cada botón (30px de ancho a 320px). El escritorio no cambia.
+   Visto de paso, sin tocar: a 280px las actividades que se cruzan, en cascada, quedan tan estrechas que el título se parte ("Com/er")
+3. **El formulario de rutinas se sale a 320px**: el `<fieldset>` no baja de su contenido. **Arreglado** en `routines.css`: `min-width: 0`
+   en `.routines__entries-box`. Al probarlo con un ejercicio de nombre largo apareció una segunda causa, también a 390px: un `<select>`
+   mide lo que su opción más larga; ahora el de ejercicio ocupa el ancho de su fila (`width: 100%`, `min-width: 0`) y el texto elegido se
+   recorta dentro. Visto a 280, 320, 390, 768 y 1280 px con dos entradas, una con "Extensión de cuádriceps con máquina en banco
+   inclinado": sin desborde y con el select dentro del fieldset. El `<fieldset>` del formulario de plantillas, con un título de
+   actividad largo, no se sale en ningún ancho: no se tocó
+4. **Entrenar a 320px corta el peso y las repeticiones** ("22.!", "10-1"). Medido de nuevo, cortaba también a 360px ("142,5") y del
+   todo a 280px. **Arreglado** con la opción A del usuario (ver Decisiones → Training): compactar la fila por debajo de 390px. Medido con
+   recarga real y una serie marcada con "142,5" escrito: a 320, 360, 375, 390 y 768px no se corta nada, con la letra a 17px y los campos
+   a 44px de alto. A 280px "142,5" se corta por 3px. Visto de paso, sin tocar: a 280px la página se desborda 3px por el cronómetro
+   ("0:00" grande junto a "Iniciar" pide ~248px y hay 225)
+- Menores, sin decidir: enlaces sueltos y resúmenes de 18-22px de alto; texto de los ejes de la gráfica a 10px
+- Bien en todos los anchos: Auth, perfil, estadísticas, ejercicios, plantillas, menú y diálogos
+
 ---
 
 ## Excepciones al modo de trabajo

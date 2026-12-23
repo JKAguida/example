@@ -32,7 +32,7 @@ class FakeElement {
 }
 
 const PAGE_IDS = ['routine-form', 'form-title', 'name', 'entries', 'add-entry-btn', 'save-btn', 'cancel-btn', 'routine-list', 'empty-msg', 'no-exercises-msg',
-    'in-progress-msg'];
+    'in-progress-msg', 'new-btn', 'search-box', 'search', 'search-count', 'no-match-msg'];
 
 /**
  * Abre la página con una sesión ya guardada y esas respuestas del servidor, en orden.
@@ -43,7 +43,8 @@ async function open(responses, { confirmAnswer = true, inProgress = [inProgressO
     all = []; innerHtmlWrites = 0;
     const byId = {};
     for (const id of PAGE_IDS) { const el = new FakeElement('x'); el.id = id; byId[id] = el; }
-    for (const id of ['cancel-btn', 'empty-msg', 'no-exercises-msg', 'routine-form', 'in-progress-msg']) byId[id].classList.add('hidden');
+    // Como en el HTML: formulario, botón flotante, buscador y avisos empiezan ocultos.
+    for (const id of ['empty-msg', 'no-exercises-msg', 'routine-form', 'in-progress-msg', 'new-btn', 'search-box', 'no-match-msg']) byId[id].classList.add('hidden');
     byId['routine-form'].reset = () => { byId['name'].value = ''; };
     const body = new FakeElement('body');
     const fetches = [];
@@ -93,8 +94,17 @@ const exercisesOk = items => ok('exercises', items);
 const routinesOk = items => ok('routines', items);
 const cards = p => p.el['routine-list'].children;
 const rows = p => p.el['entries'].children;
-/** Un botón o enlace de la tarjeta por su texto (Entrenar, Editar, Borrar). */
-const action = (card, text) => card.children[2].children.find(c => c.textContent === text);
+/** Todo lo que cuelga de un elemento, en orden de lectura. */
+const tree = el => el.children.flatMap(c => [c, ...tree(c)]);
+/** El primer descendiente con esa clase. */
+const part = (el, cls) => tree(el).find(c => c.classList.contains(cls));
+/** Un botón o enlace de la fila por su texto (Entrenar, Continuar, Editar, Borrar), esté donde esté. */
+const action = (card, text) => tree(card).find(c => ['a', 'button'].includes(c.tagName) && c.textContent === text);
+/** Las líneas de entradas de una rutina, dentro del desplegable. */
+const entryLines = card => part(card, 'routine__entries').children;
+const hidden = (p, id) => p.el[id].classList.contains('hidden');
+const names = p => cards(p).map(c => part(c, 'exercise__name').textContent);
+async function search(p, text) { p.el['search'].value = text; await fire(p.el['search'], 'input'); }
 /** Los controles de una fila: select, series, mín., máx., peso, y los botones ↑ ↓ Quitar. */
 const controls = row => {
     const [exercise, sets, repsMin, repsMax, weight] = row.children.slice(0, 5).map(label => label.children[1]);
@@ -120,26 +130,65 @@ console.log('== Cargar ==');
     check('salen GET /training/exercises y GET /training/routines con el access token',
         p.fetches.map(f => `${f.method} ${f.url} ${f.auth}`).join('|') === 'GET /api/training/exercises Bearer token-de-prueba|GET /api/training/routines Bearer token-de-prueba',
         JSON.stringify(p.fetches));
-    check('con ejercicios, el formulario se muestra con una entrada', !p.el['routine-form'].classList.contains('hidden') && rows(p).length === 1);
+    check('con rutinas, el formulario empieza oculto y el botón flotante visible', hidden(p, 'routine-form') && !hidden(p, 'new-btn'));
+    check('  el buscador se ve, con el total', !hidden(p, 'search-box') && p.el['search-count'].textContent === '1 rutina');
+    await fire(p.el['new-btn'], 'click');
+    check('el botón flotante abre el formulario con una entrada y se oculta', !hidden(p, 'routine-form') && rows(p).length === 1 && hidden(p, 'new-btn') && p.el['name'].focused === true);
     check('  el selector ofrece los ejercicios por su nombre, como texto', controls(rows(p)[0]).exercise.children.map(o => `${o.value}=${o.textContent}`).join('|') === `id-press=${PRESS.name}|id-dom=Dominadas`);
     const card = cards(p)[0];
-    check('una tarjeta por rutina, con el nombre como texto', cards(p).length === 1 && card.children[0].textContent === 'Torso');
-    const lines = card.children[1].children;
+    check('una fila por rutina, con el nombre como texto en el resumen de un <details>', cards(p).length === 1 && card.classList.contains('exercise--row') && part(card, 'exercise__details')?.tagName === 'details'
+        && part(part(card, 'exercise__summary'), 'exercise__name')?.textContent === 'Torso');
+    const lines = entryLines(card);
+    check('  las entradas van en el desplegable', part(part(card, 'exercise__body'), 'routine__entries') !== undefined);
     check('  cada entrada en una línea: ejercicio, series × reps y peso', lines[0].textContent === `${PRESS.name} — 4 × 8-12 · 22,5 kg` && lines[1].textContent === 'Dominadas — 3 × 5 · peso corporal', lines.map(l => l.textContent).join(' | '));
     check('  el enlace https se pinta con noopener noreferrer; el javascript: no', lines[0].children[0]?.href === PRESS.videoUrl && lines[0].children[0].rel === 'noopener noreferrer' && lines[1].children.length === 0);
     check('el aviso de lista vacía sigue oculto', p.el['empty-msg'].classList.contains('hidden'));
     const train = action(card, 'Entrenar');
     check('  "Entrenar" es un enlace a la página de entrenar con el id tras #', train?.tagName === 'a' && train.href === '../Workout/workout.html#id-torso', JSON.stringify(train?.href));
+    check('  en la fila, fuera del desplegable, solo está "Entrenar"', part(card, 'exercise__actions').children.map(c => c.textContent).join() === 'Entrenar'
+        && part(part(card, 'exercise__details'), 'exercise__actions') === undefined);
+    check('  Editar y Borrar van dentro del desplegable', ['Editar', 'Borrar'].every(t => action(part(card, 'exercise__body'), t)?.tagName === 'button'));
     check('nada escribe innerHTML', innerHtmlWrites === 0, String(innerHtmlWrites));
 }
 {
     const p = await open([exercisesOk([]), routinesOk([])]);
     check('sin ejercicios: aviso con enlace a "Mis ejercicios" y el formulario oculto', !p.el['no-exercises-msg'].classList.contains('hidden') && p.el['routine-form'].classList.contains('hidden'));
+    check('  sin botón flotante ni buscador', hidden(p, 'new-btn') && hidden(p, 'search-box'));
     check('  y sin rutinas, el aviso de lista vacía', !p.el['empty-msg'].classList.contains('hidden'));
 }
 {
     const p = await open([{ status: 500, json: { code: 'SERVER_ERROR', msg: 'x' } }]);
     check('si los ejercicios no cargan: aviso de error y no pide las rutinas', p.toasts().some(t => t.classes.includes('toast--error')) && p.fetches.length === 1);
+    check('  ni formulario ni botón flotante', hidden(p, 'routine-form') && hidden(p, 'new-btn'));
+}
+{
+    const p = await open([exercisesOk([PRESS]), routinesOk([])]);
+    check('con ejercicios y sin rutinas: el formulario de alta sale abierto, sin "Cancelar" ni botón flotante', !hidden(p, 'routine-form') && hidden(p, 'cancel-btn') && hidden(p, 'new-btn') && rows(p).length === 1);
+    await fire(p.el['cancel-btn'], 'click');
+    check('  y no se cierra', !hidden(p, 'routine-form'));
+}
+{
+    const p = await open([exercisesOk([PRESS]), { status: 500, json: { code: 'SERVER_ERROR', msg: 'x' } }]);
+    check('si las rutinas no cargan: el formulario no se abre solo y el botón flotante sí está', hidden(p, 'routine-form') && !hidden(p, 'new-btn'));
+    await fire(p.el['new-btn'], 'click');
+    await fire(p.el['cancel-btn'], 'click');
+    check('  abierto a mano, "Cancelar" lo cierra', hidden(p, 'routine-form') && !hidden(p, 'new-btn'));
+}
+
+console.log('== Buscar ==');
+{
+    const LEGS = { id: 'id-legs', name: 'Pierna y glúteo', entries: [] };
+    const TORSO_B = { ...TORSO, id: 'id-torso-b', name: 'Torso B' };
+    const p = await open([exercisesOk([PRESS]), routinesOk([LEGS, TORSO, TORSO_B])], { inProgress: [inProgressOk({ routineId: 'id-torso-b', startedAt: '2026-12-07T16:50:00Z' })] });
+    await search(p, 'TORSO');
+    check('filtra por el nombre sin pedir nada al servidor', JSON.stringify(names(p)) === '["Torso","Torso B"]' && p.fetches.length === 2, JSON.stringify(names(p)));
+    check('  contador "2 de 3"', p.el['search-count'].textContent === '2 de 3');
+    check('  la rutina en curso sigue diciendo "Continuar" al volver a pintar', action(cards(p)[1], 'Continuar') !== undefined && action(cards(p)[0], 'Entrenar') !== undefined);
+    await search(p, 'gluteo');
+    check('sin acentos encuentra con acentos', JSON.stringify(names(p)) === '["Pierna y glúteo"]');
+    await search(p, 'press');
+    check('solo por el nombre de la rutina, no por sus ejercicios: sin coincidencias y aviso', cards(p).length === 0 && !hidden(p, 'no-match-msg') && p.el['no-match-msg'].textContent === 'Ninguna rutina coincide con «press».');
+    check('  no es el aviso de "todavía no tienes rutinas"', hidden(p, 'empty-msg'));
 }
 
 console.log('== Filas de entradas ==');
@@ -173,7 +222,8 @@ console.log('== Ejercicios unilaterales ==');
     };
     const created = { status: 201, json: { code: null, data: { routine: BRAZO } } };
     const p = await open([exercisesOk([{ ...PRESS, unilateral: false }, CURL]), routinesOk([BRAZO]), created, routinesOk([BRAZO])]);
-    const lines = cards(p)[0].children[1].children;
+    const lines = entryLines(cards(p)[0]);
+    await fire(p.el['new-btn'], 'click');
     check('en la tarjeta, la entrada unilateral dice que las series son por lado', lines[0].textContent === 'Curl a una mano — 4 × 8-12 por lado · 10 kg' && lines[1].textContent === 'Press — 3 × 6 · peso corporal', lines.map(l => l.textContent).join(' | '));
     const hint = row => row.children[1].children[2];
     check('con un ejercicio bilateral elegido, no hay aviso de lados', hint(rows(p)[0])?.classList.contains('hidden') && hint(rows(p)[0]).textContent === '');
@@ -215,6 +265,17 @@ console.log('== Crear ==');
         ],
     }), JSON.stringify(post?.body));
     check('  después recarga las rutinas, avisa y vuelve a un formulario limpio', p.fetches[3]?.url.endsWith('/training/routines') && cards(p).length === 1 && p.toasts().some(t => t.classes.includes('toast--success')) && rows(p).length === 1 && p.el['name'].value === '');
+    check('  con la primera rutina ya creada, el formulario se cierra y vuelve el botón flotante', hidden(p, 'routine-form') && !hidden(p, 'new-btn') && !hidden(p, 'cancel-btn'));
+}
+{
+    const LEGS = { id: 'id-legs', name: 'Pierna', entries: [] };
+    const created = { status: 201, json: { code: null, data: { routine: LEGS } } };
+    const p = await open([exercisesOk([PRESS]), routinesOk([TORSO]), created, routinesOk([LEGS, TORSO])]);
+    await search(p, 'torso');
+    await fire(p.el['new-btn'], 'click');
+    p.el['name'].value = 'Pierna';
+    await fire(p.el['routine-form'], 'submit');
+    check('tras un alta se limpia la búsqueda y se ve la nueva', p.el['search'].value === '' && names(p).includes('Pierna'), JSON.stringify(names(p)));
 }
 {
     const p = await open([exercisesOk([PRESS]), routinesOk([])]);
@@ -263,11 +324,11 @@ console.log('== Editar ==');
     const p = await open([exercisesOk([PRESS, DOM]), routinesOk([TORSO]), updated, routinesOk([TORSO])]);
     await fire(action(cards(p)[0], 'Editar'), 'click');
     check('Editar rellena el nombre y una fila por entrada, en orden', p.el['name'].value === 'Torso' && rows(p).length === 2 && controls(rows(p)[0]).exercise.value === 'id-press' && controls(rows(p)[0]).weight.value === '22.5' && controls(rows(p)[1]).weight.value === '');
-    check('  cambia el título y muestra "Cancelar edición"', p.el['form-title'].textContent === 'Editar rutina' && !p.el['cancel-btn'].classList.contains('hidden'));
+    check('  abre el formulario con el título de edición y oculta el botón flotante', p.el['form-title'].textContent === 'Editar rutina' && !hidden(p, 'routine-form') && !hidden(p, 'cancel-btn') && hidden(p, 'new-btn'));
     await fire(controls(rows(p)[1]).up, 'click');
     await fire(p.el['routine-form'], 'submit');
     check('al guardar sale POST /training/routines/update con el id y la lista entera reordenada', p.fetches[2]?.url === '/api/training/routines/update' && p.fetches[2].body.id === 'id-torso' && p.fetches[2].body.entries.map(e => e.exerciseId).join() === 'id-dom,id-press');
-    check('  después vuelve al alta', p.el['form-title'].textContent === 'Nueva rutina' && p.el['cancel-btn'].classList.contains('hidden'));
+    check('  después vuelve al alta y se cierra', p.el['form-title'].textContent === 'Nueva rutina' && hidden(p, 'routine-form') && !hidden(p, 'new-btn'));
 }
 {
     const p = await open([exercisesOk([PRESS, DOM]), routinesOk([TORSO]), { status: 404, json: { code: 'NOT_FOUND', msg: 'La rutina no existe.' } }, routinesOk([])]);
@@ -280,6 +341,16 @@ console.log('== Editar ==');
     await fire(action(cards(p)[0], 'Editar'), 'click');
     await fire(p.el['cancel-btn'], 'click');
     check('Cancelar edición: formulario de alta con una entrada vacía', p.el['form-title'].textContent === 'Nueva rutina' && p.el['name'].value === '' && rows(p).length === 1);
+    check('  cerrado y con el foco en el botón flotante', hidden(p, 'routine-form') && !hidden(p, 'new-btn') && p.el['new-btn'].focused === true);
+}
+{
+    const updated = { status: 200, json: { code: null, data: { routine: TORSO } } };
+    const LEGS = { id: 'id-legs', name: 'Pierna', entries: [] };
+    const p = await open([exercisesOk([PRESS, DOM]), routinesOk([LEGS, TORSO]), updated, routinesOk([LEGS, TORSO])]);
+    await search(p, 'tor');
+    await fire(action(cards(p)[0], 'Editar'), 'click');
+    await fire(p.el['routine-form'], 'submit');
+    check('al editar se conserva la búsqueda', p.el['search'].value === 'tor' && JSON.stringify(names(p)) === '["Torso"]', JSON.stringify(names(p)));
 }
 
 console.log('== Borrar ==');
@@ -292,6 +363,14 @@ console.log('== Borrar ==');
     const p = await open([exercisesOk([PRESS]), routinesOk([TORSO]), { status: 200, json: { code: null, msg: 'Rutina eliminada.' } }, routinesOk([])]);
     await fire(action(cards(p)[0], 'Borrar'), 'click');
     check('confirmado: POST /training/routines/delete con el id y nada más, y recarga', p.fetches[2]?.url === '/api/training/routines/delete' && JSON.stringify(p.fetches[2].body) === JSON.stringify({ id: 'id-torso' }) && cards(p).length === 0);
+    check('  al borrar la última, el formulario de alta sale abierto y sin "Cancelar"', !hidden(p, 'routine-form') && hidden(p, 'cancel-btn') && hidden(p, 'search-box'));
+}
+{
+    const LEGS = { id: 'id-legs', name: 'Pierna', entries: [] };
+    const p = await open([exercisesOk([PRESS]), routinesOk([TORSO, LEGS]), { status: 200, json: { code: null } }, routinesOk([LEGS])]);
+    await fire(action(cards(p)[0], 'Editar'), 'click');
+    await fire(action(cards(p)[0], 'Borrar'), 'click');
+    check('borrar la rutina que se está editando cierra el formulario', hidden(p, 'routine-form') && p.el['form-title'].textContent === 'Nueva rutina');
 }
 {
     const p = await open([exercisesOk([PRESS]), routinesOk([TORSO]), { status: 500, json: { code: 'SERVER_ERROR', msg: 'Ha ocurrido un error en el servidor.' } }]);

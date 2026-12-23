@@ -4,7 +4,10 @@
     color: var(--secondary-color);
 }
 
+/* min-width: 0 porque un <fieldset> no baja, por defecto, del ancho de su contenido (min-inline-size: min-content): a
+   320px las filas de entradas lo ensanchaban y el formulario se salía de la pantalla */
 .routines__entries-box {
+    min-width: 0;
     border: 1px solid var(--lavanda);
     border-radius: 1.2rem;
     padding: 1.2rem;
@@ -55,8 +58,16 @@
     color: var(--tinta);
 }
 
+/* min-width: 0 y el select a todo el ancho: un <select> mide lo que su opción más larga, y con un ejercicio de nombre
+   largo la fila se salía de la pantalla (también a 390px). Así ocupa la fila y el texto elegido se recorta dentro. */
 .entry-row__field--exercise {
     flex: 1 1 100%;
+    min-width: 0;
+}
+
+.entry-row__field--exercise select {
+    width: 100%;
+    min-width: 0;
 }
 
 .entry-row__field--number input {
@@ -95,6 +106,18 @@
 
 .routine__entry .exercise__link {
     margin-left: .8rem;
+}
+
+/* En la fila solo está "Entrenar" o "Continuar" (como mucho unos 9rem): desde 768px se le reserva menos ancho al nombre */
+.exercise--row {
+    --row-actions: 10.5rem;
+}
+
+/* Editar y Borrar, dentro del desplegable y debajo de las entradas */
+.routine__manage {
+    display: flex;
+    gap: .8rem;
+    padding-top: .4rem;
 }
 
 /* Aviso de la sesión en curso de tu cuenta: con los colores de info, para que se vea al entrar. Su enlace

@@ -5,6 +5,7 @@ import { toast } from "../../shared/toast.js";
 import { browserTimeZone, FALLBACK_ZONE } from "../../shared/time-zone.js";
 import { activityBlock, compareActivities } from "../shared/activities.js";
 import { openActivityForm } from "../shared/activity-form.js";
+import { searchByName } from "../../shared/name-search.js";
 
 const form = window.document.getElementById('template-form');
 const formTitle = window.document.getElementById('form-title');
@@ -16,14 +17,21 @@ const saveBtn = window.document.getElementById('save-btn');
 const cancelBtn = window.document.getElementById('cancel-btn');
 const list = window.document.getElementById('template-list');
 const emptyMsg = window.document.getElementById('empty-msg');
+const newBtn = window.document.getElementById('new-btn');
+const searchBox = window.document.getElementById('search-box');
+const searchInput = window.document.getElementById('search');
+const searchCount = window.document.getElementById('search-count');
+const noMatchMsg = window.document.getElementById('no-match-msg');
 
 /** El mismo límite que el servidor, para avisar antes; quien decide es el servidor. */
 const MAX_ACTIVITIES = 50;
 /** El aviso de la zona es más largo que los demás: se deja más tiempo para leerlo. */
 const ZONE_NOTICE_MS = 8000;
 
-/** Las plantillas tal como las dio el servidor la última vez. */
+/** Las plantillas tal como las dio el servidor la última vez (ya ordenadas por nombre); el buscador filtra sobre ellas. */
 let templates = [];
+/** Si ya llegó una lista: con la carga fallida, `templates` vacío no significa "no tienes plantillas". */
+let loaded = false;
 /**
  * Las actividades del formulario: { id, title, notes, start, end, color }. El id es null en las nuevas; las que ya
  * estaban lo conservan, porque con él reconoce el servidor las que ya están en un día.
@@ -33,7 +41,9 @@ let activities = [];
 let editingId = null;
 
 form.addEventListener('submit', onSubmit);
-cancelBtn.addEventListener('click', resetForm);
+cancelBtn.addEventListener('click', closeForm);
+newBtn.addEventListener('click', openNewForm);
+searchInput.addEventListener('input', renderList);
 addActivityBtn.addEventListener('click', addActivity);
 
 init();
@@ -56,9 +66,23 @@ async function loadTemplates() {
         return false;
     }
     templates = Array.isArray(response.data?.data?.templates) ? response.data.data.templates : [];
-    list.replaceChildren(...templates.map(templateCard));
-    emptyMsg.classList.toggle('hidden', templates.length > 0);
+    loaded = true;
+    // Sin plantillas el formulario de alta sale abierto y sin "Cancelar".
+    if (templates.length === 0 && form.classList.contains('hidden')) openNewForm();
+    cancelBtn.classList.toggle('hidden', templates.length === 0);
+    renderList();
     return true;
+}
+
+/** Pinta las plantillas cuyo nombre contiene lo buscado (ver shared/name-search.js), con el contador y el aviso. */
+function renderList() {
+    const { shown, count, noMatch } = searchByName(templates, searchInput.value, { one: 'plantilla', many: 'plantillas', none: 'Ninguna plantilla' });
+    list.replaceChildren(...shown.map(templateCard));
+    emptyMsg.classList.toggle('hidden', templates.length > 0);
+    searchBox.classList.toggle('hidden', templates.length === 0);
+    searchCount.textContent = count;
+    noMatchMsg.textContent = noMatch;
+    noMatchMsg.classList.toggle('hidden', templates.length === 0 || shown.length > 0);
 }
 
 /**
@@ -84,15 +108,26 @@ function notifyDone(msg, rejectedZone) {
 
 // ---- Tarjetas de la lista ----
 
+/**
+ * Una fila por plantilla, como en "Mis ejercicios": un <details> cuyo resumen es el nombre y que al desplegarse enseña
+ * las actividades. Editar y Borrar van en la fila, fuera del <summary>.
+ */
 function templateCard(template) {
     const item = window.document.createElement('li');
-    const title = window.document.createElement('h2');
+    const details = window.document.createElement('details');
+    const summary = window.document.createElement('summary');
+    const name = window.document.createElement('span');
+    const body = window.document.createElement('div');
     const lines = window.document.createElement('ul');
     const actions = window.document.createElement('div');
 
-    item.classList.add('exercise');
-    title.classList.add('exercise__name');
-    title.textContent = template.name;
+    item.classList.add('exercise', 'exercise--row');
+    details.classList.add('exercise__details');
+    summary.classList.add('exercise__summary');
+    name.classList.add('exercise__name');
+    name.textContent = template.name;
+    summary.append(name);
+    body.classList.add('exercise__body');
     lines.classList.add('templates__activities');
     lines.append(...activitiesOf(template).map(activity => {
         const line = window.document.createElement('li');
@@ -106,7 +141,9 @@ function templateCard(template) {
     deleteBtn.classList.add('exercise__btn--danger');
     actions.append(editBtn, deleteBtn);
 
-    item.append(title, lines, actions);
+    body.append(lines);
+    details.append(summary, body);
+    item.append(details, actions);
     return item;
 }
 
@@ -183,7 +220,14 @@ function editActivity(activity) {
 
 // ---- Alta y edición ----
 
+/** Abre el formulario vacío, de alta. */
+function openNewForm() {
+    resetForm();
+    showForm();
+}
+
 function startEditing(template) {
+    resetForm();
     editingId = template.id;
     nameInput.value = template.name;
     // Copias: cancelar la edición no debe dejar cambiada la tarjeta.
@@ -191,12 +235,27 @@ function startEditing(template) {
     renderActivities();
     formTitle.textContent = 'Editar plantilla';
     saveBtn.textContent = 'Guardar cambios';
-    cancelBtn.classList.remove('hidden');
-    clearFieldError();
+    showForm();
+}
+
+/** Muestra el formulario, lleva la vista hasta él y pone el foco en el nombre. El botón flotante se oculta mientras tanto. */
+function showForm() {
+    form.classList.remove('hidden');
+    newBtn.classList.add('hidden');
     form.scrollIntoView({ behavior: 'smooth' });
     nameInput.focus({ preventScroll: true });
 }
 
+/** Vacía y oculta el formulario. Sin plantillas se queda abierto: es lo único que se puede hacer en la página. */
+function closeForm() {
+    resetForm();
+    if (loaded && templates.length === 0) return;
+    form.classList.add('hidden');
+    newBtn.classList.remove('hidden');
+    newBtn.focus();
+}
+
+/** Deja el formulario como alta vacía, sin tocar si se ve o no. */
 function resetForm() {
     editingId = null;
     form.reset();
@@ -204,7 +263,6 @@ function resetForm() {
     renderActivities();
     formTitle.textContent = 'Nueva plantilla';
     saveBtn.textContent = 'Guardar plantilla';
-    cancelBtn.classList.add('hidden');
     clearFieldError();
 }
 
@@ -227,16 +285,18 @@ async function createTemplate() {
     const response = await fetchAPI('/planning/templates/create', data, 'POST');
     if (response.status !== 201) return showSaveError(response);
     toast(null, 'success', 'Plantilla creada.');
-    resetForm();
+    // Se limpia la búsqueda para que la nueva se vea aunque no coincida con ella; al editar se conserva.
+    searchInput.value = '';
     await loadTemplates();
+    closeForm();
 }
 
 async function updateTemplate(templateId) {
     const { response, rejectedZone } = await postWithTimeZone('/planning/templates/update', { templateId, name: nameInput.value, activities });
     if (response.status !== 200) return showSaveError(response);
     notifyDone('Plantilla actualizada.', rejectedZone);
-    resetForm();
     await loadTemplates();
+    closeForm();
 }
 
 /** Lo escrito se queda en el formulario, salvo si la plantilla ya no existe. */
@@ -251,8 +311,8 @@ async function showSaveError(response) {
     if (code === 'NOT_FOUND') {
         // La borró otra pestaña mientras se editaba: se vuelve al alta con la lista al día.
         toast(null, 'warning', 'Esa plantilla ya no existe.');
-        resetForm();
         await loadTemplates();
+        closeForm();
         return;
     }
     if (code === 'INVALID_INPUT') {
@@ -298,8 +358,8 @@ async function deleteTemplate(template, button) {
         toast(null, 'error', response.data?.msg ?? 'No se pudo borrar la plantilla.');
         return;
     }
-    if (editingId === template.id) resetForm();
     await loadTemplates();
+    if (editingId === template.id) closeForm();
 }
 
 /** Un solo aviso a la vez, debajo del campo (o de la lista de actividades) y anunciado a los lectores de pantalla. */

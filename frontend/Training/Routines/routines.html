@@ -25,7 +25,20 @@
             <a class="routines__link" href="../Exercises/exercises.html">Crea tus ejercicios</a> y vuelve aquí.
         </p>
 
-        <!-- Alta y edición comparten formulario: editar rellena los campos y cambia el título y el botón. -->
+        <!-- Botón flotante de alta, como en "Mis ejercicios". Sale cuando hay ejercicios y el formulario está cerrado. -->
+        <button type="button" class="btn btn--accent exercises__new hidden" id="new-btn" aria-label="Nueva rutina" title="Nueva rutina">
+            <span aria-hidden="true">+</span>
+        </button>
+
+        <!-- El buscador solo sale con alguna rutina. -->
+        <div class="exercises__search hidden" id="search-box">
+            <label for="search" class="exercises__search-label">Buscar rutina</label>
+            <input type="search" id="search" class="exercises__search-input" placeholder="Ej. torso" autocomplete="off" aria-describedby="search-count">
+            <span class="exercises__count" id="search-count" aria-live="polite"></span>
+        </div>
+
+        <!-- Alta y edición comparten formulario: empieza oculto y lo abren el botón flotante (vacío) o "Editar" (relleno).
+             Sin rutinas sale abierto. -->
         <form class="form exercises__form hidden" id="routine-form" novalidate>
             <h2 class="exercises__form-title" id="form-title">Nueva rutina</h2>
             <div class="form__campo">
@@ -39,11 +52,12 @@
             </fieldset>
             <div class="form__campo exercises__actions">
                 <button type="submit" class="btn form__btn--primary" id="save-btn">Guardar rutina</button>
-                <button type="button" class="btn exercises__cancel hidden" id="cancel-btn">Cancelar edición</button>
+                <button type="button" class="btn exercises__cancel" id="cancel-btn">Cancelar</button>
             </div>
         </form>
 
         <p class="exercises__empty hidden" id="empty-msg">Todavía no tienes rutinas.</p>
+        <p class="exercises__empty hidden" id="no-match-msg"></p>
         <ul class="exercises__list" id="routine-list"></ul>
     </main>
 

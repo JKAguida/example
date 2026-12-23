@@ -3,8 +3,11 @@
  * la de elegir día a la izquierda, fija al bajar, y el día a la derecha. Los colores salen de planning.css.
  */
 
+/* Una columna que puede encoger hasta 0: sin columnas declaradas, la implícita crecía hasta el contenido más ancho (la
+   tira de días) y en un móvil de menos de ~400px la página se desplazaba en horizontal */
 .week {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.6rem;
     width: 100%;
     max-width: 112rem;
@@ -20,8 +23,10 @@
 
 /* ---- Losetas: las pequeñas con menos radio que la grande ---- */
 
+/* Lo mismo que .week: sin esto, a 280px sus losetas no bajaban de lo que pide su contenido */
 .week__side {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 1.6rem;
     align-content: start;
 }
@@ -83,9 +88,10 @@
     cursor: not-allowed;
 }
 
+/* minmax(0, 1fr): con 1fr cada columna no bajaba del ancho de su botón (~46px) y la tira medía al menos 346px */
 .week__strip {
     display: grid;
-    grid-template-columns: repeat(7, 1fr);
+    grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: .4rem;
     padding-block: 1.2rem;
 }
@@ -96,7 +102,9 @@
     flex-direction: column;
     align-items: center;
     gap: .2rem;
-    padding-block: .8rem 1.2rem;
+    /* Sin el relleno lateral del navegador: a 320px cada día mide ~32px y "Mié" o "23" caben justos */
+    padding: .8rem 0 1.2rem;
+    min-width: 0;
     border: none;
     border-radius: 1rem;
     background: transparent;

@@ -24,14 +24,14 @@
 }
 
 /* Al final de la página el botón quedaría encima de los enlaces del footer: se le deja un hueco Uva debajo. */
-.exercises ~ jk-footer .layout__footer {
+/* .exercises ~ jk-footer .layout__footer {
     padding-bottom: 9rem;
-}
+} */
 
 @media (min-width:768px) {
-    .exercises ~ jk-footer .layout__footer {
+/*     .exercises ~ jk-footer .layout__footer {
         padding-bottom: 11rem;
-    }
+    } */
 
     .exercises__new {
         right: 4rem;
@@ -143,24 +143,48 @@
     gap: .8rem;
 }
 
-/* Fila de la lista: loseta blanca con borde Lavanda. El desplegable ocupa lo que sobra y los botones van a la
-   derecha; si el nombre no cabe (móvil), los botones bajan a otra línea. Enlaces y bordes en Uva. */
+/* Tarjeta: loseta blanca con borde Lavanda, con lo de dentro en columna; enlaces y bordes en Uva. La usa tal cual
+   "Entrenar" (workout.js) para cada ejercicio de la rutina. */
 .exercise {
     --secondary-color: var(--uva);
-    padding: .8rem 1.6rem;
+    padding: 1.6rem 2rem;
     background-color: var(--blanco);
     border: 1px solid var(--lavanda);
     border-radius: 1.2rem;
     color: var(--tinta);
     display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    gap: .4rem 1rem;
+    flex-direction: column;
+    gap: .8rem;
 }
 
-/* Base pequeña para que en el móvil el nombre y los botones quepan en la misma línea; un nombre largo se parte. */
+.exercise__name {
+    font-size: 2rem;
+    overflow-wrap: anywhere;
+}
+
+/* Fila de las listas ("Mis ejercicios", "Mis rutinas", "Mis plantillas"): la misma loseta, más baja. Mobile-first:
+   - por debajo de 768px, una sola columna: el nombre (y lo desplegado) arriba y los botones en su propia fila debajo,
+     para que el nombre tenga todo el ancho aunque la pantalla sea estrecha o el zoom alto;
+   - desde 768px, dos columnas (lo que sobra | los botones): el desplegable ocupa las dos y los botones se superponen
+     arriba a la derecha, así lo desplegado usa todo el ancho y no solo la columna del nombre. --row-actions es el ancho
+     que se le reserva al nombre para no pasar por debajo de los botones: Editar y Borrar miden unos 14.3rem; la página
+     que tenga otros botones lo cambia (routines.css).
+   Es un modificador y no la clase base porque "Entrenar" también usa .exercise y su tarjeta no es una fila. */
+.exercise--row {
+    --row-actions: 16rem;
+    padding: .8rem 1.6rem;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .4rem 0;
+    align-items: start;
+}
+
+/* En la fila, el nombre toma el tamaño del resumen */
+.exercise--row .exercise__name {
+    font-size: inherit;
+}
+
 .exercise__details {
-    flex: 1 1 12rem;
     min-width: 0;
 }
 
@@ -171,8 +195,23 @@
     cursor: pointer;
 }
 
-.exercise__name {
-    overflow-wrap: anywhere;
+@media (min-width: 768px) {
+    .exercise--row {
+        grid-template-columns: minmax(0, 1fr) auto;
+        row-gap: 0;
+    }
+
+    .exercise__details {
+        grid-row: 1;
+        grid-column: 1 / -1;
+    }
+
+    /* Al menos tan alto como los botones, para que lo desplegado empiece por debajo de ellos; un nombre largo se
+       parte antes de llegar a ellos */
+    .exercise__summary {
+        min-height: 3.4rem;
+        padding-right: var(--row-actions);
+    }
 }
 
 /* Etiqueta pequeña junto al nombre */
@@ -210,10 +249,22 @@
     align-self: flex-start;
 }
 
+/* En el móvil, su propia fila bajo el nombre (o bajo lo desplegado). Desde 768px, en la misma celda que el principio
+   del desplegable, encima de él. */
 .exercise__actions {
     display: flex;
+    flex-wrap: wrap;
     gap: .8rem;
-    margin-left: auto;
+}
+
+@media (min-width: 768px) {
+    .exercise__actions {
+        grid-row: 1;
+        grid-column: 2;
+        position: relative;
+        z-index: 1;
+        flex-wrap: nowrap;
+    }
 }
 
 .exercise__btn {

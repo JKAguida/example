@@ -65,7 +65,7 @@ arma `SmtpMailer`, `PasswordHash`, el límite de intentos (`AttemptLimiter`, `Au
 controllers. De Planning (spec 02, desde el 2026-12-16): su dominio, sus trece casos de uso (plantillas, semana, actividades, aplicar y
 quitar, propagar), `DayTemplateRepository` y `PlannedDayRepository` (con un contrato que comparten con sus fakes), `PlanningRouter`, sus once
 controllers y sus dos listeners. Del front, en Node (`composer test-frontend`): el
-guard de `api.js`, el candado del refresh, el token de los enlaces, el generador de UUIDv7, el aviso de demasiados intentos y las páginas de confirmar cuenta,
+guard de `api.js`, el candado del refresh, el token de los enlaces, el generador de UUIDv7, el aviso de demasiados intentos, el buscador por nombre y las páginas de confirmar cuenta,
 ejercicios, rutinas, entrenar y estadísticas (con el progreso y la gráfica), "Mis plantillas" y "Mi semana" (con la colocación de los
 bloques, las fechas, el modelo de la semana y el detalle de una actividad). Lo demás se prueba levantando la app.
 
@@ -222,7 +222,7 @@ database/migrations/  SQL numerado (MySQL)
 frontend/             Auth/{Register,Login,Me,...} + Training/{Exercises,Routines,Workout,Stats}
                       + Planning/{Templates,Week,shared} (shared: actividades, formulario y
                         detalle de actividad y colocación de bloques; la paleta, en shared/app.css)
-                      + shared/{api,toast,error-message,form-validations,logout,link-token,uuidv7,time-zone}
+                      + shared/{api,toast,error-message,form-validations,logout,link-token,uuidv7,time-zone,name-search}
 tests/frontend/       tests del front en Node (run.mjs + un .test.mjs por pieza)
 ```
 

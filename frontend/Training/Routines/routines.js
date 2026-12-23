@@ -2,6 +2,7 @@ import "../../shared/jk-header/jk-header.js";
 import "../../shared/jk-footer/jk-footer.js";
 import { fetchAPI, me } from "../../shared/api.js";
 import { toast } from "../../shared/toast.js";
+import { searchByName } from "../../shared/name-search.js";
 
 const form = window.document.getElementById('routine-form');
 const formTitle = window.document.getElementById('form-title');
@@ -14,6 +15,11 @@ const list = window.document.getElementById('routine-list');
 const emptyMsg = window.document.getElementById('empty-msg');
 const noExercisesMsg = window.document.getElementById('no-exercises-msg');
 const inProgressMsg = window.document.getElementById('in-progress-msg');
+const newBtn = window.document.getElementById('new-btn');
+const searchBox = window.document.getElementById('search-box');
+const searchInput = window.document.getElementById('search');
+const searchCount = window.document.getElementById('search-count');
+const noMatchMsg = window.document.getElementById('no-match-msg');
 
 /** Los mismos límites que el servidor, para avisar antes; quien decide es el servidor. */
 const MAX_ENTRIES = 30;
@@ -27,9 +33,17 @@ let exercises = [];
 let entries = [];
 /** El id de la rutina que se está editando, o null si el formulario es de alta. */
 let editingId = null;
+/** La última lista de rutinas que mandó el servidor (ya ordenada por nombre); el buscador filtra sobre ella. */
+let routines = [];
+/** La rutina de la sesión en curso, o null: su fila dice "Continuar" aunque se vuelva a pintar al buscar. */
+let inProgressRoutine = null;
+/** Si ya llegó una lista de rutinas: con la carga fallida, `routines` vacío no significa "no tienes rutinas". */
+let loaded = false;
 
 form.addEventListener('submit', onSubmit);
-cancelBtn.addEventListener('click', resetForm);
+cancelBtn.addEventListener('click', closeForm);
+newBtn.addEventListener('click', openNewForm);
+searchInput.addEventListener('input', renderList);
 addEntryBtn.addEventListener('click', () => {
     if (entries.length >= MAX_ENTRIES) return toast(null, 'warning', `Una rutina lleva ${MAX_ENTRIES} ejercicios como mucho.`);
     entries.push(newEntry());
@@ -59,7 +73,13 @@ async function loadExercises() {
     exercises = Array.isArray(response.data?.data?.exercises) ? response.data.data.exercises : [];
     const none = exercises.length === 0;
     noExercisesMsg.classList.toggle('hidden', !none);
-    form.classList.toggle('hidden', none);
+    // Sin ejercicios no se puede armar una rutina: ni formulario ni botón flotante.
+    if (none) {
+        form.classList.add('hidden');
+        newBtn.classList.add('hidden');
+    } else if (form.classList.contains('hidden')) {
+        newBtn.classList.remove('hidden');
+    }
     if (!none && entries.length === 0) resetForm();
     return true;
 }
@@ -70,11 +90,26 @@ async function loadRoutines() {
         toast(null, 'error', 'No se pudieron cargar tus rutinas. Intenta de nuevo más tarde.');
         return;
     }
-    const routines = Array.isArray(response.data?.data?.routines) ? response.data.data.routines : [];
+    routines = Array.isArray(response.data?.data?.routines) ? response.data.data.routines : [];
+    loaded = true;
     const inProgress = await routineInProgress(routines);
-    list.replaceChildren(...routines.map(routine => routineCard(routine, routine === inProgress?.routine)));
-    emptyMsg.classList.toggle('hidden', routines.length > 0);
+    inProgressRoutine = inProgress?.routine ?? null;
+    // Sin rutinas (y con ejercicios) el formulario de alta sale abierto y sin "Cancelar".
+    if (routines.length === 0 && exercises.length > 0 && form.classList.contains('hidden')) openNewForm();
+    cancelBtn.classList.toggle('hidden', routines.length === 0);
+    renderList();
     renderInProgress(inProgress);
+}
+
+/** Pinta las rutinas cuyo nombre contiene lo buscado (ver shared/name-search.js), con el contador y el aviso. */
+function renderList() {
+    const { shown, count, noMatch } = searchByName(routines, searchInput.value, { one: 'rutina', many: 'rutinas', none: 'Ninguna rutina' });
+    list.replaceChildren(...shown.map(routine => routineCard(routine, routine === inProgressRoutine)));
+    emptyMsg.classList.toggle('hidden', routines.length > 0);
+    searchBox.classList.toggle('hidden', routines.length === 0);
+    searchCount.textContent = count;
+    noMatchMsg.textContent = noMatch;
+    noMatchMsg.classList.toggle('hidden', routines.length === 0 || shown.length > 0);
 }
 
 /**
@@ -116,18 +151,32 @@ function workoutUrl(routine) {
 
 // ---- Tarjetas de la lista ----
 
-/** @param {boolean} inProgress si es la rutina de la sesión en curso: su enlace dice "Continuar" */
+/**
+ * Una fila por rutina, como en "Mis ejercicios": un <details> cuyo resumen es el nombre y que al desplegarse enseña las
+ * entradas y, debajo, Editar y Borrar. En la fila solo queda "Entrenar" (o "Continuar"), que es lo de todos los días:
+ * así en el móvil la fila cabe en una línea.
+ *
+ * @param {boolean} inProgress si es la rutina de la sesión en curso: su enlace dice "Continuar"
+ */
 function routineCard(routine, inProgress) {
     const item = window.document.createElement('li');
-    const title = window.document.createElement('h2');
+    const details = window.document.createElement('details');
+    const summary = window.document.createElement('summary');
+    const name = window.document.createElement('span');
+    const body = window.document.createElement('div');
     const steps = window.document.createElement('ol');
+    const manage = window.document.createElement('div');
     const actions = window.document.createElement('div');
     const editBtn = window.document.createElement('button');
     const deleteBtn = window.document.createElement('button');
 
-    item.classList.add('exercise');
-    title.classList.add('exercise__name');
-    title.textContent = routine.name;
+    item.classList.add('exercise', 'exercise--row');
+    details.classList.add('exercise__details');
+    summary.classList.add('exercise__summary');
+    name.classList.add('exercise__name');
+    name.textContent = routine.name;
+    summary.append(name);
+    body.classList.add('exercise__body');
     steps.classList.add('routine__entries');
     steps.append(...(Array.isArray(routine.entries) ? routine.entries : []).map(entryLine));
 
@@ -146,9 +195,13 @@ function routineCard(routine, inProgress) {
     deleteBtn.classList.add('btn', 'exercise__btn', 'exercise__btn--danger');
     deleteBtn.textContent = 'Borrar';
     deleteBtn.addEventListener('click', () => deleteRoutine(routine, deleteBtn));
-    actions.append(trainLink, editBtn, deleteBtn);
+    manage.classList.add('routine__manage');
+    manage.append(editBtn, deleteBtn);
+    actions.append(trainLink);
 
-    item.append(title, steps, actions);
+    body.append(steps, manage);
+    details.append(summary, body);
+    item.append(details, actions);
     return item;
 }
 
@@ -284,7 +337,14 @@ function move(index, delta) {
 
 // ---- Alta y edición ----
 
+/** Abre el formulario vacío, de alta (con una entrada de partida). */
+function openNewForm() {
+    resetForm();
+    showForm();
+}
+
 function startEditing(routine) {
+    resetForm();
     editingId = routine.id;
     nameInput.value = routine.name;
     entries = (Array.isArray(routine.entries) ? routine.entries : []).map(e => ({
@@ -297,12 +357,28 @@ function startEditing(routine) {
     renderEntries();
     formTitle.textContent = 'Editar rutina';
     saveBtn.textContent = 'Guardar cambios';
-    cancelBtn.classList.remove('hidden');
-    clearFieldError();
-    form.scrollIntoView({ behavior: 'smooth' });
-    nameInput.focus();
+    showForm();
 }
 
+/** Muestra el formulario, lleva la vista hasta él y pone el foco en el nombre. El botón flotante se oculta mientras tanto. */
+function showForm() {
+    form.classList.remove('hidden');
+    newBtn.classList.add('hidden');
+    form.scrollIntoView({ behavior: 'smooth' });
+    // Sin preventScroll, el foco saltaría de golpe al campo y cortaría el desplazamiento suave.
+    nameInput.focus({ preventScroll: true });
+}
+
+/** Vacía y oculta el formulario. Sin rutinas se queda abierto: es lo único que se puede hacer en la página. */
+function closeForm() {
+    resetForm();
+    if (loaded && routines.length === 0 && exercises.length > 0) return;
+    form.classList.add('hidden');
+    newBtn.classList.toggle('hidden', exercises.length === 0);
+    newBtn.focus();
+}
+
+/** Deja el formulario como alta con una entrada de partida, sin tocar si se ve o no. */
 function resetForm() {
     editingId = null;
     form.reset();
@@ -310,7 +386,6 @@ function resetForm() {
     renderEntries();
     formTitle.textContent = 'Nueva rutina';
     saveBtn.textContent = 'Guardar rutina';
-    cancelBtn.classList.add('hidden');
     clearFieldError();
 }
 
@@ -374,8 +449,10 @@ async function onSubmit(event) {
 async function handleSaveResponse(response, editing) {
     if (response.status === 200 || response.status === 201) {
         toast(null, 'success', editing ? 'Rutina actualizada.' : 'Rutina creada.');
-        resetForm();
+        // Tras un alta se limpia la búsqueda para que la nueva se vea aunque no coincida con ella; al editar se conserva.
+        if (!editing) searchInput.value = '';
         await loadRoutines();
+        closeForm();
         return;
     }
     if (response.status === null) {
@@ -398,8 +475,8 @@ async function handleSaveResponse(response, editing) {
     if (code === 'NOT_FOUND') {
         // La borró otra pestaña mientras se editaba: se vuelve al alta con la lista al día.
         toast(null, 'warning', 'Esa rutina ya no existe.');
-        resetForm();
         await loadRoutines();
+        closeForm();
         return;
     }
     toast(null, 'error', msg ?? 'No se pudo guardar la rutina.');
@@ -420,8 +497,8 @@ async function deleteRoutine(routine, button) {
         toast(null, 'error', response.data?.msg ?? 'No se pudo borrar la rutina.');
         return;
     }
-    if (editingId === routine.id) resetForm();
     await loadRoutines();
+    if (editingId === routine.id) closeForm();
 }
 
 /** Un solo aviso a la vez, debajo del campo (o de la lista de entradas) y anunciado a los lectores de pantalla. */

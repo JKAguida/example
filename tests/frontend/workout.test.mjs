@@ -216,6 +216,8 @@ console.log('== Cargar ==');
     check('  una tarjeta por ejercicio, con "series × reps · peso"', cards(p).length === 2
         && part(cards(p)[0], 'workout__detail').textContent === '4 × 8-12 repeticiones · 22,5 kg'
         && part(cards(p)[1], 'workout__detail').textContent === '3 × 5 repeticiones · peso corporal');
+    check('  la tarjeta es la loseta de .exercise, sin el modificador de fila de las listas (con él, desde 768px se repartía en dos columnas)',
+        cards(p).every(c => c.classList.contains('exercise') && !c.classList.contains('exercise--row')));
     check('  el enlace https con noopener noreferrer; el javascript: no se pinta',
         part(cards(p)[0], 'exercise__link')?.rel === 'noopener noreferrer' && part(cards(p)[1], 'exercise__link') === undefined);
     check('  una casilla por serie (4 + 3), sin marcar, nombradas por serie y ejercicio',

@@ -2,6 +2,7 @@ import "../../shared/jk-header/jk-header.js";
 import "../../shared/jk-footer/jk-footer.js";
 import { fetchAPI, me } from "../../shared/api.js";
 import { toast } from "../../shared/toast.js";
+import { searchByName } from "../../shared/name-search.js";
 
 const form = window.document.getElementById('exercise-form');
 const formTitle = window.document.getElementById('form-title');
@@ -57,25 +58,15 @@ async function loadExercises() {
     renderList();
 }
 
-/** Pinta los ejercicios cuyo nombre contiene lo buscado, sin distinguir mayúsculas ni acentos. */
+/** Pinta los ejercicios cuyo nombre contiene lo buscado (ver shared/name-search.js), con el contador y el aviso. */
 function renderList() {
-    const query = searchInput.value.trim();
-    const wanted = comparable(query);
-    const shown = wanted === '' ? exercises : exercises.filter(e => comparable(String(e.name ?? '')).includes(wanted));
-
+    const { shown, count, noMatch } = searchByName(exercises, searchInput.value, { one: 'ejercicio', many: 'ejercicios', none: 'Ningún ejercicio' });
     list.replaceChildren(...shown.map(exerciseCard));
     emptyMsg.classList.toggle('hidden', exercises.length > 0);
     searchBox.classList.toggle('hidden', exercises.length === 0);
-    searchCount.textContent = wanted === ''
-        ? (exercises.length === 1 ? '1 ejercicio' : `${exercises.length} ejercicios`)
-        : `${shown.length} de ${exercises.length}`;
-    noMatchMsg.textContent = `Ningún ejercicio coincide con «${query}».`;
+    searchCount.textContent = count;
+    noMatchMsg.textContent = noMatch;
     noMatchMsg.classList.toggle('hidden', exercises.length === 0 || shown.length > 0);
-}
-
-/** "Curl de BÍCEPS" → "curl de biceps": quita los acentos (NFD separa la letra de su tilde) y pasa a minúsculas. */
-function comparable(text) {
-    return text.normalize('NFD').replace(/\p{Diacritic}/gu, '').toLocaleLowerCase('es');
 }
 
 /**
@@ -92,7 +83,7 @@ function exerciseCard(exercise) {
     const editBtn = window.document.createElement('button');
     const deleteBtn = window.document.createElement('button');
 
-    item.classList.add('exercise');
+    item.classList.add('exercise', 'exercise--row');
     details.classList.add('exercise__details');
     summary.classList.add('exercise__summary');
     name.classList.add('exercise__name');
@@ -172,7 +163,8 @@ function showForm() {
     form.classList.remove('hidden');
     newBtn.classList.add('hidden');
     form.scrollIntoView({ behavior: 'smooth' });
-    nameInput.focus();
+    // Sin preventScroll, el foco saltaría de golpe al campo y cortaría el desplazamiento suave.
+    nameInput.focus({ preventScroll: true });
 }
 
 /** Vacía y oculta el formulario. Sin ejercicios se queda abierto: es lo único que se puede hacer en la página. */

@@ -115,6 +115,7 @@ console.log('== Cargar la lista ==');
     check('el aviso de lista vacía sigue oculto', p.el['empty-msg'].classList.contains('hidden'));
     check('nada escribe innerHTML', innerHtmlWrites === 0, String(innerHtmlWrites));
     check('un ejercicio bilateral no lleva la etiqueta "Unilateral"', part(cards(p)[0], 'exercise__tag') === undefined);
+    check('cada fila lleva la loseta (exercise) y el modificador de fila (exercise--row)', cards(p).every(c => c.classList.contains('exercise') && c.classList.contains('exercise--row')));
     check('cada fila es un <details> con el nombre en el <summary>', part(cards(p)[0], 'exercise__details')?.tagName === 'details' && part(part(cards(p)[0], 'exercise__summary'), 'exercise__name') !== undefined);
     check('  las notas y el enlace van en el desplegable, fuera del resumen', part(part(cards(p)[0], 'exercise__body'), 'exercise__notes') !== undefined && part(part(cards(p)[0], 'exercise__summary'), 'exercise__link') === undefined);
     check('  los botones van fuera del <details>', part(part(cards(p)[0], 'exercise__details'), 'exercise__actions') === undefined && part(cards(p)[0], 'exercise__actions') !== undefined);

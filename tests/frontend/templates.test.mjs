@@ -37,7 +37,8 @@ class FakeElement {
     querySelectorAll() { return this.tree().filter(e => 'aria-invalid' in e.attrs); }
 }
 
-const PAGE_IDS = ['template-form', 'form-title', 'name', 'activities', 'no-activities-msg', 'add-activity-btn', 'save-btn', 'cancel-btn', 'template-list', 'empty-msg'];
+const PAGE_IDS = ['template-form', 'form-title', 'name', 'activities', 'no-activities-msg', 'add-activity-btn', 'save-btn', 'cancel-btn', 'template-list', 'empty-msg',
+    'new-btn', 'search-box', 'search', 'search-count', 'no-match-msg'];
 const realIntl = globalThis.Intl;
 
 /** Abre la página con una sesión ya guardada y esas respuestas del servidor, en orden. `zone` es la del navegador. */
@@ -45,7 +46,8 @@ async function open(responses, { confirmAnswer = true, zone = 'America/Mexico_Ci
     all = []; innerHtmlWrites = 0; focused = null;
     const byId = {};
     for (const id of PAGE_IDS) { const el = new FakeElement('x'); el.id = id; byId[id] = el; }
-    for (const id of ['cancel-btn', 'empty-msg']) byId[id].classList.add('hidden');
+    // Como en el HTML: formulario, buscador y avisos empiezan ocultos.
+    for (const id of ['template-form', 'empty-msg', 'search-box', 'no-match-msg']) byId[id].classList.add('hidden');
     byId['template-form'].reset = () => { byId['name'].value = ''; };
     const body = new FakeElement('body');
     const fetches = [];
@@ -98,6 +100,13 @@ const button = (element, text) => element.tree().find(e => e.tagName === 'button
 /** Una actividad pintada: "horario | título | notas". */
 const read = element => element.tree().filter(e => ['activity__time', 'activity__title', 'activity__notes'].some(c => e.classList.contains(c))).map(e => e.textContent).join(' | ');
 const fieldError = () => all.find(e => e.id === 'field-error' && !e.removed);
+/** El primer descendiente con esa clase. */
+const part = (element, cls) => element.tree().find(e => e.classList.contains(cls));
+/** Las actividades pintadas en la fila de una plantilla, dentro del desplegable. */
+const cardLines = card => part(card, 'templates__activities').children;
+const hidden = (p, id) => p.el[id].classList.contains('hidden');
+const names = p => cards(p).map(c => part(c, 'exercise__name').textContent);
+async function search(p, text) { p.el['search'].value = text; await fire(p.el['search'], 'input'); }
 const save = p => fire(p.el['template-form'], 'submit');
 
 /** Los controles del formulario de actividad abierto. */
@@ -140,8 +149,14 @@ console.log('== Cargar ==');
 {
     const p = await open([templatesOk([OFFICE])]);
     check('sale GET /planning/templates con el access token', JSON.stringify(p.fetches) === JSON.stringify([{ path: '/planning/templates', method: 'GET', body: null, auth: 'Bearer token-de-prueba' }]), JSON.stringify(p.fetches));
-    check('una tarjeta por plantilla, con el nombre como texto', cards(p).length === 1 && cards(p)[0].children[0].textContent === OFFICE.name);
-    const lines = cards(p)[0].children[1].children;
+    const card = cards(p)[0];
+    check('una fila por plantilla, con el nombre como texto en el resumen de un <details>', cards(p).length === 1 && card.classList.contains('exercise--row') && part(card, 'exercise__details')?.tagName === 'details'
+        && part(part(card, 'exercise__summary'), 'exercise__name')?.textContent === OFFICE.name);
+    check('  las actividades van en el desplegable; Editar y Borrar, en la fila y fuera de él', part(part(card, 'exercise__body'), 'templates__activities') !== undefined
+        && part(card, 'exercise__actions').children.map(b => b.textContent).join() === 'Editar,Borrar' && part(part(card, 'exercise__details'), 'exercise__actions') === undefined);
+    check('con plantillas, el formulario empieza oculto y el botón flotante visible', hidden(p, 'template-form') && !hidden(p, 'new-btn'));
+    check('  el buscador se ve, con el total', !hidden(p, 'search-box') && p.el['search-count'].textContent === '1 plantilla');
+    const lines = cardLines(card);
     check('  cada actividad con su horario, su título y sus notas', lines.map(read).join(' / ') === 'Sin hora | Comprar pan / 09:00–14:00 | Trabajar | Primero\nel correo / 23:00–07:00 (día siguiente) | Dormir', lines.map(read).join(' / '));
     check('  y con la clase de su color', lines[1].children[0].classList.contains('activity--green'));
     check('el aviso de lista vacía sigue oculto', p.el['empty-msg'].classList.contains('hidden'));
@@ -150,15 +165,45 @@ console.log('== Cargar ==');
 {
     const p = await open([templatesOk([])]);
     check('sin plantillas: el aviso de lista vacía', !p.el['empty-msg'].classList.contains('hidden'));
+    check('  el formulario de alta sale abierto, sin "Cancelar", sin botón flotante y sin buscador', !hidden(p, 'template-form') && hidden(p, 'cancel-btn') && hidden(p, 'new-btn') && hidden(p, 'search-box'));
+    await click(p.el['cancel-btn']);
+    check('  y no se cierra', !hidden(p, 'template-form'));
 }
 {
     const p = await open([fails(500, 'SERVER_ERROR')]);
     check('si no cargan: aviso de error, y no dice que no tienes ninguna', p.toasts()[0]?.kind === 'error' && p.el['empty-msg'].classList.contains('hidden'));
+    check('  el formulario no se abre solo', hidden(p, 'template-form') && !hidden(p, 'new-btn'));
+    await click(p.el['new-btn']);
+    await click(p.el['cancel-btn']);
+    check('  abierto a mano, "Cancelar" lo cierra', hidden(p, 'template-form') && !hidden(p, 'new-btn'));
+}
+
+console.log('== Buscar ==');
+{
+    const GYM = { id: 'id-gym', name: 'Día de gimnasio', activities: [] };
+    const HOME = { id: 'id-home', name: 'Oficina en casa', activities: [] };
+    const p = await open([templatesOk([GYM, OFFICE, HOME])]);
+    await search(p, 'OFICINA');
+    check('filtra por el nombre sin pedir nada al servidor', JSON.stringify(names(p)) === JSON.stringify([OFFICE.name, 'Oficina en casa']) && p.fetches.length === 1, JSON.stringify(names(p)));
+    check('  contador "2 de 3"', p.el['search-count'].textContent === '2 de 3');
+    await search(p, 'dia');
+    check('sin acentos encuentra con acentos', JSON.stringify(names(p)) === '["Día de gimnasio"]');
+    await search(p, 'trabajar');
+    check('solo por el nombre, no por las actividades: sin coincidencias y aviso', cards(p).length === 0 && !hidden(p, 'no-match-msg') && p.el['no-match-msg'].textContent === 'Ninguna plantilla coincide con «trabajar».');
+    check('  no es el aviso de "todavía no tienes plantillas"', hidden(p, 'empty-msg'));
+}
+{
+    const p = await open([templatesOk([OFFICE])]);
+    await click(p.el['new-btn']);
+    check('el botón flotante abre el formulario de alta vacío y se oculta', !hidden(p, 'template-form') && hidden(p, 'new-btn') && p.el['form-title'].textContent === 'Nueva plantilla' && focused === p.el['name']);
+    p.el['name'].value = 'a medias';
+    await click(p.el['cancel-btn']);
+    check('Cancelar el alta: cierra, vacía y devuelve el foco al botón flotante', hidden(p, 'template-form') && p.el['name'].value === '' && !hidden(p, 'new-btn') && focused === p.el['new-btn']);
 }
 {
     const odd = { id: 'x', name: 'Rara', activities: [{ id: 'a', title: 'Cena', notes: null, start: '22:00', end: '00:00', color: 'red evil' }] };
     const p = await open([templatesOk([odd])]);
-    const block = cards(p)[0].children[1].children[0].children[0];
+    const block = cardLines(cards(p)[0])[0].children[0];
     check('un fin 00:00 no dice "día siguiente"', read(cards(p)[0]) === '22:00–00:00 | Cena', read(cards(p)[0]));
     check('un color que no es de la paleta no llega a ser una clase', block.classList.contains('activity') && !block.classList.contains('activity--red evil'));
 }
@@ -222,6 +267,25 @@ console.log('== Crear ==');
         ],
     }), JSON.stringify(p.fetches[1]?.body));
     check('  después avisa, recarga la lista y deja el formulario limpio', p.toasts()[0]?.kind === 'success' && cards(p).length === 1 && rows(p).length === 0 && p.el['name'].value === '' && !p.el['no-activities-msg'].classList.contains('hidden'));
+    check('  con la primera plantilla ya creada, el formulario se cierra y vuelve el botón flotante', hidden(p, 'template-form') && !hidden(p, 'new-btn') && !hidden(p, 'cancel-btn'));
+}
+{
+    const GYM = { id: 'id-gym', name: 'Gimnasio', activities: [] };
+    const p = await open([templatesOk([GYM]), saved(201), templatesOk([GYM, OFFICE])]);
+    await search(p, 'gim');
+    await click(p.el['new-btn']);
+    await addActivity(p, { title: 'Trabajar' });
+    p.el['name'].value = 'Oficina';
+    await save(p);
+    check('tras un alta se limpia la búsqueda y se ve la nueva', p.el['search'].value === '' && names(p).includes(OFFICE.name), JSON.stringify(names(p)));
+}
+{
+    const GYM = { id: 'id-gym', name: 'Gimnasio', activities: [] };
+    const p = await open([templatesOk([GYM, OFFICE]), saved(), templatesOk([GYM, OFFICE])]);
+    await search(p, 'ofi');
+    await click(button(cards(p)[0], 'Editar'));
+    await save(p);
+    check('al editar se conserva la búsqueda y el formulario se cierra', p.el['search'].value === 'ofi' && JSON.stringify(names(p)) === JSON.stringify([OFFICE.name]) && hidden(p, 'template-form'), JSON.stringify(names(p)));
 }
 {
     const p = await open([templatesOk([])]);
@@ -253,7 +317,7 @@ console.log('== Editar ==');
 {
     const p = await open([templatesOk([OFFICE]), saved(), templatesOk([OFFICE])]);
     await click(button(cards(p)[0], 'Editar'));
-    check('rellena el nombre y las actividades, y cambia el título y el botón', p.el['name'].value === OFFICE.name && rows(p).length === 3 && p.el['form-title'].textContent === 'Editar plantilla' && !p.el['cancel-btn'].classList.contains('hidden'));
+    check('rellena el nombre y las actividades, y cambia el título y el botón', p.el['name'].value === OFFICE.name && rows(p).length === 3 && p.el['form-title'].textContent === 'Editar plantilla' && !hidden(p, 'cancel-btn') && !hidden(p, 'template-form') && hidden(p, 'new-btn'));
     await click(button(rows(p)[1], 'Editar'));
     const c = controls(p);
     check('editar una actividad abre el formulario con sus datos', c.heading === 'Editar actividad' && c.title.value === 'Trabajar' && c.start.value === '09:00' && c.end.value === '14:00' && c.notes.value === 'Primero\nel correo' && c.radios.find(r => r.checked).value === 'green');
@@ -273,7 +337,7 @@ console.log('== Editar ==');
     const p = await open([templatesOk([OFFICE])]);
     await click(button(cards(p)[0], 'Editar'));
     await click(p.el['cancel-btn']);
-    check('Cancelar edición vuelve al alta sin pedir nada', p.fetches.length === 1 && rows(p).length === 0 && p.el['name'].value === '' && p.el['cancel-btn'].classList.contains('hidden'));
+    check('Cancelar edición vuelve al alta sin pedir nada y cierra el formulario', p.fetches.length === 1 && rows(p).length === 0 && p.el['name'].value === '' && hidden(p, 'template-form') && !hidden(p, 'new-btn'));
 }
 {
     const p = await open([templatesOk([OFFICE]), fails(404, 'NOT_FOUND'), templatesOk([])]);
@@ -331,6 +395,14 @@ console.log('== Borrar ==');
     await click(button(cards(p)[0], 'Borrar'));
     check('confirmado: POST /planning/templates/delete con el id y la zona, y nada más', JSON.stringify(p.fetches[1]?.body) === JSON.stringify({ templateId: 'id-oficina', timeZone: 'America/Mexico_City' }));
     check('  recarga, y si era la que se editaba el formulario vuelve al alta', cards(p).length === 0 && p.el['form-title'].textContent === 'Nueva plantilla' && p.toasts()[0]?.kind === 'success');
+    check('  era la última: el formulario de alta se queda abierto y sin "Cancelar"', !hidden(p, 'template-form') && hidden(p, 'cancel-btn') && hidden(p, 'search-box'));
+}
+{
+    const GYM = { id: 'id-gym', name: 'Gimnasio', activities: [] };
+    const p = await open([templatesOk([GYM, OFFICE]), saved(), templatesOk([GYM])]);
+    await click(button(cards(p)[1], 'Editar'));
+    await click(button(cards(p)[1], 'Borrar'));
+    check('borrar la que se está editando (quedan otras) cierra el formulario', hidden(p, 'template-form') && !hidden(p, 'new-btn') && p.el['form-title'].textContent === 'Nueva plantilla');
 }
 {
     const p = await open([templatesOk([OFFICE]), fails(500, 'SERVER_ERROR', 'Ha ocurrido un error.')]);

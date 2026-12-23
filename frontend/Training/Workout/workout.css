@@ -290,6 +290,27 @@
     font-size: 1.5rem;
 }
 
+/* Móvil estrecho (por debajo de 390px): menos relleno y huecos alrededor de las pastillas, para que el número quepa sin
+   bajar la letra (1.7rem) ni la altura de toque (4.4rem). Con lo normal, a 320px al campo le quedaban 17px para un "22,5"
+   que pide 33, y a 360px "142,5" no cabía. Medido así: cabe todo a 320, 360 y 375px; a 280px todavía se cortan por
+   poco los valores de 4 o 5 caracteres. En px y no en rem: en una media query, 1rem es la letra del navegador (16px),
+   no el 62.5 % de html. */
+@media (max-width: 389px) {
+    .workout .exercise {
+        padding-inline: 1.2rem;
+    }
+
+    .workout__set {
+        grid-template-columns: 2.4rem 1fr 1fr 4.4rem;
+        gap: .4rem;
+    }
+
+    .workout__field {
+        gap: .2rem;
+        padding-inline: .6rem;
+    }
+}
+
 /* Pantalla grande: vista dividida, la rutina a la izquierda y el cronómetro a la derecha, fijo al bajar. */
 @media (min-width: 768px) {
     .workout__layout {
