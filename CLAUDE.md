@@ -67,7 +67,7 @@ quitar, propagar), `DayTemplateRepository` y `PlannedDayRepository` (con un cont
 controllers y sus dos listeners. Del front, en Node (`composer test-frontend`): el
 guard de `api.js`, el candado del refresh, el token de los enlaces, el generador de UUIDv7, el aviso de demasiados intentos, el buscador por nombre y las páginas de confirmar cuenta,
 ejercicios, rutinas, entrenar y estadísticas (con el progreso y la gráfica), "Mis plantillas" y "Mi semana" (con la colocación de los
-bloques, las fechas, el modelo de la semana y el detalle de una actividad), el relieve, la colocación, las texturas y el pasto del valle del juego, y su generador de modelos (la base y las rocas). Lo demás se prueba levantando la app.
+bloques, las fechas, el modelo de la semana y el detalle de una actividad), el relieve, la colocación, las texturas y el pasto del valle del juego, y su generador de modelos (la base, las rocas y los pinos). Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -220,7 +220,7 @@ src/
 public/index.php      bootstrap HTTP
 router-dev.php        router de `php -S` para desarrollo: /api a public/index.php, lo demás de frontend/
 deploy/               virtualhost.conf: el sitio de Apache (front en /, API en /api)
-tools/valley-assets/  generador de modelos del valle en Node, sin dependencias (PNG, .glb, surface nets, rocas)
+tools/valley-assets/  generador de modelos del valle en Node, sin dependencias (PNG, .glb, surface nets, rocas, pinos)
 bin/cli.php           bootstrap CLI (seed-roles, create-admin, purge-expired-tokens, migrate-status, migrate)
 config/auth.php       rutas de las llaves RSA
 database/migrations/  SQL numerado (MySQL)
@@ -229,7 +229,7 @@ frontend/             Auth/{Register,Login,Me,...} + Training/{Exercises,Routine
                         detalle de actividad y colocación de bloques; la paleta, en shared/app.css)
                       + shared/{api,toast,error-message,form-validations,logout,link-token,uuidv7,time-zone,name-search}
                       + Games/Valley (el valle de cristales: módulos puros noise, river, terrain, layout, detail-textures,
-                        terrain-mix, grass, quality, glb-reader y rock-colors + piezas de Babylon; assets/: los .glb
+                        terrain-mix, grass, quality, glb-reader, model-colors y pine-lod + piezas de Babylon; assets/: los .glb
                         generados) + lib/{babylon,havok} (Babylon.js, materiales, cargador glTF y Havok, copiados)
 tests/frontend/       tests del front en Node (run.mjs + un .test.mjs por pieza)
 ```

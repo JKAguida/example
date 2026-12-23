@@ -1,6 +1,6 @@
 /**
  * Las rocas generadas (assets/*.glb, de tools/valley-assets/) convertidas en mallas de Babylon: los datos por vértice
- * pasan a colores con la paleta (rock-colors.js) y el detalle fino de roca se proyecta desde los tres ejes del mundo, sin
+ * pasan a colores con la paleta (model-colors.js) y el detalle fino de roca se proyecta desde los tres ejes del mundo, sin
  * coordenadas de textura en el modelo. Como la proyección va en coordenadas del mundo, una aguja grande y una pequeña
  * tienen el grano del mismo tamaño.
  *
@@ -10,7 +10,7 @@
  */
 import { DETAIL_MEAN } from './detail-textures.js';
 import { parseGlb } from './glb-reader.js';
-import { rockColors } from './rock-colors.js';
+import { rockColors } from './model-colors.js';
 import { detailTexture } from './textures.js';
 
 /** Descarga y lee un .glb del generador. Lanza si no llega (el valle no se puede armar sin sus rocas). */
@@ -127,19 +127,25 @@ vec3 rockWeights(vec3 n) {
     return RockDetailPlugin;
 }
 
-/** Una malla de Babylon a partir de una pieza leída del .glb, con los colores de la paleta. */
+/** Una malla de roca a partir de una pieza leída del .glb, con los colores de la paleta. */
 export function rockMesh(name, model, palette, material, scene, BABYLON) {
+    // 1 / DETAIL_MEAN: la textura de detalle oscurece de media; los colores lo compensan.
+    return modelMesh(name, model, rockColors(model.attributes.COLOR_0, palette, 1 / DETAIL_MEAN), material, scene, BABYLON);
+}
+
+/** Una malla de Babylon a partir de una pieza leída del .glb (con coordenadas de textura, si las trae) y sus colores. */
+export function modelMesh(name, model, colors, material, scene, BABYLON) {
     const mesh = new BABYLON.Mesh(name, scene);
     const data = new BABYLON.VertexData();
     data.positions = model.attributes.POSITION;
     data.normals = model.attributes.NORMAL;
+    if (model.attributes.TEXCOORD_0) data.uvs = model.attributes.TEXCOORD_0;
     // glTF dibuja por delante los triángulos en sentido antihorario; leídos tal cual, Babylon los ve por detrás (las
     // piedras salían como láminas huecas, comprobado en el navegador). Se invierte el orden de cada triángulo.
     const indices = model.indices.slice();
     for (let i = 0; i < indices.length; i += 3) [indices[i + 1], indices[i + 2]] = [indices[i + 2], indices[i + 1]];
     data.indices = indices;
-    // 1 / DETAIL_MEAN: la textura de detalle oscurece de media; los colores lo compensan.
-    data.colors = rockColors(model.attributes.COLOR_0, palette, 1 / DETAIL_MEAN);
+    data.colors = colors;
     data.applyToMesh(mesh);
     mesh.material = material;
     return mesh;

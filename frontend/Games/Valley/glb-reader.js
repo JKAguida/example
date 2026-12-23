@@ -13,7 +13,10 @@ const GLB_MAGIC = 0x46546c67;
 const ARRAYS = { 5126: Float32Array, 5125: Uint32Array, 5123: Uint16Array, 5121: Uint8Array };
 const SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
 
-/** Las mallas de un .glb: { meshName: { extras, attributes: { POSITION, NORMAL, COLOR_0… }, indices } }. */
+/**
+ * Las mallas de un .glb: { meshName: { extras, material, attributes: { POSITION, NORMAL, COLOR_0… }, indices, image? } }.
+ * `image`: los bytes del PNG de la textura de su material, si tiene (el follaje de los pinos).
+ */
 export function parseGlb(arrayBuffer) {
     const view = new DataView(arrayBuffer);
     if (view.getUint32(0, true) !== GLB_MAGIC) throw new Error('parseGlb: no es un .glb');
@@ -30,6 +33,14 @@ export function parseGlb(arrayBuffer) {
         return new Type(arrayBuffer.slice(offset, offset + a.count * SIZE[a.type] * Type.BYTES_PER_ELEMENT));
     };
 
+    const image = (materialIndex) => {
+        const textureIndex = json.materials?.[materialIndex]?.pbrMetallicRoughness?.baseColorTexture?.index;
+        if (textureIndex === undefined) return undefined;
+        const bufferView = json.bufferViews[json.images[json.textures[textureIndex].source].bufferView];
+        const offset = binStart + (bufferView.byteOffset ?? 0);
+        return new Uint8Array(arrayBuffer.slice(offset, offset + bufferView.byteLength));
+    };
+
     const meshes = {};
     for (const node of json.nodes) {
         if (node.mesh === undefined) continue;
@@ -41,6 +52,7 @@ export function parseGlb(arrayBuffer) {
             material: json.materials?.[primitive.material]?.name,
             attributes,
             indices: accessor(primitive.indices),
+            image: image(primitive.material),
         };
     }
     return meshes;

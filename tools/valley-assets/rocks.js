@@ -2,7 +2,7 @@
  * Las rocas del valle, esculpidas por código: las agujas (anillos de columnas de roca fundidas alrededor del hueco de su
  * cristal, con estratos, grietas y un talud de derrubios en la base) y las piedras sueltas (bloques con caras de fractura). Cada una es una función de
  * densidad (sdf.js) que surface nets convierte en malla. En los colores de los vértices no van colores, sino datos que el
- * juego convierte con la paleta (frontend/Games/Valley/rock-colors.js):
+ * juego convierte con la paleta (frontend/Games/Valley/model-colors.js):
  *
  * - rojo: oclusión ambiental (1 a cielo abierto, 0 tapado), calculada contra la roca y el suelo;
  * - verde: el tono del estrato (las capas de roca, horizontales y comunes a todas las columnas de una aguja);

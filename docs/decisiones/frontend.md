@@ -268,3 +268,23 @@ cambio de atmósfera, que queda para después.
   chispa posible por celda de 0,8 m, más abundantes abajo, que titilan. Como están a distintas profundidades, al moverse se
   desplazan entre sí y parecen dentro. La altura dentro del cristal (0 a 1) llega como atributo propio por vértice
   (`crystalHeight`), calculado tras fusionar las mallas
+- **Paso 3, los pinos (2026-12-23)**: `tools/valley-assets/pines.js` genera tres variantes (`pines.glb`, 4 200 triángulos en
+  total, 240 KB): tronco de siete lados algo curvo, verticilos de 4 a 6 ramas cada medio metro (más cortas hacia arriba, las de
+  abajo caídas) y en cada rama de dos a cuatro tarjetas de agujas cruzadas. La silueta copia la del cono de lejos (unos 9 m de
+  alto y 2 m de radio de copa) para que el cambio de nivel no salte a la vista
+  - **La textura de agujas también se genera** (256 × 128, tallo con ramitas y agujas inclinadas hacia la punta) y va dentro del
+    .glb. Es gris con alfa, una máscara como las texturas de detalle: el color lo ponen los vértices con `--valle-pino` y
+    `--valle-pino-claro`, compensando su gris medio (`extras.needleMean`)
+  - **Normales del follaje hacia fuera de la copa y algo hacia arriba**, no las del plano: así la copa se ilumina como un volumen y
+    no como un montón de láminas (la técnica habitual con tarjetas). Por eso el material va sin iluminación de dos caras
+  - **Recorte de alfa con `useAlphaFromDiffuseTexture`**: solo con `MATERIAL_ALPHATEST` el fondo de las tarjetas salía negro
+    (comprobado en el navegador), porque el recorte compara con el alfa del material, que sin esa opción no incluye el de la
+    textura. Recorte y no mezcla: sin ordenar triángulos y con sombras
+  - **Dos niveles de detalle, sin fundido**: a menos de `quality.pineRadius` (70 m; 40 m en el móvil) el pino generado, más allá
+    el cono de siempre. `pine-lod.js` (puro) reparte los índices y la lista se rehace cuando la cámara se mueve 4 m, no en cada
+    fotograma. Las variantes se reparten por el índice del pino, así un pino no cambia de forma al acercarse. Se descartó un
+    fundido con tramado (dither) al cambiar: más código en el shader para un salto que, con la bruma, se nota poco. Precio: de
+    cerca de los 70 m, el cono se ve más liso y oscuro que el pino detallado
+  - `vegetation.js` desaparece: los pinos pasan a `pines.js` y las piedras a `boulders.js`. `rock-colors.js` pasa a
+    `model-colors.js`, con una función común (`toneColors`) para rocas, follaje y troncos. `glb-reader.js` devuelve los bytes
+    del PNG de la textura de cada malla (`image`)

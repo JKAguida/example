@@ -58,6 +58,7 @@ console.log('== calidad ==');
     check('el móvil tiene sombras más pequeñas y menos cascadas',
         mobile.shadowMapSize < desktop.shadowMapSize && mobile.shadowCascades < desktop.shadowCascades);
     check('  menos pasto, en menos radio', mobile.grassPerCell < desktop.grassPerCell && mobile.grassRadius < desktop.grassRadius);
+    check('  pinos detallados en menos radio', mobile.pineRadius < desktop.pineRadius && mobile.pineRadius > 0);
     check('  y FXAA en vez de MSAA (una sola muestra)', mobile.msaaSamples === 1 && desktop.msaaSamples > 1);
     check('los ajustes no se pueden cambiar por accidente', Object.isFrozen(desktop) && Object.isFrozen(mobile));
 }

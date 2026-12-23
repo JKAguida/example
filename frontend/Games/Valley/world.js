@@ -10,7 +10,8 @@ import { createSky } from './sky.js';
 import { createTerrainMesh } from './terrain-mesh.js';
 import { createWater } from './water.js';
 import { createSpires } from './spires.js';
-import { createVegetation } from './vegetation.js';
+import { createPines } from './pines.js';
+import { createBoulders } from './boulders.js';
 import { createShadows } from './shadows.js';
 import { createPostProcess } from './postprocess.js';
 import { createGrassField } from './grass-field.js';
@@ -27,6 +28,7 @@ export async function createWorld(canvas) {
     const models = Promise.all([
         loadGlb(new URL('./assets/spires.glb', import.meta.url)),
         loadGlb(new URL('./assets/boulders.glb', import.meta.url)),
+        loadGlb(new URL('./assets/pines.glb', import.meta.url)),
     ]);
     // Con antialias; sin adaptToDeviceRatio: en pantallas muy densas dibuja a la resolución CSS, que basta para un
     // paisaje y ahorra mucho trabajo en el móvil.
@@ -39,20 +41,19 @@ export async function createWorld(canvas) {
     const { sky, sunLight } = createSky(scene, palette, BABYLON);
     const terrain = createTerrainMesh(scene, palette, BABYLON);
 
-    const [spireModels, boulderModels] = await models;
+    const [spireModels, boulderModels, pineModels] = await models;
     const spireList = spires();
     const { rocks, crystals } = createSpires(scene, palette, spireList, spireModels, BABYLON);
-    const { pine, boulders: boulderMeshes } = createVegetation(scene, palette, {
-        treeList: trees({ spireList }),
-        boulderList: boulders({ spireList }),
-        boulderModels,
-    }, BABYLON);
+    const pines = createPines(scene, palette, { treeList: trees({ spireList }), pineModels, quality }, BABYLON);
+    const boulderMeshes = createBoulders(scene, palette, { boulderList: boulders({ spireList }), boulderModels }, BABYLON);
 
-    const solids = [terrain, ...rocks, pine, ...boulderMeshes];
+    const solids = [terrain, ...rocks, ...pines.meshes, ...boulderMeshes];
     createWater(scene, palette, BABYLON, { reflected: [sky, ...solids, crystals] });
     createShadows(scene, sunLight, { casters: solids, receivers: solids }, quality, BABYLON);
 
     const camera = provisionalCamera(scene, canvas, BABYLON);
+    pines.update(camera.position); // la primera lista de pinos cercanos, antes del primer fotograma
+    scene.onBeforeRenderObservable.add(() => pines.update(camera.position));
     createGrassField(scene, camera, palette, { spireList, quality }, BABYLON);
     createPostProcess(scene, camera, palette, quality, BABYLON);
 

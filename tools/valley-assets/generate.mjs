@@ -5,42 +5,68 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeGlb } from './glb.js';
+import { encodePng } from './png.js';
+import { NEEDLE_TEXTURE, needleTexturePixels, opaqueMean, pineModel } from './pines.js';
 import { boulderRecipe, buildRock, spireRecipe } from './rocks.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const outIndex = process.argv.indexOf('--out');
 const OUT = outIndex > 0 ? path.resolve(process.argv[outIndex + 1]) : path.join(ROOT, 'frontend/Games/Valley/assets');
 
-/**
- * Cada archivo: su nombre, las piezas (una malla por variante) y el tamaño del detalle. Las semillas son fijas: cambiar
- * una cambia esa variante y nada más.
- */
+/** Una malla del .glb a partir de lo que dan las recetas (positions, normals, indices, data y, si las hay, uvs). */
+function glbMesh(name, material, mesh, extras) {
+    const attributes = {
+        POSITION: { array: mesh.positions, type: 'VEC3' },
+        NORMAL: { array: mesh.normals, type: 'VEC3' },
+        COLOR_0: { array: mesh.data, type: 'VEC4' },
+    };
+    if (mesh.uvs) attributes.TEXCOORD_0 = { array: mesh.uvs, type: 'VEC2' };
+    return { name, material, indices: mesh.indices, extras, attributes };
+}
+
+/** Las rocas de una familia: una malla por semilla. `cell` es el tamaño del detalle en metros. */
+function rocks(prefix, recipe, seeds, cell) {
+    const meshes = seeds.map((seed, i) => {
+        const rock = buildRock(recipe(seed), cell);
+        return glbMesh(`${prefix}-${i}`, 'roca', rock, rock.extras);
+    });
+    return { meshes, materials: [{ name: 'roca' }] };
+}
+
+/** Los pinos: por variante, el tronco con sus ramas y el follaje; la textura de agujas va dentro del archivo. */
+function pines(seeds) {
+    const pixels = needleTexturePixels();
+    const needleMean = Math.round(opaqueMean(pixels) * 1000) / 1000;
+    const meshes = seeds.flatMap((seed, i) => {
+        const pine = pineModel(seed);
+        return [
+            glbMesh(`pine-${i}-trunk`, 'tronco', pine.trunk, pine.extras),
+            glbMesh(`pine-${i}-needles`, 'agujas', pine.needles, { ...pine.extras, needleMean }),
+        ];
+    });
+    return {
+        meshes,
+        materials: [{ name: 'tronco' }, { name: 'agujas', texture: 0, alphaCutoff: 0.5, doubleSided: true }],
+        textures: [{ png: encodePng(NEEDLE_TEXTURE.width, NEEDLE_TEXTURE.height, pixels), repeat: false }],
+    };
+}
+
+/** Cada archivo y cómo se arma. Las semillas son fijas: cambiar una cambia esa variante y nada más. */
 const FILES = [
-    { file: 'spires.glb', prefix: 'spire', recipe: spireRecipe, seeds: [1101, 2202, 3303, 4404], cell: 0.5 },
-    { file: 'boulders.glb', prefix: 'boulder', recipe: boulderRecipe, seeds: [51, 52, 53, 54, 55, 56], cell: 0.11 },
+    { file: 'spires.glb', build: () => rocks('spire', spireRecipe, [1101, 2202, 3303, 4404], 0.5) },
+    { file: 'boulders.glb', build: () => rocks('boulder', boulderRecipe, [51, 52, 53, 54, 55, 56], 0.11) },
+    { file: 'pines.glb', build: () => pines([301, 302, 303]) },
 ];
 
 mkdirSync(OUT, { recursive: true });
-for (const { file, prefix, recipe, seeds, cell } of FILES) {
+for (const { file, build } of FILES) {
     const started = Date.now();
-    const meshes = seeds.map((seed, i) => {
-        const rock = buildRock(recipe(seed), cell);
-        return {
-            name: `${prefix}-${i}`,
-            material: 'roca',
-            indices: rock.indices,
-            extras: rock.extras,
-            attributes: {
-                POSITION: { array: rock.positions, type: 'VEC3' },
-                NORMAL: { array: rock.normals, type: 'VEC3' },
-                COLOR_0: { array: rock.data, type: 'VEC4' },
-            },
-        };
-    });
-    const glb = writeGlb({ meshes, materials: [{ name: 'roca' }] });
+    const description = build();
+    const glb = writeGlb(description);
     writeFileSync(path.join(OUT, file), glb);
+    const { meshes } = description;
     const vertices = meshes.reduce((sum, m) => sum + m.attributes.POSITION.array.length / 3, 0);
     const triangles = meshes.reduce((sum, m) => sum + m.indices.length / 3, 0);
-    console.log(`${file}: ${meshes.length} piezas, ${vertices} vértices, ${triangles} triángulos, `
+    console.log(`${file}: ${meshes.length} mallas, ${vertices} vértices, ${triangles} triángulos, `
         + `${(glb.length / 1024).toFixed(0)} KB, ${((Date.now() - started) / 1000).toFixed(1)} s`);
 }

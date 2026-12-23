@@ -1,6 +1,6 @@
 // Las rocas generadas del valle: las piezas de esculpir (tools/valley-assets/sdf.js), la oclusión por vértice
 // (occlusion.js), las recetas de agujas y piedras (rocks.js), el lector .glb del juego (frontend/Games/Valley/glb-reader.js),
-// los colores con la paleta (rock-colors.js) y los .glb que hay en el repositorio.
+// los colores con la paleta (model-colors.js) y los .glb que hay en el repositorio.
 // Se ejecuta con `composer test-frontend` (todos) o `node tests/frontend/valley-rocks.test.mjs`.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -11,7 +11,7 @@ const { sphereDirections, vertexOcclusion } = await importFresh('tools/valley-as
 const { spireRecipe, boulderRecipe, buildRock } = await importFresh('tools/valley-assets/rocks.js');
 const { writeGlb } = await importFresh('tools/valley-assets/glb.js');
 const { parseGlb } = await importFresh('frontend/Games/Valley/glb-reader.js');
-const { rockColors, OCCLUSION_FLOOR } = await importFresh('frontend/Games/Valley/rock-colors.js');
+const { rockColors, OCCLUSION_FLOOR } = await importFresh('frontend/Games/Valley/model-colors.js');
 
 const close = (a, b, tolerance = 1e-6) => Math.abs(a - b) <= tolerance;
 const toArrayBuffer = (buffer) => buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);

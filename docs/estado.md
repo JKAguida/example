@@ -944,6 +944,28 @@ Lo vio el usuario: los cristales estaban encima de la roca y en su imagen nacen 
 - **Sin probar**: el rendimiento en un móvil real (el plugin de chispas hace seis lecturas por píxel del cristal) y la página real
   con sesión (falta la `016`)
 
+## Generador del valle, paso 3: los pinos — escrito el 2026-12-23
+
+Paso 3 del plan del generador, aprobado antes ("dale"). Decisiones en `docs/decisiones/frontend.md`.
+
+- **Hecho**: `tools/valley-assets/pines.js` (pino con tronco, ramas y tarjetas; textura de agujas) y `pines.glb` (tres variantes,
+  4 200 triángulos, 240 KB; las rocas regeneradas salen idénticas byte a byte). En el juego: `pines.js` (conos de lejos y pinos
+  detallados de cerca, con instancias finas), `pine-lod.js`, `boulders.js`, `model-colors.js`, `quality.pineRadius`, imágenes en
+  `glb-reader.js`. Se borran `vegetation.js` y `rock-colors.js`
+- **Probado**: `valley-pines.test.mjs` (27 comprobaciones: textura, silueta de cono, sentido de los triángulos, coordenadas,
+  reparto cerca/lejos, colores, imágenes en el lector y el `pines.glb` del repo). Se comprobó que el test del sentido falla si se
+  invierten las ramas. `composer test-frontend` (26 archivos) y PHPStan en verde. Con Playwright a 1280 × 720: sin errores (solo el
+  404 del favicon del arnés), 47 pinos detallados y 434 conos, de cerca se ven tronco, ramas y agujas recortadas. Con user agent de
+  móvil a 390 × 844: 5 detallados, 476 conos, 60 fps
+- **Arreglado al probar**: las ramas tenían los triángulos al revés; el fondo de las tarjetas salía negro (faltaba
+  `useAlphaFromDiffuseTexture`)
+- **Medido**: en esta vista los pinos detallados cuestan de un 10 a un 15 % del fotograma en el escritorio (45 contra 53 fps; y
+  comparando con el último commit en el mismo momento, unos 22 contra 25). El equipo estaba más cargado que en el paso anterior, así
+  que las cifras absolutas no se comparan con las de antes
+- **Visto, sin tocar**: hacia los 70 m se nota el cambio de cono a pino (el cono, más liso y oscuro). Si molesta, se puede bajar el
+  radio, aclarar los conos o fundir con tramado
+- **Sin probar**: un móvil real y la página real con sesión (falta la `016`)
+
 ---
 
 ## Excepciones al modo de trabajo
