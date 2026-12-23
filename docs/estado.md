@@ -966,6 +966,25 @@ Paso 3 del plan del generador, aprobado antes ("dale"). Decisiones en `docs/deci
   radio, aclarar los conos o fundir con tramado
 - **Sin probar**: un móvil real y la página real con sesión (falta la `016`)
 
+## Generador del valle, paso 4: flores y piedrecitas — escrito el 2026-12-23
+
+Último paso del plan del generador ("dale", tras el commit de los pinos). Decisiones en `docs/decisiones/frontend.md`.
+
+- **Hecho**: `tools/valley-assets/flowers.js` (tres especies), `pebbleRecipe` en `rocks.js` y `meadow.glb`. En el juego: `meadow.js`
+  (reparto, puro), `meadow-field.js` (instancias finas con viento), `flowerColors` en `model-colors.js`, tres variables
+  `--valle-flor*` en `valley.css` y `palette.js`, dos campos nuevos en `quality.js`. Las otras `.glb` regeneradas salen idénticas
+- **Probado**: `valley-meadow.test.mjs` (42 comprobaciones: tamaño y partes de cada flor, colores, piedrecitas con un tono por canto,
+  reparto determinista, flores fuera del agua y solo en sus manchas, piedrecitas juntas en la orilla, al pie de las agujas y nunca
+  dentro, y el `meadow.glb` del repo). Se comprobó que el test de la orilla falla si se quita su peso. `composer test-frontend` (27
+  archivos) y PHPStan en verde. Con Playwright a 1280 × 720: sin errores (solo el 404 del favicon del arnés), 278 matas y 359 grupos
+  de piedras alrededor del punto de partida; de cerca se distinguen las tres especies y los cantos en la orilla. Con user agent de
+  móvil a 390 × 844: 98 matas y 96 grupos, unos 55 fps; al mover la cámara la lista se rehace
+- **Arreglado al probar**: las flores a tamaño real no se veían entre el pasto (cabezas al doble y tallos más claros)
+- **Medido**: suman unos 330 000 triángulos activos en la vista inicial (casi todo, las piedrecitas de la orilla). Apagarlas no
+  cambió los fps en esta máquina (55 y 55); las medidas contra el último commit salieron muy ruidosas (27 y 45 fps en dos tomas del
+  mismo código) y no sirven para comparar
+- **Sin probar**: un móvil real y la página real con sesión (falta la `016`)
+
 ---
 
 ## Excepciones al modo de trabajo

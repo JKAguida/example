@@ -288,3 +288,16 @@ cambio de atmósfera, que queda para después.
   - `vegetation.js` desaparece: los pinos pasan a `pines.js` y las piedras a `boulders.js`. `rock-colors.js` pasa a
     `model-colors.js`, con una función común (`toneColors`) para rocas, follaje y troncos. `glb-reader.js` devuelve los bytes
     del PNG de la textura de cada malla (`image`)
+- **Paso 4, flores y piedrecitas del primer plano (2026-12-23)**: `meadow.glb` (99 KB) con tres matas de flor
+  (`tools/valley-assets/flowers.js`: margarita, espiga y copa, de 170 a 260 triángulos) y cuatro grupos de cantos rodados
+  (`pebbleRecipe` en `rocks.js`, surface nets a 3,5 cm, de 500 a 900 triángulos)
+  - **Flores de geometría, sin texturas**: pétalos de dos o cuatro triángulos, como las briznas del pasto. Normales llevadas
+    hacia arriba, por la misma razón que en el pasto (láminas sin caras negras a contraluz). **Las cabezas son el doble de lo
+    real**: a tamaño real, junto a matas de pasto de medio metro, no se distinguían (comprobado en el navegador)
+  - **Tres colores nuevos en `valley.css`**: `--valle-flor` (lila, que resalta sobre el dorado), `--valle-flor-clara` (crema) y
+    `--valle-flor-centro` (ámbar). Se habían previsto dos; la tercera da una especie clara (margarita) frente a las lilas. El
+    .glb guarda la parte de cada vértice (tallo, pétalo, centro) y cada especie dice en `extras` qué variable usa cada parte
+  - **El reparto (`meadow.js`, puro) usa las celdas del pasto** y se rehace igual, al cambiar de celda. Las flores, en manchas de
+    una especie (con alguna mezclada); las piedrecitas, sobre todo en la orilla, al pie de las agujas y en las laderas
+    empinadas, y alguna suelta. Se mecen con el viento del pasto (`createWindPlugin` pasa a exportarse). No proyectan sombras
+  - `quality`: `flowersPerCell` y `pebblesPerCell` (40 y 24; en el móvil, 20 y 12), en el radio del pasto

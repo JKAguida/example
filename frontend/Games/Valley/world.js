@@ -1,6 +1,7 @@
 /**
- * Arma el valle completo en un lienzo: cielo y luces, terreno, río, agujas con cristales, pinos, piedras y pasto, sombras
- * del sol y el acabado de la imagen, y una cámara provisional para recorrerlo (en la entrega 2 la reemplaza el jugador).
+ * Arma el valle completo en un lienzo: cielo y luces, terreno, río, agujas con cristales, pinos, piedras, pasto, flores y
+ * piedrecitas, sombras del sol y el acabado de la imagen, y una cámara provisional para recorrerlo (en la entrega 2 la
+ * reemplaza el jugador).
  * No sabe nada de la sesión ni de la API: recibe el lienzo y devuelve el motor y la escena. Usa la global BABYLON
  * (babylon.js) y los materiales de babylonjs.materials.min.js, que valley.html carga antes. Es asíncrono: las rocas son
  * modelos generados (assets/*.glb) que se descargan mientras se arman el cielo y el terreno.
@@ -15,6 +16,7 @@ import { createBoulders } from './boulders.js';
 import { createShadows } from './shadows.js';
 import { createPostProcess } from './postprocess.js';
 import { createGrassField } from './grass-field.js';
+import { createMeadowField } from './meadow-field.js';
 import { qualityFor } from './quality.js';
 import { loadGlb } from './rock-models.js';
 import { boulders, spawnPoint, spires, trees } from './layout.js';
@@ -29,6 +31,7 @@ export async function createWorld(canvas) {
         loadGlb(new URL('./assets/spires.glb', import.meta.url)),
         loadGlb(new URL('./assets/boulders.glb', import.meta.url)),
         loadGlb(new URL('./assets/pines.glb', import.meta.url)),
+        loadGlb(new URL('./assets/meadow.glb', import.meta.url)),
     ]);
     // Con antialias; sin adaptToDeviceRatio: en pantallas muy densas dibuja a la resolución CSS, que basta para un
     // paisaje y ahorra mucho trabajo en el móvil.
@@ -41,7 +44,7 @@ export async function createWorld(canvas) {
     const { sky, sunLight } = createSky(scene, palette, BABYLON);
     const terrain = createTerrainMesh(scene, palette, BABYLON);
 
-    const [spireModels, boulderModels, pineModels] = await models;
+    const [spireModels, boulderModels, pineModels, meadowModels] = await models;
     const spireList = spires();
     const { rocks, crystals } = createSpires(scene, palette, spireList, spireModels, BABYLON);
     const pines = createPines(scene, palette, { treeList: trees({ spireList }), pineModels, quality }, BABYLON);
@@ -55,6 +58,7 @@ export async function createWorld(canvas) {
     pines.update(camera.position); // la primera lista de pinos cercanos, antes del primer fotograma
     scene.onBeforeRenderObservable.add(() => pines.update(camera.position));
     createGrassField(scene, camera, palette, { spireList, quality }, BABYLON);
+    createMeadowField(scene, camera, palette, { spireList, meadowModels, quality }, BABYLON);
     createPostProcess(scene, camera, palette, quality, BABYLON);
 
     engine.runRenderLoop(() => scene.render());

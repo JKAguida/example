@@ -124,7 +124,7 @@ let WindPlugin = null;
  * una onda que recorre el valle, para que las matas vecinas se mezan casi a la vez y las lejanas no. La clase se define
  * la primera vez, con el BABYLON recibido, igual que el resto de módulos (ninguno lee la global al importarse).
  */
-function createWindPlugin(material, BABYLON) {
+export function createWindPlugin(material, BABYLON) {
     WindPlugin ??= windPluginClass(BABYLON);
     return new WindPlugin(material);
 }

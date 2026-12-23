@@ -1,6 +1,7 @@
 /**
  * Las rocas del valle, esculpidas por código: las agujas (anillos de columnas de roca fundidas alrededor del hueco de su
- * cristal, con estratos, grietas y un talud de derrubios en la base) y las piedras sueltas (bloques con caras de fractura). Cada una es una función de
+ * cristal, con estratos, grietas y un talud de derrubios en la base), las piedras sueltas (bloques con caras de fractura) y
+ * los grupos de piedrecitas del primer plano (cantos rodados). Cada una es una función de
  * densidad (sdf.js) que surface nets convierte en malla. En los colores de los vértices no van colores, sino datos que el
  * juego convierte con la paleta (frontend/Games/Valley/model-colors.js):
  *
@@ -133,6 +134,56 @@ export function boulderRecipe(seed) {
         tone: (x, y, z) => fbm3(x * 0.9 + 4, y * 2.5, z * 0.9, { octaves: 2, seed: seed + 7 }),
         variation: (x, y, z) => fbm3(x * 0.6, y * 0.6, z * 0.6, { octaves: 2, seed: seed + 9 }),
     };
+}
+
+/**
+ * La receta de un grupo de piedrecitas: de 3 a 6 cantos rodados (elipsoides aplastados y girados, sin caras de fractura:
+ * los ha pulido el agua) medio enterrados, el mayor en medio y los otros alrededor, que no se funden entre sí. Cada canto
+ * tiene su tono, para que el grupo no parezca de una pieza. Mide unos 0,6 m de ancho; el juego lo escala.
+ */
+export function pebbleRecipe(seed) {
+    const random = seededRandom(seed);
+    const pebbles = [];
+    const count = 3 + Math.floor(random() * 4);
+    for (let i = 0; i < count; i++) {
+        const big = i === 0;
+        const rx = big ? 0.13 + random() * 0.05 : 0.05 + random() * 0.07;
+        const angle = random() * Math.PI * 2;
+        const distance = big ? 0 : 0.12 + random() * 0.16;
+        pebbles.push({
+            x: Math.cos(angle) * distance, z: Math.sin(angle) * distance,
+            rx, ry: rx * (0.45 + random() * 0.25), rz: rx * (0.6 + random() * 0.3),
+            yaw: random() * Math.PI, tone: 0.15 + random() * 0.75,
+        });
+    }
+    // El canto cuya superficie queda más cerca del punto (para los datos de cada vértice).
+    const nearest = (x, y, z) => {
+        let best = null, bestD = Infinity;
+        for (const p of pebbles) {
+            const d = pebbleDensity(p, x, y, z);
+            if (d < bestD) { bestD = d; best = p; }
+        }
+        return best;
+    };
+    function density(x, y, z) {
+        let d = Infinity;
+        for (const p of pebbles) d = Math.min(d, pebbleDensity(p, x, y, z));
+        return d + (valueNoise3(x * 30, y * 30, z * 30, seed + 5) - 0.5) * 0.006;
+    }
+    const reach = Math.max(...pebbles.map((p) => Math.hypot(p.x, p.z) + p.rx)) + 0.04;
+    return {
+        density,
+        bounds: { min: [-reach, -0.1, -reach], max: [reach, 0.2, reach] },
+        tone: (x, y, z) => nearest(x, y, z).tone,
+        variation: (x, y, z) => fbm3(x * 12, y * 12, z * 12, { octaves: 2, seed: seed + 9 }),
+    };
+}
+
+/** Un canto rodado: el elipsoide girado `yaw` alrededor de la vertical, hundido un 35 % de su alto. */
+function pebbleDensity(p, x, y, z) {
+    const dx = x - p.x, dz = z - p.z;
+    const c = Math.cos(p.yaw), s = Math.sin(p.yaw);
+    return ellipsoid(dx * c - dz * s, y - p.ry * 0.65, dx * s + dz * c, p.rx, p.ry, p.rz);
 }
 
 /**

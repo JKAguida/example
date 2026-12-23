@@ -1,7 +1,8 @@
 /**
  * Convierte los datos por vértice de los modelos generados (tools/valley-assets/: rojo, oclusión; verde, tono; azul, una
  * variación en las rocas) en colores con la paleta de valley.css, que sigue siendo el único sitio de los colores.
- * Puro: se prueba en Node (tests/frontend/valley-rocks.test.mjs y valley-pines.test.mjs) con objetos { r, g, b }.
+ * Puro: se prueba en Node (tests/frontend/valley-rocks.test.mjs, valley-pines.test.mjs y valley-meadow.test.mjs) con objetos
+ * { r, g, b }.
  */
 
 /** Lo que oscurece la oclusión completa: no llega a negro, la luz rebotada del valle rellena algo. */
@@ -34,6 +35,34 @@ export function rockColors(data, { roca, rocaOscura }, gain = 1) {
 /** Follaje de los pinos: del verde oscuro al claro según el tono (las puntas de las ramas, más claras). */
 export function needleColors(data, { pino, pinoClaro }, gain = 1) {
     return toneColors(data, pino, pinoClaro, gain, (d, i) => d[i + 1] / 255);
+}
+
+/**
+ * Flores (tools/valley-assets/flowers.js): el verde dice la parte (menos de 64, tallo u hoja; más de 191, centro; entre
+ * medias, pétalo) y el azul, el degradado dentro de ella. `kind` son los extras de la especie: qué color de la paleta va en
+ * el pétalo, en su punta y en el centro. Los tallos y hojas, del verde del pasto, más oscuros abajo.
+ */
+export function flowerColors(data, palette, { petal, petalTip, center }) {
+    const colors = new Float32Array(data.length);
+    const stem = palette.pastoVerde;
+    for (let i = 0; i < data.length; i += 4) {
+        const part = data[i + 1], t = data[i + 2] / 255;
+        let r, g, b;
+        if (part < 64) {
+            const k = 0.8 + 0.3 * t;
+            [r, g, b] = [stem.r * k, stem.g * k, stem.b * k];
+        } else if (part > 191) {
+            ({ r, g, b } = palette[center]);
+        } else {
+            // Del pétalo algo más oscuro en la base a su punta.
+            const from = palette[petal], to = palette[petalTip];
+            const k = 0.8 + 0.2 * t;
+            [r, g, b] = [(from.r + (to.r - from.r) * t) * k, (from.g + (to.g - from.g) * t) * k, (from.b + (to.b - from.b) * t) * k];
+        }
+        const shade = OCCLUSION_FLOOR + (1 - OCCLUSION_FLOOR) * (data[i] / 255);
+        colors.set([r * shade, g * shade, b * shade, 1], i);
+    }
+    return colors;
 }
 
 /** Troncos y ramas: el color del tronco, con vetas algo más oscuras según el tono. */

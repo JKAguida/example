@@ -6,8 +6,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeGlb } from './glb.js';
 import { encodePng } from './png.js';
+import { FLOWER_KINDS, flowerModel } from './flowers.js';
 import { NEEDLE_TEXTURE, needleTexturePixels, opaqueMean, pineModel } from './pines.js';
-import { boulderRecipe, buildRock, spireRecipe } from './rocks.js';
+import { boulderRecipe, buildRock, pebbleRecipe, spireRecipe } from './rocks.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const outIndex = process.argv.indexOf('--out');
@@ -51,11 +52,22 @@ function pines(seeds) {
     };
 }
 
+/** El primer plano: una mata por especie de flor y los grupos de piedrecitas (cantos rodados a 3,5 cm de detalle). */
+function meadow(flowerSeeds, pebbleSeeds) {
+    const flowers = FLOWER_KINDS.map((_, kind) => {
+        const { mesh, extras } = flowerModel(kind, flowerSeeds[kind]);
+        return glbMesh(`flower-${kind}`, 'flor', mesh, extras);
+    });
+    const pebbles = rocks('pebbles', pebbleRecipe, pebbleSeeds, 0.035).meshes;
+    return { meshes: [...flowers, ...pebbles], materials: [{ name: 'flor', doubleSided: true }, { name: 'roca' }] };
+}
+
 /** Cada archivo y cómo se arma. Las semillas son fijas: cambiar una cambia esa variante y nada más. */
 const FILES = [
     { file: 'spires.glb', build: () => rocks('spire', spireRecipe, [1101, 2202, 3303, 4404], 0.5) },
     { file: 'boulders.glb', build: () => rocks('boulder', boulderRecipe, [51, 52, 53, 54, 55, 56], 0.11) },
     { file: 'pines.glb', build: () => pines([301, 302, 303]) },
+    { file: 'meadow.glb', build: () => meadow([81, 82, 83], [71, 72, 73, 74]) },
 ];
 
 mkdirSync(OUT, { recursive: true });
