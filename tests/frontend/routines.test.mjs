@@ -118,7 +118,7 @@ console.log('== Cargar ==');
 {
     const p = await open([exercisesOk([PRESS, DOM]), routinesOk([TORSO])]);
     check('salen GET /training/exercises y GET /training/routines con el access token',
-        p.fetches.map(f => `${f.method} ${f.url} ${f.auth}`).join('|') === 'GET http://localhost:8000/training/exercises Bearer token-de-prueba|GET http://localhost:8000/training/routines Bearer token-de-prueba',
+        p.fetches.map(f => `${f.method} ${f.url} ${f.auth}`).join('|') === 'GET /api/training/exercises Bearer token-de-prueba|GET /api/training/routines Bearer token-de-prueba',
         JSON.stringify(p.fetches));
     check('con ejercicios, el formulario se muestra con una entrada', !p.el['routine-form'].classList.contains('hidden') && rows(p).length === 1);
     check('  el selector ofrece los ejercicios por su nombre, como texto', controls(rows(p)[0]).exercise.children.map(o => `${o.value}=${o.textContent}`).join('|') === `id-press=${PRESS.name}|id-dom=Dominadas`);
@@ -206,7 +206,7 @@ console.log('== Crear ==');
     await type(second.exercise, 'id-dom'); await type(second.repsMin, '5'); await type(second.repsMax, '5');
     await fire(p.el['routine-form'], 'submit');
     const post = p.fetches[2];
-    check('sale POST /training/routines/create', post?.method === 'POST' && post.url === 'http://localhost:8000/training/routines/create');
+    check('sale POST /training/routines/create', post?.method === 'POST' && post.url === '/api/training/routines/create');
     check('  con el nombre tal cual, las entradas en orden y los números como números JSON', JSON.stringify(post?.body) === JSON.stringify({
         name: ' Torso ',
         entries: [
@@ -266,7 +266,7 @@ console.log('== Editar ==');
     check('  cambia el título y muestra "Cancelar edición"', p.el['form-title'].textContent === 'Editar rutina' && !p.el['cancel-btn'].classList.contains('hidden'));
     await fire(controls(rows(p)[1]).up, 'click');
     await fire(p.el['routine-form'], 'submit');
-    check('al guardar sale POST /training/routines/update con el id y la lista entera reordenada', p.fetches[2]?.url === 'http://localhost:8000/training/routines/update' && p.fetches[2].body.id === 'id-torso' && p.fetches[2].body.entries.map(e => e.exerciseId).join() === 'id-dom,id-press');
+    check('al guardar sale POST /training/routines/update con el id y la lista entera reordenada', p.fetches[2]?.url === '/api/training/routines/update' && p.fetches[2].body.id === 'id-torso' && p.fetches[2].body.entries.map(e => e.exerciseId).join() === 'id-dom,id-press');
     check('  después vuelve al alta', p.el['form-title'].textContent === 'Nueva rutina' && p.el['cancel-btn'].classList.contains('hidden'));
 }
 {
@@ -291,7 +291,7 @@ console.log('== Borrar ==');
 {
     const p = await open([exercisesOk([PRESS]), routinesOk([TORSO]), { status: 200, json: { code: null, msg: 'Rutina eliminada.' } }, routinesOk([])]);
     await fire(action(cards(p)[0], 'Borrar'), 'click');
-    check('confirmado: POST /training/routines/delete con el id y nada más, y recarga', p.fetches[2]?.url === 'http://localhost:8000/training/routines/delete' && JSON.stringify(p.fetches[2].body) === JSON.stringify({ id: 'id-torso' }) && cards(p).length === 0);
+    check('confirmado: POST /training/routines/delete con el id y nada más, y recarga', p.fetches[2]?.url === '/api/training/routines/delete' && JSON.stringify(p.fetches[2].body) === JSON.stringify({ id: 'id-torso' }) && cards(p).length === 0);
 }
 {
     const p = await open([exercisesOk([PRESS]), routinesOk([TORSO]), { status: 500, json: { code: 'SERVER_ERROR', msg: 'Ha ocurrido un error en el servidor.' } }]);

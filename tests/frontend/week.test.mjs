@@ -91,7 +91,7 @@ async function open(responses, { confirmAnswer = true, deferred = false, templat
     globalThis.HTMLElement ??= class {};
     globalThis.setTimeout = () => 0; globalThis.clearTimeout = () => {};
     globalThis.fetch = async (url, config) => {
-        fetches.push({ path: url.replace('http://localhost:8000', ''), method: config.method, body: config.body ? JSON.parse(config.body) : null, auth: config.headers.Authorization });
+        fetches.push({ path: url.replace('/api', ''), method: config.method, body: config.body ? JSON.parse(config.body) : null, auth: config.headers.Authorization });
         const r = responses.shift() ?? { status: 500, json: { code: 'SERVER_ERROR', msg: 'sin respuesta preparada' } };
         if (deferred) await new Promise(resolve => pending.push(resolve));
         if (r.network) throw new Error('Failed to fetch');

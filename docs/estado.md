@@ -730,6 +730,24 @@ cada actividad. Rama `spec-04-readable-day-and-app-palette`, un commit por paso 
 - **Falta**: que el usuario verifique los criterios de aceptación, recorra "Mi semana" en un móvil de verdad y pase la spec a
   "Implementado"; probar en un navegador que no sea Chromium
 
+## Despliegue en Apache — en curso desde el 2026-12-19
+
+Lo decidido, en `docs/decisiones/infraestructura.md` y `docs/decisiones/frontend.md`. Sin commit: lo revisa el usuario.
+
+- **Hecho (cambio 1)**: `frontend/shared/api.js` llama a `/api`; `router-dev.php` para desarrollo; los diez tests de Node que
+  comprobaban `http://localhost:8000/...` comprueban `/api/...`. `deploy/virtualhost.conf` lo escribió el usuario y Claude lo revisó
+- **Probado**: `composer test-frontend` (18 archivos) y `composer test` (2347 tests) en verde; PHPStan nivel 7 sobre `router-dev.php`.
+  Con `php -S` y `curl`: una página del front y `shared/api.js` (como `text/javascript`); `/api/auth/me` sin token da 401 `TOKEN_INVALID`
+  y el log enseña `/auth/me`, sin el prefijo; `/api/auth/login` incompleto da 400; `/api` y una ruta inexistente, 404 de la aplicación;
+  `/../.env`, `/shared/..%2f..%2f.env` y `/router-dev.php` dan 404; `/auth/me` sin prefijo ya no llega a la API. La sintaxis del vhost
+  pasó `apache2 -t` en una configuración aparte
+- **Sin probar**: el recorrido en el navegador con el router nuevo (login, refresh, cookies bajo `/api`); el vhost con una petición real
+  (que la `RewriteRule` entregue `PATH_INFO`, el certificado en el 8443, los permisos de `www-data`)
+- **Falta (cambio 2)**: la copia en `/var/www/my_app`, su `.env` con `ORIGIN_ONE=https://192.168.1.85:8443`, lectura de `private.pem`
+  para `www-data`, las migraciones `016` a `018` y activar el sitio. En el `.env` de desarrollo, `ORIGIN_ONE` pasa a
+  `http://localhost:8000`
+- **Visto de paso, sin tocar**: `/var/www/html/info.php` está expuesto y el vhost del puerto 80 tiene `Options Indexes`
+
 ---
 
 ## Excepciones al modo de trabajo

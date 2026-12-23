@@ -134,7 +134,7 @@ async function open(responses, { hash = '#id-torso', stored, confirmAnswer = tru
     Object.defineProperty(globalThis, 'navigator', { value: wakeLock ? { wakeLock: fakeLock } : {}, configurable: true, writable: true });
     globalThis.fetch = async (url, config) => {
         const call = { url, method: config.method, body: config.body ? JSON.parse(config.body) : null, auth: config.headers.Authorization };
-        const path = url.replace('http://localhost:8000', '');
+        const path = url.replace('/api', '');
         if (path.startsWith('/training/workouts/in-progress')) {
             syncFetches.push(call);
             const r = server.handle(config.method, path, call.body);
@@ -207,7 +207,7 @@ console.log('== Cargar ==');
 {
     const p = await open([routines, history()]);
     check('salen GET /training/routines y GET /training/workouts con el access token',
-        p.fetches.map(f => `${f.method} ${f.url} ${f.auth}`).join('|') === 'GET http://localhost:8000/training/routines Bearer token-de-prueba|GET http://localhost:8000/training/workouts Bearer token-de-prueba',
+        p.fetches.map(f => `${f.method} ${f.url} ${f.auth}`).join('|') === 'GET /api/training/routines Bearer token-de-prueba|GET /api/training/workouts Bearer token-de-prueba',
         JSON.stringify(p.fetches));
     check('la rutina del hash se pinta, con su nombre como texto', !p.el['workout'].classList.contains('hidden') && p.el['routine-name'].textContent === TORSO.name);
     check('  una tarjeta por ejercicio, con "series × reps · peso"', cards(p).length === 2
@@ -341,7 +341,7 @@ console.log('== Iniciar y terminar ==');
     check('"Terminar" pide confirmación', p.confirms.length === 1);
     const post = p.fetches[2];
     check('sale POST /training/workouts/create con el id, la rutina, el inicio y el fin en ISO UTC, sin versión (no se subió) y la serie marcada (sin repeticiones, con el peso de la rutina)',
-        post?.method === 'POST' && post.url === 'http://localhost:8000/training/workouts/create'
+        post?.method === 'POST' && post.url === '/api/training/workouts/create'
         && JSON.stringify(post.body) === JSON.stringify({
             id, routineId: 'id-torso', startedAt: '2026-12-07T17:00:00.000Z', endedAt: '2026-12-07T17:52:10.000Z', version: null,
             completedSets: [{ entry: 0, set: 0, side: null, exerciseId: 'e1', reps: null, weightKg: 22.5 }],
@@ -351,7 +351,7 @@ console.log('== Iniciar y terminar ==');
     check('  se borra lo guardado, se desmarcan las series y se suelta la pantalla', p.saved() === null && boxes(p).every(b => !b.checked) && p.lock.releases === 1);
     p.tick(30_000);
     check('  y el descanso vuelve a quedar parado en 0:00', p.el['rest-time'].textContent === '0:00' && p.el['rest-reset-btn'].textContent === 'Iniciar');
-    check('  y se recargan las últimas sesiones', p.fetches[3]?.url === 'http://localhost:8000/training/workouts' && p.el['history-list'].children.length === 1);
+    check('  y se recargan las últimas sesiones', p.fetches[3]?.url === '/api/training/workouts' && p.el['history-list'].children.length === 1);
 }
 {
     const p = await open([routines, history()], { confirmAnswer: false });
@@ -708,7 +708,7 @@ const SAVED_TEXT = 'Guardada en tu cuenta: puedes seguirla en otro dispositivo.'
 {
     const p = await open([routines, history()]);
     check('al cargar se pide la sesión en curso de la cuenta, con el access token',
-        p.syncFetches.length === 1 && p.syncFetches[0].method === 'GET' && p.syncFetches[0].url === 'http://localhost:8000/training/workouts/in-progress' && p.syncFetches[0].auth === 'Bearer token-de-prueba',
+        p.syncFetches.length === 1 && p.syncFetches[0].method === 'GET' && p.syncFetches[0].url === '/api/training/workouts/in-progress' && p.syncFetches[0].auth === 'Bearer token-de-prueba',
         JSON.stringify(p.syncFetches));
     check('  sin sesión empezada no hay estado de la sincronización ni se sube nada', statusText(p) === null && p.saves().length === 0);
     await toggle(boxes(p)[0], true);

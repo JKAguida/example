@@ -77,6 +77,19 @@ Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a 
   espera ("Vuelve a intentarlo en 13 minutos."). Decide por el `code` y redondea hacia arriba, para que quien vuelva a la hora indicada no
   siga bloqueado. Lo usan login, registro, recuperar y reenviar. Sin cuenta atrás ni reintentos (2026-12-15)
 
+## El front llama a `/api` en su mismo origen (2026-12-19)
+
+- **`API_BASE = '/api'` en `shared/api.js`, sin host.** Una URL que empieza por `/` la completa el navegador con el origen de la página,
+  así que el mismo código vale en desarrollo y desplegado. Antes tenía `http://localhost:8000` fijo: el front se servía en el puerto 3000
+  y la API en el 8000
+- **Desarrollo y Apache reparten igual**: `/api/...` entra por `public/index.php` y lo demás sale de `frontend/`. En desarrollo lo hace
+  `router-dev.php`; en Apache, `deploy/virtualhost.conf` (ver `infraestructura.md`). Es el patrón del sistema de almacén
+- **Descartado**: un `config.js` que el despliegue reemplaza (desarrollo con dos orígenes y CORS, producción con uno; un paso de
+  despliegue que se puede olvidar) y deducir la URL del origen de la página (el código conocería los entornos)
+- **Descartado un `<meta name="api-base-url">`** para apuntar a otro host, como tiene el almacén: aquí no hay ese caso
+- **Precio**: ya no se puede servir `frontend/` con cualquier servidor estático; hace falta uno que reparta `/api`. Los tests de Node
+  comprueban `/api/...` en vez de la URL completa
+
 ## Paleta y bento de toda la app (spec 04, 2026-12-17)
 
 Spec `specs/04-readable-day-and-app-palette.md`, con lo descartado de cada decisión.

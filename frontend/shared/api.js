@@ -8,6 +8,11 @@ let refreshInProgress = null;
 const REFRESH_LOCK = 'jkapp-refresh';
 
 const LOGIN_PAGE = "/Auth/Login/login.html";
+/**
+ * Prefijo de la API. Empieza por "/" y no lleva host: el navegador lo completa con el origen de la página,
+ * así que vale igual en desarrollo (router-dev.php) y detrás de Apache (deploy/virtualhost.conf).
+ */
+const API_BASE = '/api';
 
 export async function fetchAPI(path, data, method, retry = 0) {
     const response = await doFetch(path, data, method);
@@ -55,7 +60,7 @@ async function doFetch(path, data, method) {
         config.body = JSON.stringify(data);
     }
     try {
-        const uri = 'http://localhost:8000' + path
+        const uri = API_BASE + path
         const response = await fetch(uri, config);
         console.log("[DEBUG - API]: ", response);
         const response_formated = {
