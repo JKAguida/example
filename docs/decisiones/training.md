@@ -13,6 +13,10 @@ Decidido por el usuario el 2026-12-07, salvo lo marcado como de Claude.
   afecta desde ese momento a todas las rutinas que lo usan. **La rutina guarda las series por lado** (4) y en "Mis
   rutinas" un aviso dice "× 2 lados = 8"; **al entrenar** se pintan 8 casillas en pares, "Serie 1 · izquierda",
   "Serie 1 · derecha"… Se descartaron guardar 8 en la rutina y numerar las 8 casillas sin lado
+  - **Cambiado por el usuario el 2026-12-23 (aplicado con el rediseño de las series al entrenar):** primero
+    todas las series del lado izquierdo y después las del derecho, cada lado bajo su subtítulo y numerado 1, 2, 3…, en vez de
+    alternar en pares. Solo cambia el orden en pantalla: las claves (`"0-2-L"`), la sesión guardada y lo que se manda al
+    servidor no cambian. Se descartó alternar
 - Decidido por Claude (revisable), unilaterales: **izquierda primero**; `unilateral` es un booleano JSON
   **obligatorio** al crear y editar (front y API se despliegan juntos); en MySQL `TINYINT(1)` y al leer, un valor
   que no es 0 ni 1 es `CorruptedPersistedDataException`; en `localStorage` la clave de una casilla unilateral es
@@ -96,6 +100,26 @@ Decidido por el usuario el 2026-12-07, salvo lo marcado como de Claude.
     ejercicio cambiaron mientras se entrenaba), 400 `INVALID_INPUT` y no se guarda nada. Se puede guardar sin
     casillas. `side` es `"left"`/`"right"` en un unilateral y `null` en un bilateral (en la base `ENUM('both',
     'left','right')`, dentro de la clave primaria). Las repeticiones se escriben solo en una casilla marcada
+  - **Cada serie es una fila** (rediseño decidido por el usuario el 2026-12-23, a partir de una imagen de referencia): número,
+    pastilla de peso ("80 kg"), pastilla de repeticiones ("6 ×") y una casilla redonda a la derecha, que sigue siendo un checkbox
+    con su `aria-label`. La unidad va dentro de la pastilla, así que no hace falta cabecera ni etiqueta. **Un punto en lugar del
+    número** marca la serie que toca (la primera sin marcar de cada ejercicio, en el orden de la pantalla). Sustituye a las
+    etiquetas "reps"/"kg" sobre el borde, escritas ese mismo día: el borde de la fila quedaba tapado. Las filas ocupan todo
+    el ancho de la tarjeta (decidido por el usuario al verlo en escritorio): se descartaron un tope de ancho centrado (desalinea
+    las series del nombre) y estrechar la tarjeta (el hueco pasa a estar junto al cronómetro)
+  - **En gris, en las series sin marcar, una sugerencia** (placeholder, no se guarda). Peso: el de la última serie que marcaste
+    hoy de ese ejercicio (vacío si la dejaste sin peso); si no hay, el de esa serie la vez anterior; si tampoco, el de la rutina
+    (decidido así para no perder lo de `weightToRepeat()`: al subir el peso a mitad de ejercicio, las siguientes salen con el
+    nuevo). Repeticiones: las de esa serie la vez anterior y, si no, las de la rutina ("6" o "8-12"). **La vez anterior** es la
+    sesión terminada más reciente de esta rutina que tenga series, del historial que la página ya pide: sin backend nuevo. Se
+    empareja por ejercicio (el de la misma posición o, si la rutina se reordenó, el primero con ese id), serie y lado. Si el
+    historial falla o todavía no llegó, sale la rutina. Una serie marcada no lleva gris: un campo vacío ahí es "sin anotar".
+    Se descartaron el plan solo (repite la línea de debajo del nombre) y no poner nada
+  - **Al marcar una serie, los campos toman lo que mostraban en gris** (decidido por el usuario el 2026-12-23): lo que ves es lo
+    que se guarda, y si hiciste otra cosa se corrige después de marcar. Un rango de repeticiones ("8-12") no es un dato y se
+    queda vacío (`null`); un número planeado solo ("5") sí se copia. Se descartaron copiar solo el peso, como antes (marcar sin
+    anotar las repeticiones las perdía sin aviso), y no copiar nada. Sigue sin poder escribirse en una serie sin marcar
+    (decidido de nuevo el mismo día): se descartaron escribir sin marcar y que escribir marque la serie (arrancaría el descanso)
   - **Historial plegable** en la página: "fecha · duración · 14/16 series" (cuenta casillas: 4 series unilaterales
     son 8) y, al desplegar, una línea por ejercicio ("Curl: izq 10 × 12,5 kg, — · der 10, 8"; — es una serie marcada
     sin repeticiones y, sin "× kg", una sin peso). Una sesión sin entradas (de antes de la `013`) sale solo con la línea

@@ -181,12 +181,15 @@ const ok = (key, items) => ({ status: 200, json: { status: 'success', code: null
 const created = seconds => ({ status: 201, json: { code: null, msg: 'Sesión guardada.', data: { workout: { id: 'w-new', routineId: 'id-torso', durationSeconds: seconds } } } });
 const cards = p => p.el['entry-list'].children;
 const part = (card, cls) => card.children.find(c => c.classList.contains(cls));
-/** Las series de todas las tarjetas, en orden: cada una es una fila con la casilla (en su label), las repeticiones y el peso. */
-const rows = p => cards(p).flatMap(card => part(card, 'workout__sets').children);
-const boxes = p => rows(p).map(row => row.children[0].children[0]);
-const setText = row => row.children[0].children[1].textContent;
-const repsInputs = p => rows(p).map(row => row.children[1]);
-const weightInputs = p => rows(p).map(row => row.children[2]);
+/**
+ * Las series de todas las tarjetas, en el orden de la pantalla (en un unilateral, un grupo por lado): cada una es una
+ * fila con el número, el peso y las repeticiones (cada uno en su pastilla) y la casilla (en su label).
+ */
+const rows = p => cards(p).flatMap(card => card.children.filter(c => c.classList.contains('workout__sets')).flatMap(sets => sets.children));
+const setText = row => row.children[0].textContent;
+const weightInputs = p => rows(p).map(row => row.children[1].children[0]);
+const repsInputs = p => rows(p).map(row => row.children[2].children[0]);
+const boxes = p => rows(p).map(row => row.children[3].children[0]);
 const toggle = async (box, checked) => { box.checked = checked; await fire(box, 'change'); };
 const typeReps = async (input, value) => { input.value = value; await fire(input, 'input'); };
 const typeWeight = typeReps;
@@ -217,7 +220,7 @@ console.log('== Cargar ==');
         part(cards(p)[0], 'exercise__link')?.rel === 'noopener noreferrer' && part(cards(p)[1], 'exercise__link') === undefined);
     check('  una casilla por serie (4 + 3), sin marcar, nombradas por serie y ejercicio',
         boxes(p).length === 7 && boxes(p).every(b => b.type === 'checkbox' && !b.checked)
-        && boxes(p)[5].attrs['aria-label'] === 'Serie 2 de Dominadas' && setText(rows(p)[5]) === 'Serie 2', boxes(p)[5]?.attrs['aria-label']);
+        && boxes(p)[5].attrs['aria-label'] === 'Serie 2 de Dominadas' && setText(rows(p)[5]) === '2', boxes(p)[5]?.attrs['aria-label']);
     check('  y junto a cada una, sus repeticiones: un número de 1 a 100, desactivado mientras no se marca',
         repsInputs(p).length === 7 && repsInputs(p).every(i => i.type === 'number' && i.inputMode === 'numeric' && i.min === '1' && i.max === '100' && i.step === '1' && i.disabled && i.value === '')
         && repsInputs(p).every(i => i.attrs['aria-invalid'] === undefined && !i.classList.contains('workout__reps--invalid'))
@@ -442,17 +445,19 @@ const BRAZO = {
     check('el detalle de un unilateral dice que las series son por lado',
         part(cards(p)[0], 'workout__detail').textContent === '2 × 8-12 repeticiones por lado · 10 kg'
         && part(cards(p)[1], 'workout__detail').textContent === '1 × 5 repeticiones · peso corporal', part(cards(p)[0], 'workout__detail').textContent);
-    check('  2 series por lado pintan 4 casillas, en pares izquierda/derecha; el bilateral, 1',
-        rows(p).map(setText).join(' | ') === 'Serie 1 · izquierda | Serie 1 · derecha | Serie 2 · izquierda | Serie 2 · derecha | Serie 1',
-        rows(p).map(setText).join(' | '));
+    check('  2 series por lado pintan 4 casillas: primero las dos del lado izquierdo y después las dos del derecho; el bilateral, 1',
+        rows(p).map(setText).join(' | ') === '1 | 2 | 1 | 2 | 1', rows(p).map(setText).join(' | '));
+    check('  cada lado bajo su subtítulo; el bilateral, sin subtítulo',
+        cards(p)[0].children.filter(c => c.classList.contains('workout__side')).map(h => h.textContent).join(' | ') === 'Izquierda | Derecha'
+        && cards(p)[1].children.every(c => !c.classList.contains('workout__side')));
     check('  cada casilla se nombra con la serie, el lado y el ejercicio',
-        boxes(p)[1].attrs['aria-label'] === 'Serie 1, lado derecho, de Curl a una mano' && boxes(p)[2].attrs['aria-label'] === 'Serie 2, lado izquierdo, de Curl a una mano', boxes(p)[1].attrs['aria-label']);
-    check('  y sus repeticiones también', repsInputs(p)[1].attrs['aria-label'] === 'Repeticiones de la serie 1, lado derecho, de Curl a una mano', repsInputs(p)[1].attrs['aria-label']);
+        boxes(p)[2].attrs['aria-label'] === 'Serie 1, lado derecho, de Curl a una mano' && boxes(p)[1].attrs['aria-label'] === 'Serie 2, lado izquierdo, de Curl a una mano', boxes(p)[2].attrs['aria-label']);
+    check('  y sus repeticiones también', repsInputs(p)[2].attrs['aria-label'] === 'Repeticiones de la serie 1, lado derecho, de Curl a una mano', repsInputs(p)[2].attrs['aria-label']);
     p.tick(5_000);
-    await toggle(boxes(p)[1], true);
+    await toggle(boxes(p)[2], true);
     p.tick(10_000);
     check('marcar un lado lo guarda con su lado ("0-0-R") y pone el descanso en marcha',
-        JSON.stringify(p.saved()?.done) === '["0-0-R"]' && p.el['rest-time'].textContent === '0:10' && rows(p)[1].classList.contains('workout__set--done') && !rows(p)[0].classList.contains('workout__set--done'),
+        JSON.stringify(p.saved()?.done) === '["0-0-R"]' && p.el['rest-time'].textContent === '0:10' && rows(p)[2].classList.contains('workout__set--done') && !rows(p)[0].classList.contains('workout__set--done'),
         JSON.stringify(p.saved()?.done));
     await toggle(boxes(p)[4], true);
     check('  el bilateral sigue guardando sin lado ("1-0")', JSON.stringify(p.saved()?.done) === '["0-0-R","1-0"]', JSON.stringify(p.saved()?.done));
@@ -463,10 +468,10 @@ const BRAZO = {
     const stored = { startedAt: T0 - 60_000, endedAt: null, restStartedAt: null, done: ['0-0', '0-1-L', '1-0', '1-3'], reps: { '0-0': '8', '0-1-L': '9', '1-3': '7' }, weights: { '0-0': '20', '0-1-L': '12.5' } };
     const p = await open([ok('routines', [BRAZO]), history()], { stored });
     check('al cargar se quitan las marcas que ya no tienen casilla y se guarda',
-        JSON.stringify(p.saved()?.done) === '["0-1-L","1-0"]' && boxes(p).map(b => b.checked ? 1 : 0).join('') === '00101',
+        JSON.stringify(p.saved()?.done) === '["0-1-L","1-0"]' && boxes(p).map(b => b.checked ? 1 : 0).join('') === '01001',
         JSON.stringify(p.saved()?.done));
-    check('  con sus repeticiones: las de las que se quitan, también', JSON.stringify(p.saved()?.reps) === '{"0-1-L":"9"}' && repsInputs(p)[2].value === '9', JSON.stringify(p.saved()?.reps));
-    check('  y con sus pesos', JSON.stringify(p.saved()?.weights) === '{"0-1-L":"12.5"}' && weightInputs(p)[2].value === '12.5', JSON.stringify(p.saved()?.weights));
+    check('  con sus repeticiones: las de las que se quitan, también', JSON.stringify(p.saved()?.reps) === '{"0-1-L":"9"}' && repsInputs(p)[1].value === '9', JSON.stringify(p.saved()?.reps));
+    check('  y con sus pesos', JSON.stringify(p.saved()?.weights) === '{"0-1-L":"12.5"}' && weightInputs(p)[1].value === '12.5', JSON.stringify(p.saved()?.weights));
 }
 {
     // Las marcas valen todas, pero hay repeticiones de una casilla sin marcar (lo guardado se editó a mano).
@@ -589,14 +594,14 @@ console.log('== Peso ==');
 }
 {
     const p = await open([ok('routines', [BRAZO]), history()]);
-    await toggle(boxes(p)[0], true);
-    await typeWeight(weightInputs(p)[0], '12');
     await toggle(boxes(p)[1], true);
-    check('en un unilateral, el otro lado sale con el peso del lado que acabas de hacer', weightInputs(p)[0].value === '12' && weightInputs(p)[1].value === '12', weightInputs(p)[1].value);
-    await toggle(boxes(p)[1], false);
-    await toggle(boxes(p)[0], false);
+    await typeWeight(weightInputs(p)[1], '12');
     await toggle(boxes(p)[2], true);
-    check('  sin ninguna marcada de ese ejercicio, vuelve al de la rutina (10 kg)', weightInputs(p)[2].value === '10', weightInputs(p)[2].value);
+    check('en un unilateral, el otro lado sale con el peso del lado que acabas de hacer', weightInputs(p)[1].value === '12' && weightInputs(p)[2].value === '12', weightInputs(p)[2].value);
+    await toggle(boxes(p)[2], false);
+    await toggle(boxes(p)[1], false);
+    await toggle(boxes(p)[3], true);
+    check('  sin ninguna marcada de ese ejercicio, vuelve al de la rutina (10 kg)', weightInputs(p)[3].value === '10', weightInputs(p)[3].value);
 }
 {
     const stored = { startedAt: T0 - 600_000, endedAt: null, restStartedAt: null, done: ['0-0', '1-2'], reps: {}, weights: { '0-0': '30' } };
@@ -634,6 +639,77 @@ for (const bad of ['0', '1000.01', '12.345', '-5', '1e2', '0.00', '.5', '12.']) 
             { entry: 1, set: 0, side: null, exerciseId: 'e2', reps: null, weightKg: 10 },
         ]), JSON.stringify(p.fetches[2]?.body?.completedSets));
     check('  y con el 201 se limpian también los pesos', p.saved() === null && weightInputs(p).every(i => i.value === '' && i.disabled));
+}
+
+console.log('== Sugerencias en gris y la serie que toca ==');
+const weightHints = p => weightInputs(p).map(i => i.placeholder).join(' | ');
+const repsHints = p => repsInputs(p).map(i => i.placeholder).join(' | ');
+const current = p => rows(p).map(row => row.children[0].classList.contains('workout__set-num--current') ? 1 : 0).join('');
+{
+    const p = await open([routines, history()]);
+    check('sin vez anterior, el gris sale de la rutina: el peso (vacío si es peso corporal) y las repeticiones ("8-12" o "5")',
+        weightHints(p) === '22.5 | 22.5 | 22.5 | 22.5 |  |  | ' && repsHints(p) === '8-12 | 8-12 | 8-12 | 8-12 | 5 | 5 | 5', `${weightHints(p)} / ${repsHints(p)}`);
+    check('  el punto va en la primera serie sin marcar de cada ejercicio', current(p) === '1000100', current(p));
+    await toggle(boxes(p)[0], true);
+    check('al marcar, el peso en gris pasa a ser el suyo; un rango de repeticiones no se copia y queda vacío',
+        weightInputs(p)[0].value === '22.5' && repsInputs(p)[0].value === '' && JSON.stringify(p.saved()?.reps) === '{}', `${weightInputs(p)[0].value} / ${repsInputs(p)[0].value}`);
+    check('  ya marcada, sus campos no llevan gris: vacío es "sin anotar"', weightInputs(p)[0].placeholder === '' && repsInputs(p)[0].placeholder === '');
+    check('  y el punto pasa a la siguiente', current(p) === '0100100', current(p));
+    await toggle(boxes(p)[4], true);
+    check('unas repeticiones planeadas como un solo número sí se copian (las dominadas, 5)',
+        repsInputs(p)[4].value === '5' && p.saved()?.reps['1-0'] === '5' && weightInputs(p)[4].value === '' && !('1-0' in p.saved()?.weights), JSON.stringify(p.saved()?.reps));
+    await toggle(boxes(p)[4], false);
+    check('  desmarcarla las borra y vuelve el gris', repsInputs(p)[4].value === '' && repsInputs(p)[4].placeholder === '5' && !('1-0' in p.saved()?.reps));
+}
+{
+    // La vez anterior: la más reciente de esta rutina con series (la primera es de antes de guardarlas y no cuenta).
+    const before = { ...W('id-torso', 3000), entries: [
+        { exerciseId: 'e1', exerciseName: 'Press', unilateral: false, sets: 4, repsMin: 8, repsMax: 12, weightKg: 22.5, completedSets: [
+            { set: 0, side: null, reps: 10, weightKg: 25 }, { set: 1, side: null, reps: 9, weightKg: null }] },
+        { exerciseId: 'e2', exerciseName: 'Dominadas', unilateral: false, sets: 3, repsMin: 5, repsMax: 5, weightKg: null, completedSets: [
+            { set: 0, side: null, reps: 6, weightKg: 5 }] },
+    ] };
+    const older = { ...W('id-torso', 2000), entries: [
+        { exerciseId: 'e1', exerciseName: 'Press', unilateral: false, sets: 4, repsMin: 8, repsMax: 12, weightKg: 20, completedSets: [{ set: 2, side: null, reps: 12, weightKg: 20 }] },
+    ] };
+    const p = await open([routines, history([W('id-torso', 60), W('id-otra', 60), before, older])]);
+    check('con vez anterior, cada serie muestra lo que hiciste en ella; lo que falta (sin peso, serie sin hacer) sale de la rutina',
+        weightHints(p) === '25 | 22.5 | 22.5 | 22.5 | 5 |  | ' && repsHints(p) === '10 | 9 | 8-12 | 8-12 | 6 | 5 | 5', `${weightHints(p)} / ${repsHints(p)}`);
+    await toggle(boxes(p)[0], true);
+    check('al marcar, lo de la vez anterior pasa a ser lo anotado', weightInputs(p)[0].value === '25' && repsInputs(p)[0].value === '10'
+        && p.saved()?.weights['0-0'] === '25' && p.saved()?.reps['0-0'] === '10', JSON.stringify(p.saved()));
+    check('  y en el peso manda lo de hoy: las series que quedan del press muestran el de la que acabas de marcar',
+        weightHints(p) === ' | 25 | 25 | 25 | 5 |  | ' && repsHints(p) === ' | 9 | 8-12 | 8-12 | 6 | 5 | 5', `${weightHints(p)} / ${repsHints(p)}`);
+    await typeWeight(weightInputs(p)[0], '27.5');
+    check('  cambiar el peso de la marcada cambia el gris de las que quedan', weightInputs(p)[1].placeholder === '27.5', weightInputs(p)[1].placeholder);
+    await toggle(boxes(p)[1], true);
+    check('  y es el que se anota al marcar la siguiente, con sus repeticiones de la vez anterior', weightInputs(p)[1].value === '27.5' && repsInputs(p)[1].value === '9');
+}
+{
+    // La rutina se reordenó después de la vez anterior: se empareja por ejercicio.
+    const before = { ...W('id-torso', 3000), entries: [
+        { exerciseId: 'e2', exerciseName: 'Dominadas', unilateral: false, sets: 3, repsMin: 5, repsMax: 5, weightKg: null, completedSets: [{ set: 0, side: null, reps: 7, weightKg: null }] },
+        { exerciseId: 'e1', exerciseName: 'Press', unilateral: false, sets: 4, repsMin: 8, repsMax: 12, weightKg: 22.5, completedSets: [{ set: 0, side: null, reps: 11, weightKg: 30 }] },
+    ] };
+    const p = await open([routines, history([before])]);
+    check('si la rutina cambió de orden, la vez anterior se busca por ejercicio', repsInputs(p)[0].placeholder === '11' && weightInputs(p)[0].placeholder === '30' && repsInputs(p)[4].placeholder === '7',
+        `${repsHints(p)} / ${weightHints(p)}`);
+}
+{
+    const before = { ...W('id-torso', 3000), entries: [
+        { exerciseId: 'e3', exerciseName: 'Curl a una mano', unilateral: true, sets: 2, repsMin: 8, repsMax: 12, weightKg: 10, completedSets: [
+            { set: 0, side: 'left', reps: 11, weightKg: 12 }, { set: 0, side: 'right', reps: 7, weightKg: 10 }] },
+    ] };
+    const p = await open([ok('routines', [BRAZO]), history([before])]);
+    check('en un unilateral, cada lado muestra lo de su lado', repsHints(p) === '11 | 8-12 | 7 | 8-12 | 5' && weightHints(p) === '12 | 10 | 10 | 10 | ', `${repsHints(p)} / ${weightHints(p)}`);
+    check('  el punto recorre primero el lado izquierdo', current(p) === '10001', current(p));
+    await toggle(boxes(p)[0], true);
+    await toggle(boxes(p)[1], true);
+    check('  y al terminarlo pasa al derecho', current(p) === '00101', current(p));
+}
+{
+    const p = await open([routines, { status: 500, json: { code: 'SERVER_ERROR', msg: 'x' } }]);
+    check('si el historial no carga, el gris sale de la rutina', weightHints(p) === '22.5 | 22.5 | 22.5 | 22.5 |  |  | ' && repsHints(p) === '8-12 | 8-12 | 8-12 | 8-12 | 5 | 5 | 5');
 }
 
 console.log('== Guardar falla ==');
@@ -927,7 +1003,7 @@ console.log('== Retomar en otro dispositivo ==');
         { entry: 0, set: 0, side: 'right', exerciseId: 'e3', reps: 9, weightKg: 12 },
     ] });
     const p = await open([ok('routines', [BRAZO]), history()], { server: { inProgress: unilateral } });
-    check('al retomar un unilateral, cada lado va a su casilla', boxes(p).map(b => b.checked ? 1 : 0).join('') === '11000' && repsInputs(p)[1].value === '9'
+    check('al retomar un unilateral, cada lado va a su casilla', boxes(p).map(b => b.checked ? 1 : 0).join('') === '10100' && repsInputs(p)[2].value === '9'
         && JSON.stringify(p.saved()?.done) === '["0-0-L","0-0-R"]', JSON.stringify(p.saved()?.done));
 }
 {

@@ -96,77 +96,165 @@
     gap: 1.2rem;
 }
 
+/* Una fila por serie: número, peso, repeticiones y la casilla redonda. Las pastillas se reparten todo el ancho de la
+   tarjeta: el número queda alineado con el nombre y la casilla, con el borde derecho. Grandes: se tocan con el dedo, a
+   veces con las manos cansadas */
 .workout__sets {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
     gap: .8rem;
 }
 
-/* Casillas grandes: se marcan con el dedo, a veces con las manos cansadas. En una pantalla muy estrecha, las
-   repeticiones y el peso bajan a otra línea antes que salirse */
 .workout__set {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: 3.2rem 1fr 1fr 4.4rem;
     align-items: center;
     gap: .8rem;
-    padding: .4rem .8rem .4rem 1.2rem;
-    min-height: 4.4rem;
-    border: 1px solid var(--secondary-color);
-    border-radius: .6rem;
+}
+
+/* El subtítulo de cada lado en un unilateral */
+.workout__side {
+    margin-top: .4rem;
+    font-size: 1.3rem;
+    font-weight: bold;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    color: var(--uva);
+}
+
+.workout__set-num {
     font-size: 1.5rem;
-}
-
-/* El texto de la serie también marca la casilla: es el label */
-.workout__set-check {
-    display: flex;
-    align-items: center;
-    gap: .6rem;
-    cursor: pointer;
-    user-select: none;
-}
-
-.workout__set-check input {
-    width: 2.4rem;
-    height: 2.4rem;
-    accent-color: var(--violeta);
-    cursor: pointer;
-}
-
-.workout__set--done {
-    background-color: var(--lavanda);
-}
-
-.workout__set--done .workout__set-check span {
-    text-decoration: line-through;
-}
-
-/* Repeticiones hechas y peso: cabe "100" y "1000.5", y se tocan bien con el dedo */
-.workout__reps,
-.workout__weight {
-    width: 6.4rem;
-    min-height: 3.6rem;
-    padding: .4rem .6rem;
-    border: 1px solid var(--secondary-color);
-    border-radius: .4rem;
-    background-color: transparent;
-    color: inherit;
-    font: inherit;
+    text-align: center;
+    color: var(--uva);
     font-variant-numeric: tabular-nums;
 }
 
-.workout__weight {
-    width: 8rem;
+/* La serie que toca: un punto en lugar del número (el número sigue en el texto; el tamaño del punto va en rem) */
+.workout__set-num--current {
+    font-size: 0;
 }
 
-.workout__reps:disabled,
-.workout__weight:disabled {
+.workout__set-num--current::before {
+    content: "";
+    display: inline-block;
+    width: .9rem;
+    height: .9rem;
+    border-radius: 50%;
+    background-color: var(--violeta);
+}
+
+/* La pastilla: el campo y su unidad ("kg", "×") */
+.workout__field {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    min-width: 0;
+    height: 4.4rem;
+    padding-inline: 1.2rem;
+    border: 1px solid var(--lavanda);
+    border-radius: 2.2rem;
+    background-color: var(--niebla);
+    font-size: 1.7rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.workout__set--done .workout__field {
+    border-color: var(--lavanda);
+    background-color: var(--lavanda);
+}
+
+.workout__field:focus-within {
+    outline: 2px solid var(--violeta);
+    outline-offset: 1px;
+}
+
+.workout__field:has(.workout__reps--invalid, .workout__weight--invalid) {
+    border-color: var(--color-red);
+    outline: 2px solid var(--color-red);
+}
+
+.workout__reps,
+.workout__weight {
+    width: 5ch;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background-color: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: right;
+    /* Sin las flechas de type="number": no caben en la pastilla y con el dedo no sirven */
+    appearance: textfield;
+}
+
+.workout__reps::-webkit-inner-spin-button,
+.workout__reps::-webkit-outer-spin-button,
+.workout__weight::-webkit-inner-spin-button,
+.workout__weight::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+
+.workout__reps:focus,
+.workout__weight:focus {
+    outline: none;
+}
+
+/* El gris: la sugerencia, que pasa a ser lo anotado al marcar la serie */
+.workout__reps::placeholder,
+.workout__weight::placeholder {
+    color: var(--tinta);
     opacity: .4;
 }
 
-.workout__reps--invalid,
-.workout__weight--invalid {
-    border-color: var(--color-red);
-    outline: 2px solid var(--color-red);
+/* Sin marcar, los campos no se pueden escribir, pero se ven enteros: llevan la sugerencia */
+.workout__reps:disabled,
+.workout__weight:disabled {
+    cursor: default;
+}
+
+.workout__unit {
+    font-size: 1.4rem;
+    opacity: .7;
+}
+
+/* La casilla de hecha, redonda y con su marca dibujada. Sigue siendo un checkbox: teclado y lector igual que antes */
+.workout__set-check {
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+}
+
+.workout__set-check input {
+    appearance: none;
+    display: grid;
+    place-content: center;
+    width: 4.4rem;
+    height: 4.4rem;
+    margin: 0;
+    border: 2px solid var(--lavanda);
+    border-radius: 50%;
+    background-color: var(--blanco);
+    color: var(--lavanda);
+    cursor: pointer;
+}
+
+.workout__set-check input::before {
+    content: "✓";
+    font-size: 2rem;
+    line-height: 1;
+}
+
+.workout__set-check input:checked {
+    border-color: var(--violeta);
+    background-color: var(--violeta);
+    color: var(--blanco);
+}
+
+.workout__set-check input:focus-visible {
+    outline: 2px solid var(--violeta);
+    outline-offset: 2px;
 }
 
 .workout__history-title {

@@ -748,6 +748,24 @@ Lo decidido, en `docs/decisiones/infraestructura.md` y `docs/decisiones/frontend
   `http://localhost:8000`
 - **Visto de paso, sin tocar**: `/var/www/html/info.php` está expuesto y el vhost del puerto 80 tiene `Options Indexes`
 
+## Series al entrenar rediseñadas — escrito el 2026-12-23
+
+Lo decidido, en `docs/decisiones/training.md` (Ejercicios unilaterales y Entrenar una rutina). Sin commit: lo revisa el usuario.
+Empezó como una etiqueta "reps"/"kg" sobre el borde de cada campo; al verla, tapaba el borde de la fila y el usuario pidió el
+rediseño. La etiqueta ya no está en el código.
+
+- **Hecho**: en `workout.js`, `setRow()` (antes `setCheckbox()`) pinta número, peso, repeticiones y casilla; `entryCard()` agrupa
+  los unilaterales por lado con subtítulo (`setsOf()` no cambia: el orden de lo que se manda tampoco); `renderSetRows()` repinta
+  los grises y el punto; `suggestedWeight()` y `suggestedReps()` sustituyen a `weightToRepeat()`; `previousSetsOf()` saca la vez
+  anterior del historial que ya se pedía. `workout.css`: la fila, las pastillas, la casilla redonda, el punto y el subtítulo
+- **Probado**: `composer test-frontend` (18 archivos) en verde, con casos nuevos en `workout.test.mjs`: orden agrupado y
+  subtítulos, grises desde la rutina, desde la vez anterior (también con la rutina reordenada y por lado) y desde lo de hoy,
+  copiar al marcar (un rango no), el punto y el historial que falla. La página real (`workout.js` sin tocar) en Brave headless
+  con la API sustituida por una de mentira en el scratchpad, a 390 y 1280 px: grises, punto, marcar una serie (copió 80 kg y 6
+  ×), anillo de foco y el rojo de unas repeticiones inválidas. Tras quitar el tope de ancho de las filas, otra vez a 1920 y 390 px
+- **Sin probar**: con una cuenta de verdad contra la API (Claude no tiene credenciales), en un móvil real (el dedo, el teclado
+  numérico, el ✓ dibujado con `appearance: none` en Safari) y entre dos dispositivos
+
 ---
 
 ## Excepciones al modo de trabajo

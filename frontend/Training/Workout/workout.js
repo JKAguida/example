@@ -89,6 +89,10 @@ let changes = 0;
 let syncError = null;
 /** La sesión en curso de otra rutina que hay en la cuenta: mientras exista, esta no se puede subir. */
 let blockedBy = null;
+/** Las series pintadas, en el orden de la pantalla, con lo que se repinta de cada una (renderSetRows()). */
+let setRows = [];
+/** Lo que hiciste en cada serie la vez anterior ({ reps, weightKg } por clave de casilla), para los grises. */
+let previousSets = new Map();
 
 init();
 
@@ -631,7 +635,9 @@ function routineEntries() {
 }
 
 function renderEntries() {
+    setRows = [];
     entryList.replaceChildren(...routineEntries().map(entryCard));
+    renderSetRows();
 }
 
 /**
@@ -679,50 +685,84 @@ function entryCard(entry, index) {
         item.append(link);
     }
 
-    const sets = window.document.createElement('div');
-    sets.classList.add('workout__sets');
-    for (const { s, side } of setsOf(entry)) sets.append(setCheckbox(entry, index, s, side));
-    item.append(sets);
+    // En un unilateral, primero todas las series del lado izquierdo y después las del derecho, cada lado con su
+    // subtítulo. Solo cambia el orden en pantalla: setsOf() (y con él lo que se guarda y se manda) sigue igual.
+    const groups = entry.exercise?.unilateral === true ? [['L', 'Izquierda'], ['R', 'Derecha']] : [[null, null]];
+    for (const [side, title] of groups) {
+        if (title !== null) {
+            const heading = window.document.createElement('h3');
+            heading.classList.add('workout__side');
+            heading.textContent = title;
+            item.append(heading);
+        }
+        const sets = window.document.createElement('div');
+        sets.classList.add('workout__sets');
+        for (const set of setsOf(entry).filter(set => set.side === side)) sets.append(setRow(entry, index, set.s, set.side));
+        item.append(sets);
+    }
     return item;
 }
 
 const SIDE_NAMES = { L: ['izquierda', 'izquierdo'], R: ['derecha', 'derecho'] };
 
-/** Una serie: la casilla (con su texto, dentro del label) y, al lado, las repeticiones y el peso con que se hizo. */
-function setCheckbox(entry, index, s, side) {
+/**
+ * Una serie: su número (un punto si es la que toca), el peso, las repeticiones y la casilla de hecha. Las unidades van
+ * dentro de cada campo ("kg", "×"). Lo que depende de las demás series (los grises y el punto) lo pinta
+ * renderSetRows().
+ */
+function setRow(entry, index, s, side) {
     const key = setKey(index, s, side);
     const row = window.document.createElement('div');
     row.classList.add('workout__set');
-    const label = window.document.createElement('label');
-    label.classList.add('workout__set-check');
+
+    // El número es solo visual: la casilla ya dice qué serie es.
+    const number = window.document.createElement('span');
+    number.classList.add('workout__set-num');
+    number.setAttribute('aria-hidden', 'true');
+    number.textContent = String(s + 1);
+
+    const sideLabel = side === null ? '' : `, lado ${SIDE_NAMES[side][1]},`;
+    const exerciseName = entry.exercise?.name ?? 'este ejercicio';
+
+    // Opcionales, y solo en una serie marcada: desmarcarla los borra.
+    const weight = numberInput('workout__weight', { inputMode: 'decimal', min: '0.01', max: String(WEIGHT_MAX), step: '0.01' },
+        `Peso en kg de la serie ${s + 1}${sideLabel} de ${exerciseName}`, session.weights[key]);
+    const reps = numberInput('workout__reps', { inputMode: 'numeric', min: String(REPS_MIN), max: String(REPS_MAX), step: '1' },
+        `Repeticiones de la serie ${s + 1}${sideLabel} de ${exerciseName}`, session.reps[key]);
+
+    const check = window.document.createElement('label');
+    check.classList.add('workout__set-check');
     const box = window.document.createElement('input');
     box.type = 'checkbox';
     box.checked = session.done.includes(key);
-    const sideLabel = side === null ? '' : `, lado ${SIDE_NAMES[side][1]},`;
-    const exerciseName = entry.exercise?.name ?? 'este ejercicio';
     box.setAttribute('aria-label', `Serie ${s + 1}${sideLabel} de ${exerciseName}`);
-    const text = window.document.createElement('span');
-    text.textContent = side === null ? `Serie ${s + 1}` : `Serie ${s + 1} · ${SIDE_NAMES[side][0]}`;
-    label.append(box, text);
+    check.append(box);
 
-    // Opcionales, y solo en una serie marcada: desmarcarla los borra.
-    const reps = numberInput('workout__reps', { inputMode: 'numeric', min: String(REPS_MIN), max: String(REPS_MAX), step: '1', placeholder: 'reps' },
-        `Repeticiones de la serie ${s + 1}${sideLabel} de ${exerciseName}`, session.reps[key]);
-    const weight = numberInput('workout__weight', { inputMode: 'decimal', min: '0.01', max: String(WEIGHT_MAX), step: '0.01', placeholder: 'kg' },
-        `Peso en kg de la serie ${s + 1}${sideLabel} de ${exerciseName}`, session.weights[key]);
-    const render = () => {
-        renderSetInput(reps, 'workout__reps', box.checked, parseReps(reps.value) === undefined);
-        renderSetInput(weight, 'workout__weight', box.checked, parseWeight(weight.value) === undefined);
-    };
-    row.classList.toggle('workout__set--done', box.checked);
-    row.append(label, reps, weight);
-    render();
+    row.append(number, unitField(weight, 'kg'), unitField(reps, '×'), check);
+    setRows.push({
+        index, key,
+        render(current) {
+            const marked = session.done.includes(key);
+            row.classList.toggle('workout__set--done', marked);
+            number.classList.toggle('workout__set-num--current', current);
+            renderSetInput(weight, 'workout__weight', marked, parseWeight(weight.value) === undefined);
+            renderSetInput(reps, 'workout__reps', marked, parseReps(reps.value) === undefined);
+            // En una serie marcada, un campo vacío se guarda "sin anotar": un gris ahí parecería anotado.
+            weight.placeholder = marked ? '' : suggestedWeight(entry, index, key);
+            reps.placeholder = marked ? '' : suggestedReps(entry, key);
+        },
+    });
 
     box.addEventListener('change', () => {
         if (box.checked) {
             if (!session.done.includes(key)) {
-                weight.value = weightToRepeat(entry, index);
+                // Lo que se veía en gris pasa a ser lo anotado; un rango de repeticiones ("8-12") no es un dato y se
+                // queda vacío. Se calcula antes de marcarla: "lo de hoy" es lo marcado antes que esta.
+                weight.value = suggestedWeight(entry, index, key);
                 if (weight.value !== '') session.weights[key] = weight.value;
+                const suggested = suggestedReps(entry, key);
+                reps.value = /^\d+$/.test(suggested) ? suggested : '';
+                if (reps.value !== '') session.reps[key] = reps.value;
                 session.done.push(key);
             }
             // Serie terminada: empieza a contar el descanso.
@@ -734,8 +774,7 @@ function setCheckbox(entry, index, s, side) {
             reps.value = '';
             weight.value = '';
         }
-        row.classList.toggle('workout__set--done', box.checked);
-        render();
+        renderSetRows();
         markChanged();
         renderSession();
         renderClocks();
@@ -744,11 +783,22 @@ function setCheckbox(entry, index, s, side) {
         input.addEventListener('input', () => {
             if (input.value === '') delete session[texts][key];
             else session[texts][key] = input.value;
-            render();
+            // El peso escrito es "lo de hoy" para los grises de las series que quedan.
+            renderSetRows();
             markChanged();
         });
     }
     return row;
+}
+
+/** Repinta las series: el punto va en la primera sin marcar de cada ejercicio, en el orden de la pantalla. */
+function renderSetRows() {
+    const withCurrent = new Set();
+    for (const row of setRows) {
+        const current = !withCurrent.has(row.index) && !session.done.includes(row.key);
+        if (current) withCurrent.add(row.index);
+        row.render(current);
+    }
 }
 
 function numberInput(block, props, accessibleName, value) {
@@ -761,15 +811,60 @@ function numberInput(block, props, accessibleName, value) {
     return input;
 }
 
+/** El campo dentro de su pastilla, con la unidad detrás. La unidad va oculta al lector, que lee el aria-label del campo. */
+function unitField(input, unit) {
+    const field = window.document.createElement('label');
+    field.classList.add('workout__field');
+    const text = window.document.createElement('span');
+    text.classList.add('workout__unit');
+    text.setAttribute('aria-hidden', 'true');
+    text.textContent = unit;
+    field.append(input, text);
+    return field;
+}
+
 /**
- * El peso con que sale una serie al marcarla: el de la última serie que marcaste de ese ejercicio (vacío si la dejaste
- * sin peso), y si no hay ninguna, el de la rutina. Así, si subes el peso a mitad de ejercicio, las siguientes series
- * ya salen con el nuevo.
+ * El peso en gris de una serie, que pasa a ser el suyo al marcarla. Primero lo de hoy: el de la última serie que marcaste
+ * de ese ejercicio (vacío si la dejaste sin peso), para que al subir el peso a mitad de ejercicio las siguientes salgan
+ * con el nuevo. Si hoy no hay ninguna, el de esa serie la vez anterior, y si tampoco, el de la rutina.
  */
-function weightToRepeat(entry, index) {
-    const last = session.done.findLast(key => key.split('-')[0] === String(index));
+function suggestedWeight(entry, index, key) {
+    const last = session.done.findLast(done => done.split('-')[0] === String(index));
     if (last !== undefined) return session.weights[last] ?? '';
+    const before = previousSets.get(key)?.weightKg;
+    if (typeof before === 'number') return String(before);
     return typeof entry.weightKg === 'number' ? String(entry.weightKg) : '';
+}
+
+/** Las repeticiones en gris: las de esa serie la vez anterior y, si no las hay, las de la rutina ("10" o "8-12"). */
+function suggestedReps(entry, key) {
+    const before = previousSets.get(key)?.reps;
+    if (typeof before === 'number') return String(before);
+    if (!Number.isInteger(entry.repsMin) || !Number.isInteger(entry.repsMax)) return '';
+    return entry.repsMin === entry.repsMax ? String(entry.repsMin) : `${entry.repsMin}-${entry.repsMax}`;
+}
+
+/**
+ * Las series de la vez anterior por clave de casilla, de la sesión terminada más reciente de esta rutina que las tenga.
+ * Cada entrada de la rutina se empareja con la de esa sesión en la misma posición si es el mismo ejercicio y, si no,
+ * con la primera de ese ejercicio: así sobrevive a reordenar la rutina.
+ */
+function previousSetsOf(workouts) {
+    const last = workouts.find(w => Array.isArray(w?.entries) && w.entries.length > 0);
+    const out = new Map();
+    if (last === undefined) return out;
+    routineEntries().forEach((entry, index) => {
+        const id = entry.exercise?.id;
+        if (typeof id !== 'string') return;
+        const before = last.entries[index]?.exerciseId === id ? last.entries[index] : last.entries.find(e => e?.exerciseId === id);
+        for (const set of doneSetsOf(before)) {
+            if (!Number.isInteger(set?.set)) continue;
+            const side = set.side === null || set.side === undefined ? null : SIDE_FROM_REQUEST[set.side];
+            if (side === undefined) continue;
+            out.set(setKey(index, set.set, side), { reps: set.reps, weightKg: set.weightKg });
+        }
+    });
+    return out;
 }
 
 /** Activos solo en una serie marcada; en rojo (y anunciados como inválidos) si lo escrito no vale. */
@@ -792,6 +887,8 @@ async function loadHistory() {
     }
     const all = Array.isArray(response.data?.data?.workouts) ? response.data.data.workouts : [];
     const mine = all.filter(w => w?.routineId === routine.id).slice(0, HISTORY_SIZE);
+    previousSets = previousSetsOf(mine);
+    renderSetRows();
     historyList.replaceChildren(...mine.map(historyLine));
     historyEmpty.textContent = 'Todavía no la has terminado ninguna vez.';
     historyEmpty.classList.toggle('hidden', mine.length > 0);
