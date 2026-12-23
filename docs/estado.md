@@ -834,6 +834,23 @@ diálogos, "Ver mes"). Hallazgos, en el orden en que se arreglan (uno por cambio
 - Menores, sin decidir: enlaces sueltos y resúmenes de 18-22px de alto; texto de los ejes de la gráfica a 10px
 - Bien en todos los anchos: Auth, perfil, estadísticas, ejercicios, plantillas, menú y diálogos
 
+## Página de prueba de Babylon.js ("Juego (prueba)") — escrito el 2026-12-23
+
+Pedido por el usuario: un enlace nuevo sobre un videojuego con Babylon.js. Las tres decisiones (explorar antes de hacer un juego, copia en el
+repositorio, con sesión), en `docs/decisiones/frontend.md`. Sin commit: lo revisa el usuario.
+
+- **Hecho**: `frontend/lib/babylon/` (`babylon.js` 9.40.0 con su `license.md` y `NOTICE.md`); `frontend/Games/Sandbox/`
+  (`sandbox.{html,js,css}` y `scene.js`: suelo, un cubo que gira y una esfera, cámara que orbita con ratón, dedo o flechas, colores
+  leídos de `app.css`); la entrada "Juego (prueba)" en `PATHS_NAVIGATION`
+- **Probado**: el paquete de npm coincide con su `integrity` (sha512). La escena, con Playwright en una página aparte del scratchpad que
+  solo carga `scene.js`: Babylon arranca con WebGL2 sin errores en consola, el cubo gira 1 rad/s a 60 fps y, al pasar de 925 a 375 px, el
+  lienzo ajusta su resolución sin desborde horizontal. La página real con `router-dev.php`: los cuatro archivos y `babylon.js` salen con
+  200 y su tipo, sin sesión el guard manda al login sin errores propios, y `jk-navigation` pinta el enlace nuevo (que responde 200).
+  `composer test-frontend` (19 archivos) y PHPStan en verde
+- **Sin probar**: la escena dentro de la página real con una sesión iniciada (en la base de este equipo falta la `016` y el login da 500;
+  Claude no tiene cuenta), un móvil real con el gesto de dos dedos y un navegador sin WebGL (el aviso)
+- **Sin tests de Node**: la página no tiene lógica propia que probar fuera del navegador (solo el guard, ya probado en `api-guard`)
+
 ---
 
 ## Excepciones al modo de trabajo

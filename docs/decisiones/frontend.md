@@ -117,3 +117,24 @@ Spec `specs/04-readable-day-and-app-palette.md`, con lo descartado de cada decis
   aviso propio dentro del detalle y cerrar el detalle si el cambio falla
 - **`.layout__main` lleva `min-width: 0`**: como elemento de la rejilla crecía hasta su contenido más ancho, y Estadísticas con la tabla de
   progreso abierta se salía de la pantalla a 375px (ya pasaba antes del spec)
+
+## Babylon.js: la primera librería de terceros del front (2026-12-23)
+
+- **Primero una página de prueba, sin juego** (`frontend/Games/Sandbox/`, "Juego (prueba)" en el menú): una escena con suelo, un cubo que
+  gira y una esfera, para conocer la librería antes de decidir qué juego hacer. Decidido por el usuario; se descartaron empezar ya con un
+  juego solo en el front y un bounded context `Games` que guarde puntuaciones (se puede añadir después)
+- **Babylon.js copiado en el repositorio** (`frontend/lib/babylon/babylon.js`, versión 9.40.0, el build UMD que deja la global `BABYLON`),
+  con su `license.md` y `NOTICE.md`, que la licencia Apache-2.0 pide distribuir con la copia. Se bajó del paquete `babylonjs` de npm y se
+  comprobó contra su `integrity`. Decidido por el usuario: funciona sin internet y no depende de un tercero al cargar. Se descartó un CDN
+  (jsDelivr) con versión fija y SRI. **Precio**: 9 MB en git (unos 2 MB comprimido) y actualizarlo a mano: bajar la versión nueva del
+  paquete de npm, comprobar su `integrity` y reemplazar los tres archivos
+- **La carpeta es `lib/` y no `vendor/`**: el `.gitignore` tiene `vendor/`, que ignora cualquier carpeta con ese nombre, también dentro de
+  `frontend/`; git no la vería y el despliegue saldría sin la librería
+- **Un `<script>` clásico antes del módulo de la página**: los módulos se ejecutan después de los scripts clásicos, así que `BABYLON` ya
+  existe. `router-dev.php` y Apache no cambian (ya sirven `.js`)
+- **La página pide sesión** (`me()`), como el resto del menú. La escena arranca solo con `'ok'`; con `'error'` avisa, y sin WebGL
+  (`Engine.isSupported()`) avisa en vez de lanzar. Decidido por el usuario; se descartó una página pública
+- **La escena vive en `scene.js` y no sabe de la sesión**: recibe el lienzo y devuelve el motor. Así se puede probar sola
+- **Los colores de la escena salen de las variables de `app.css`** (`getComputedStyle` + `Color3.FromHexString`): sigue siendo el único
+  archivo que escribe colores. El lienzo lleva `tabindex="0"` (las flechas giran la cámara, y el foco se ve en Violeta) y
+  `touch-action: none` (arrastrar en el móvil gira la cámara en vez de desplazar la página)
