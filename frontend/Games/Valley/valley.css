@@ -1,0 +1,78 @@
+/*
+ * Los colores del valle. Es la segunda excepción a "app.css es el único archivo que escribe colores" (la primera son las
+ * actividades de Planning): el bioma necesita los suyos, que no son de la paleta de la app. Solo los usa la escena 3D, que
+ * los lee con getComputedStyle (palette.js). Ver docs/decisiones/frontend.md.
+ * Tomados de la imagen de referencia: pasto dorado al atardecer, río turquesa, roca rosada, cristales cian y pinos oscuros.
+ */
+:root {
+    --valle-pasto: #D9A441;
+    --valle-pasto-luz: #F2CC6B;
+    --valle-pasto-sombra: #A87A2E;
+    --valle-pasto-verde: #7E8C3A;
+    --valle-lecho: #5E9C8F;
+    --valle-roca: #9C7B66;
+    --valle-roca-oscura: #6E5546;
+    --valle-agua: #3FD0C9;
+    --valle-cristal: #8FF5FF;
+    --valle-pino: #2F5A3A;
+    --valle-pino-claro: #3F6E45;
+    --valle-tronco: #5B3F2E;
+    --valle-niebla: #E8B48A;
+    --valle-sol: #FFC488;
+    --valle-cielo: #FFD9B0;
+    --valle-suelo-luz: #6B4A3A;
+    /* El cielo, de abajo arriba, y sus nubes (iluminada y en sombra). */
+    --valle-cielo-horizonte: #F7B57D;
+    --valle-cielo-medio: #E9906F;
+    --valle-cielo-alto: #4A3F78;
+    --valle-nube: #FFD3A6;
+    --valle-nube-sombra: #B9787A;
+}
+
+.valley {
+    width: 100%;
+    max-width: 120rem;
+    margin-inline: auto;
+}
+
+.valley__hint {
+    font-size: 1.4rem;
+    opacity: .85;
+}
+
+/* El lienzo y el aviso de carga ocupan la misma celda: el aviso queda encima hasta que la escena está lista. */
+.valley__stage {
+    display: grid;
+    margin-top: 1.6rem;
+}
+
+.valley__stage > * {
+    grid-area: 1 / 1;
+}
+
+/* El tamaño lo pone el CSS; Babylon ajusta la resolución del dibujo a este tamaño (engine.resize()). */
+.valley__canvas {
+    display: block;
+    width: 100%;
+    height: 70vh;
+    min-height: 32rem;
+    border: 1px solid var(--lavanda);
+    border-radius: 1.6rem;
+    background: var(--uva);
+    /* Sin esto, arrastrar en el móvil desplaza la página en vez de mover la cámara. */
+    touch-action: none;
+}
+
+.valley__canvas:focus-visible {
+    outline: 3px solid var(--violeta);
+    outline-offset: 2px;
+}
+
+.valley__status {
+    place-self: center;
+    padding: 1rem 1.6rem;
+    border-radius: 1.2rem;
+    background: var(--blanco);
+    color: var(--tinta);
+    font-size: 1.5rem;
+}

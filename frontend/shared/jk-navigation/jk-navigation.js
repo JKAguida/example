@@ -20,8 +20,8 @@ export const PATHS_NAVIGATION = [
         title:'Mis plantillas',
     },
     {
-        path:'/Games/Sandbox/sandbox.html',
-        title:'Juego (prueba)',
+        path:'/Games/Valley/valley.html',
+        title:'Juego',
     }
 ]
 export class Navigation extends HTMLElement {

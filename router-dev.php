@@ -63,6 +63,10 @@ $mimeTypes = [
     'webp'  => 'image/webp',
     'ico'   => 'image/x-icon',
     'woff2' => 'font/woff2',
+    // El juego (frontend/Games/): el motor de física de Babylon, Havok, compila su .wasm en streaming y el navegador
+    // solo lo acepta como application/wasm; el personaje es un .glb.
+    'wasm'  => 'application/wasm',
+    'glb'   => 'model/gltf-binary',
 ];
 $extension = strtolower(pathinfo($file, PATHINFO_EXTENSION));
 

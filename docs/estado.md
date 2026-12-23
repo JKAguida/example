@@ -850,6 +850,29 @@ repositorio, con sesión), en `docs/decisiones/frontend.md`. Sin commit: lo revi
 - **Sin probar**: la escena dentro de la página real con una sesión iniciada (en la base de este equipo falta la `016` y el login da 500;
   Claude no tiene cuenta), un móvil real con el gesto de dos dedos y un navegador sin WebGL (el aviso)
 - **Sin tests de Node**: la página no tiene lógica propia que probar fuera del navegador (solo el guard, ya probado en `api-guard`)
+- **Reemplazada el mismo día** por el valle de cristales (abajo): `Games/Sandbox/` se borró
+
+## El valle de cristales, entrega 1: el bioma — escrito el 2026-12-23
+
+Pedido por el usuario con una imagen de referencia. Las decisiones (cuatro entregas, librerías copiadas, Havok, la pícara de KayKit,
+controles, la excepción de colores y el cielo propio), en `docs/decisiones/frontend.md`. Sin commit: lo revisa el usuario.
+
+- **Hecho**: `frontend/lib/` con los materiales, el cargador de glTF 2 y Havok; los tipos `.wasm` y `.glb` en `router-dev.php` y
+  `deploy/virtualhost.conf`; `frontend/Games/Valley/` (`valley.{html,js,css}`, los módulos puros `noise`, `river`, `terrain`, `layout` y
+  las piezas de Babylon `world`, `palette`, `sky`, `terrain-mesh`, `water`, `spires`, `vegetation`) con una cámara provisional (WASD o
+  flechas, E y Q, arrastrar) que no baja del suelo ni sale del mundo; "Juego" en el menú; `Games/Sandbox/` borrado
+- **Probado**: `composer test-frontend` (21 archivos; nuevos `valley-terrain` y `valley-layout`, 50 comprobaciones: ruido en rango,
+  continuo y periódico; río dentro del mundo y más ancho al sur; lecho bajo el agua y colinas sobre ella; sin saltos de más de 1 m en
+  0,5 m; agujas separadas, a los dos lados y fuera del río; pinos y piedras fuera del agua, de las agujas y del punto de partida;
+  determinismo) y PHPStan en verde. La escena, con Playwright en una página aparte del scratchpad que solo carga `world.js`, a 1280 × 720
+  y 390 × 844: sin errores ni avisos en consola, 7 mallas (443 pinos y 70 piedras en dos), lista en unos 0,2-0,4 s, 60 fps en el equipo
+  de pruebas, sin desborde horizontal. Con `router-dev.php`: los archivos nuevos salen con 200 y su tipo (`application/wasm` el de
+  Havok), Havok compila su `.wasm` sin avisos, y sin sesión la página manda al login sin errores propios
+- **Arreglado al probar**: un cañón de paredes verticales donde el río cruzaba las montañas del borde (las montañas se suman ahora
+  después de tallar el río; lo detectó el test de continuidad), orillas demasiado empinadas, cristales saturados a blanco y el cielo de
+  `SkyMaterial` (ver Decisiones)
+- **Sin probar**: con una sesión iniciada en la página real (falta la `016`), en un móvil real (el agua es lo más caro) y el
+  `virtualhost.conf` en un Apache (no hay uno aquí)
 
 ---
 

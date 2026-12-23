@@ -95,7 +95,8 @@ Movido de CLAUDE.md el 2026-12-14, sin cambios. "Ver Decisiones → X" remite a 
 Spec `specs/04-readable-day-and-app-palette.md`, con lo descartado de cada decisión.
 
 - **Una sola paleta, 60 · 30 · 10, en `frontend/shared/app.css`**: es el único archivo que escribe colores; los demás usan sus variables.
-  La excepción son los ocho colores de las actividades, en `frontend/Planning/shared/activities.css`. Niebla `#F5F2FF` y blanco (60 %),
+  La excepción son los ocho colores de las actividades, en `frontend/Planning/shared/activities.css` (y desde el 2026-12-23 los del valle,
+  en `frontend/Games/Valley/valley.css`: ver más abajo). Niebla `#F5F2FF` y blanco (60 %),
   Lavanda `#DDD0FF` y Uva `#4B2E83` (30 %), Violeta `#6C44D9` (10 %), texto Tinta `#2B1A4F`. Era la paleta de Planning; se llevó a toda
   la app a petición del usuario, para que las páginas no se vean de tres maneras. Ninguna página necesita ya `class="planning"` para tener
   sus colores
@@ -120,7 +121,8 @@ Spec `specs/04-readable-day-and-app-palette.md`, con lo descartado de cada decis
 
 ## Babylon.js: la primera librería de terceros del front (2026-12-23)
 
-- **Primero una página de prueba, sin juego** (`frontend/Games/Sandbox/`, "Juego (prueba)" en el menú): una escena con suelo, un cubo que
+- **Primero una página de prueba, sin juego** (`frontend/Games/Sandbox/`, "Juego (prueba)" en el menú; **borrada** el mismo día con la
+  entrega 1 del valle, ver abajo): una escena con suelo, un cubo que
   gira y una esfera, para conocer la librería antes de decidir qué juego hacer. Decidido por el usuario; se descartaron empezar ya con un
   juego solo en el front y un bounded context `Games` que guarde puntuaciones (se puede añadir después)
 - **Babylon.js copiado en el repositorio** (`frontend/lib/babylon/babylon.js`, versión 9.40.0, el build UMD que deja la global `BABYLON`),
@@ -134,7 +136,49 @@ Spec `specs/04-readable-day-and-app-palette.md`, con lo descartado de cada decis
   existe. `router-dev.php` y Apache no cambian (ya sirven `.js`)
 - **La página pide sesión** (`me()`), como el resto del menú. La escena arranca solo con `'ok'`; con `'error'` avisa, y sin WebGL
   (`Engine.isSupported()`) avisa en vez de lanzar. Decidido por el usuario; se descartó una página pública
-- **La escena vive en `scene.js` y no sabe de la sesión**: recibe el lienzo y devuelve el motor. Así se puede probar sola
+- **La escena vive en `scene.js` y no sabe de la sesión**: recibe el lienzo y devuelve el motor. Así se puede probar sola (el valle sigue
+  el mismo patrón con `world.js`)
 - **Los colores de la escena salen de las variables de `app.css`** (`getComputedStyle` + `Color3.FromHexString`): sigue siendo el único
   archivo que escribe colores. El lienzo lleva `tabindex="0"` (las flechas giran la cámara, y el foco se ve en Violeta) y
   `touch-action: none` (arrastrar en el móvil gira la cámara en vez de desplazar la página)
+
+## El valle de cristales: caminar por un bioma (2026-12-23)
+
+Pedido por el usuario con una imagen de referencia (colinas doradas al atardecer, un río turquesa, agujas de roca con cristales que
+brillan, pinos): un personaje que camine por un bioma así, en primera o en tercera persona. Va en cuatro entregas: 1, el bioma; 2, la
+pícara en tercera persona con Havok y teclado y ratón; 3, la primera persona; 4, el táctil. Cada decisión, del usuario:
+
+- **Bioma procedural low-poly**: todo se genera en código (relieve con ruido, río tallado, agujas, cristales, pinos y piedras con
+  instancias). Se descartaron modelos descargados para el paisaje (binarios, licencias y un estilo que depende de lo que se encuentre)
+- **Las librerías, copiadas en el repositorio, no por CDN.** El usuario preguntó por un CDN "para no descargar tanto"; se aclaró que un
+  CDN no reduce lo que baja quien juega (los navegadores separan la caché por sitio desde 2020), solo el peso del repositorio y del
+  servidor, y se quedó con la copia. En `frontend/lib/`, todas comprobadas contra el `integrity` de npm:
+  - `babylon/babylonjs.materials.min.js` (9.40.0, Apache-2.0, 386 KB): **el paquete completo** de materiales, elegido por el usuario
+    frente a solo el cielo y el agua (77 KB). Hoy se usa solo `WaterMaterial`
+  - `babylon/babylon.glTF2FileLoader.min.js` (9.40.0, 437 KB): solo el cargador de glTF 2, el formato de los `.glb`, en vez del paquete
+    de cargadores completo (904 KB). Lo usa la entrega 2
+  - `havok/` (`@babylonjs/havok` 1.3.14, MIT): `HavokPhysics_umd.js`, `HavokPhysics.wasm` (2 MB) y su `LICENSE`. Lo usa la entrega 2
+  - Las tres de Babylon comparten la misma licencia, así que hay un solo `license.md`. Para actualizar: bajar la versión nueva de npm
+    (las tres de Babylon con el mismo número que el núcleo), comprobar su `integrity` y reemplazar los archivos
+- **Física con Havok** (entrega 2), frente a cuentas propias sobre la altura del terreno. Precio: 2 MB de `.wasm` y que la colisión no se
+  prueba en Node. A favor: `PhysicsCharacterController` del núcleo resuelve pendientes y suelo, y la forma de colisión sale de las
+  mismas alturas que la malla (`heightAt`)
+- **`.wasm` y `.glb` con su tipo** en `router-dev.php` y en `deploy/virtualhost.conf` (`AddType`): el navegador solo compila un `.wasm`
+  en streaming si llega como `application/wasm`
+- **Personaje: la pícara encapuchada de KayKit** (`Rogue_Hooded.glb`, Kay Lousberg, CC0), con esqueleto y 76 animaciones (pesa 3,6 MB
+  por eso). Se descartaron uno hecho con primitivas, la maga del mismo pack y el robot RobotExpressive (CC0, 464 KB, pero desentona con el
+  paisaje). Llega en la entrega 2
+- **Controles: teclado y ratón, y táctil** (joystick propio a la izquierda, arrastrar a la derecha para mirar), coherente con el resto
+  de la app, pensada primero para el móvil
+- **Página nueva `frontend/Games/Valley/`, "Juego" en el menú**, y se borró `Games/Sandbox/`
+- **Los colores del bioma son la segunda excepción** a "solo `app.css` escribe colores": variables `--valle-*` en `valley.css` (solo
+  carga en esa página), que `palette.js` lee con `getComputedStyle`. Se descartaron ampliar la paleta global de `app.css` y constantes en
+  JavaScript (rompería que los colores vivan en CSS)
+- **El cielo es un shader propio** (`sky.js`: degradado, resplandor del sol y nubes de ruido, con colores `--valle-*`), no
+  `SkyMaterial`. Al probarlo, el modelo físico de `SkyMaterial` dejaba gris azulado oscuro el cielo lejos del sol con el sol bajo, y
+  la imagen es un atardecer anaranjado; se probaron tres combinaciones de parámetros. Decidido por el usuario a la vista de la captura
+- **Separación puro / Babylon**: `noise.js`, `river.js`, `terrain.js` y `layout.js` no usan Babylon ni el navegador y se prueban en
+  Node (`valley-terrain.test.mjs`, `valley-layout.test.mjs`); `world.js` y sus piezas (`terrain-mesh`, `sky`, `water`, `spires`,
+  `vegetation`, `palette`) se prueban en el navegador. El valle sale de una semilla fija: es siempre el mismo
+- **Sin `adaptToDeviceRatio`** en el motor del valle: en pantallas densas dibuja a resolución CSS, que basta para un paisaje y ahorra
+  mucho en el móvil. El agua dibuja la escena dos veces más (reflejo y refracción a 512 px): es lo más caro

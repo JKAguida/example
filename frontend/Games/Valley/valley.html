@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JKApp - Juego</title>
+    <link rel="stylesheet" href="../../shared/app.css">
+    <link rel="stylesheet" href="valley.css">
+</head>
+
+<body class="layout">
+    <jk-header></jk-header>
+
+    <main class="layout__main valley">
+        <h1 class="heading">El valle de cristales</h1>
+        <p class="valley__hint">
+            Por ahora solo el paisaje: WASD o flechas para moverte, E y Q para subir y bajar, arrastra para mirar.
+        </p>
+        <div class="valley__stage">
+            <!-- tabindex: recibe el foco con el teclado y las teclas mueven la cámara. touch-action: none (en valley.css)
+                 deja los gestos a Babylon en vez de desplazar la página. -->
+            <canvas class="valley__canvas" id="valley-canvas" tabindex="0"
+                aria-label="Valle 3D al atardecer: colinas doradas, un río turquesa y agujas de roca con cristales que brillan"></canvas>
+            <p class="valley__status" id="valley-status" role="status">Generando el valle…</p>
+        </div>
+    </main>
+
+    <jk-footer></jk-footer>
+    <!-- Babylon.js y su librería de materiales (cielo y agua), copiados en el repositorio: ver docs/decisiones/frontend.md.
+         Scripts clásicos (dejan la global BABYLON), antes del módulo: los módulos se ejecutan después. -->
+    <script src="../../lib/babylon/babylon.js"></script>
+    <script src="../../lib/babylon/babylonjs.materials.min.js"></script>
+    <script src="valley.js" type="module"></script>
+</body>
+
+</html>
