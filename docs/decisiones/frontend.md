@@ -333,3 +333,15 @@ antes de la siguiente: (1) más nubes y estrellas, (2) bruma por capas y sombras
   - **Sombras de nube: el estiramiento del sol bajo se limita al de un sol a unos 17°**. Con el de verdad (6°) cada metro de altura
     desplazaba 10 m el punto de la nube y en las laderas salían rayas. Manchas de unos 130 m, cubren un 40 % del suelo de media
   - Un test lee la copia de Babylon y avisa si cambian los fragmentos que se reemplazan
+- **Entrega 3, rayos de luz: desenfoque radial propio** (`godrays.js`), decidido por el usuario el 2026-12-23. Un `PostProcess`
+  después del pipeline, sobre la imagen terminada: desde cada píxel, pasos hacia el sol en la pantalla, sumando lo muy brillante y
+  cálido cerca de él. Lo que tapa el sol corta los rayos solo. Descartado `VolumetricLightScatteringPostProcess`: otra pasada de toda
+  la escena (cara en el móvil) y una malla de sol que no existe. Precio aceptado: con el sol fuera de la pantalla se apagan (se
+  desvanecen en un cuarto de pantalla), y algo brillante que no sea cielo podría soltar rayos (por eso solo cuenta lo cálido, no el
+  cian de los cristales, y lo cercano al sol)
+  - **Intensidad 1,6**, probada en el navegador: con 1,1 no se notaban; con 2,6 el resplandor se tragaba el cristal que tiene el
+    sol cerca en la vista inicial; con 5 tapaba el cielo. Con un sol bajo y ancho detrás de las colinas sale más resplandor que
+    haces definidos; los haces se ven donde las nubes los recortan
+  - **Mirando de frente al sol, el cristal que tiene delante queda deslumbrado.** Se probó no sumar rayos sobre lo azulado y solo
+    salvaba la base del cristal (el cuerpo ya sale casi blanco por el bloom): una mancha cian peor que el deslumbramiento. Se quitó
+  - `quality.godRaySamples`: 48 pasos por píxel; 24 en el móvil

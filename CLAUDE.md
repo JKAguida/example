@@ -229,7 +229,7 @@ frontend/             Auth/{Register,Login,Me,...} + Training/{Exercises,Routine
                         detalle de actividad y colocación de bloques; la paleta, en shared/app.css)
                       + shared/{api,toast,error-message,form-validations,logout,link-token,uuidv7,time-zone,name-search}
                       + Games/Valley (el valle de cristales: módulos puros noise, river, terrain, layout, detail-textures,
-                        terrain-mix, grass, meadow, quality, glb-reader, model-colors, pine-lod y el texto de atmosphere + piezas de Babylon; assets/: los .glb
+                        terrain-mix, grass, meadow, quality, glb-reader, model-colors, pine-lod, el texto de atmosphere y godrays + piezas de Babylon; assets/: los .glb
                         generados) + lib/{babylon,havok} (Babylon.js, materiales, cargador glTF y Havok, copiados)
 tests/frontend/       tests del front en Node (run.mjs + un .test.mjs por pieza)
 ```

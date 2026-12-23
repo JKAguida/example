@@ -16,6 +16,7 @@ import { createPines } from './pines.js';
 import { createBoulders } from './boulders.js';
 import { createShadows } from './shadows.js';
 import { createPostProcess } from './postprocess.js';
+import { createGodRays } from './godrays.js';
 import { createGrassField } from './grass-field.js';
 import { createMeadowField } from './meadow-field.js';
 import { qualityFor } from './quality.js';
@@ -62,6 +63,7 @@ export async function createWorld(canvas) {
     createGrassField(scene, camera, palette, { spireList, quality }, BABYLON);
     createMeadowField(scene, camera, palette, { spireList, meadowModels, quality }, BABYLON);
     createPostProcess(scene, camera, palette, quality, BABYLON);
+    createGodRays(scene, camera, palette, quality, sunLight.direction.scale(-1), BABYLON); // tras el pipeline
 
     engine.runRenderLoop(() => scene.render());
     return { engine, scene, camera };

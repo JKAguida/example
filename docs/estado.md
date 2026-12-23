@@ -1016,6 +1016,21 @@ Con el enfoque que eligió el usuario (reemplazar la niebla de Babylon). Decisio
   espaldas al sol la pared del valle tapa el paisaje lejano, así que el tono rosa violáceo de la bruma apenas se ve
 - **Sin probar**: un móvil real y la página real con sesión
 
+## Atmósfera del valle, entrega 3: rayos de luz — escrita el 2026-12-23
+
+Con el enfoque que eligió el usuario (desenfoque radial propio). Decisiones en `docs/decisiones/frontend.md`.
+
+- **Hecho**: `godrays.js` (postproceso tras el pipeline, `sunVisibility` pura), `quality.godRaySamples`, llamada en `world.js`
+- **Probado**: 6 comprobaciones nuevas en `valley-atmosphere.test.mjs` (cuánto se ve el sol según dónde cae, pasos según la calidad
+  y que todo número del shader sea decimal; se comprobó que esta última falla con el error que salió en el navegador) y una en
+  `valley-grass.test.mjs`. `composer test-frontend` (28 archivos) y PHPStan en verde. Con Playwright: el postproceso queda el último
+  (tras imageProcessing y grano), compila sin errores, el sol cae donde debe en la pantalla. Con la cámara quieta, apagar y encender
+  los rayos no cambia los fps (41 y 41, dos veces cada uno); con user agent de móvil, 60 fps
+- **Arreglado al probar**: `1 / 48.0` no compilaba (GLSL no mezcla enteros y decimales: con `reach = 1.0` JavaScript escribía "1");
+  y a la intensidad de partida no se notaban. Se probó a 30, 5, 2,5 y 1,6 veces escalando el color en vivo
+- **Visto, sin tocar**: mirando de frente al sol, el cristal que tiene delante se deslumbra; más resplandor que haces definidos
+- **Sin probar**: un móvil real y la página real con sesión
+
 ---
 
 ## Excepciones al modo de trabajo

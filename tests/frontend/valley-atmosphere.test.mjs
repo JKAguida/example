@@ -1,5 +1,5 @@
-// La atmósfera del valle (frontend/Games/Valley/atmosphere.js): los fragmentos de shader que reemplazan la niebla de
-// Babylon. Aquí se prueba el texto que se genera (que conserve lo de Babylon, que no pida uniforms nuevos y que lleve la
+// La atmósfera del valle: los fragmentos de shader que reemplazan la niebla de Babylon (frontend/Games/Valley/atmosphere.js)
+// y los rayos de luz (godrays.js). Aquí se prueba el texto que se genera (que conserve lo de Babylon, que no pida uniforms nuevos y que lleve la
 // paleta y el sol); cómo se ve, en el navegador. Se ejecuta con `composer test-frontend` o
 // `node tests/frontend/valley-atmosphere.test.mjs`.
 import { readFileSync } from 'node:fs';
@@ -7,6 +7,7 @@ import path from 'node:path';
 import { check, finish, importFresh, ROOT } from './support/harness.mjs';
 
 const { ATMOSPHERE, atmosphereShaders } = await importFresh('frontend/Games/Valley/atmosphere.js');
+const { FRAGMENT_SHADER, sunVisibility } = await importFresh('frontend/Games/Valley/godrays.js');
 
 // La declaración de niebla de Babylon 9.40 (la copia de frontend/lib/), recortada a lo que importa.
 const ORIGINAL = '#ifdef FOG\n#define FOGMODE_NONE 0.\nuniform vec4 vFogInfos;uniform vec3 vFogColor;varying vec3 vFogDistance;float CalcFogFactor()\n{return 1.0;}\n#endif\n';
@@ -35,6 +36,21 @@ check('  usa solo lo que tienen los materiales del valle (vPositionW, vEyePositi
     ['vPositionW', 'vEyePosition', 'vFogColor', 'vFogInfos.y'].every((name) => fragment.includes(name)));
 check('  cambia color.rgb (lo que espera Babylon en ese punto del shader)', /color\.rgb\s*=/.test(fragment));
 check('  la sombra de nube se pierde en la bruma', /valleyCloudShadow\([^;]*\* \(1\.0 - valleyFog\)/.test(fragment));
+
+console.log('== rayos de luz ==');
+{
+    check('con el sol en pantalla, se ven del todo', sunVisibility({ x: 0.5, y: 0.6 }, true) === 1 && sunVisibility({ x: 0, y: 1 }, true) === 1);
+    check('  con el sol detrás de la cámara, nada', sunVisibility({ x: 0.5, y: 0.5 }, false) === 0);
+    check('  se apagan poco a poco al salir el sol de la pantalla', sunVisibility({ x: -0.1, y: 0.5 }, true) > 0
+        && sunVisibility({ x: -0.1, y: 0.5 }, true) < 1 && sunVisibility({ x: 1.2, y: 0.5 }, true) < sunVisibility({ x: 1.1, y: 0.5 }, true));
+    check('  y a un cuarto de pantalla fuera, nada', sunVisibility({ x: 0.5, y: 1.25 }, true) === 0 && sunVisibility({ x: -3, y: 0.5 }, true) === 0);
+    const shader = FRAGMENT_SHADER(24);
+    check('el shader da tantos pasos como pide la calidad', shader.includes('i < 24;') && shader.includes('/ 24.0'));
+    // GLSL no compila 1 / 48.0: pasó en el navegador con reach = 1.0. Todo número fuera de la cabecera del bucle (enteros) tiene que llevar punto.
+    const numbers = shader.replace(/for \(int i = 0; i < \d+; i\+\+\)/, '').match(/(?<![\w.])\d+(?:\.\d+)?(?![\w.])/g) ?? [];
+    check('  todos sus números son decimales (GLSL no mezcla enteros y decimales)', numbers.every((n) => n.includes('.')),
+        numbers.filter((n) => !n.includes('.')).join(', '));
+}
 
 console.log('== la copia de Babylon ==');
 {

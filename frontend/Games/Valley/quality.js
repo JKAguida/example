@@ -12,6 +12,7 @@ const DESKTOP = Object.freeze({
     pineRadius: 70, // metros alrededor de la cámara con pinos detallados; más allá, los conos
     flowersPerCell: 40, // candidatas a mata de flores por celda de 8 × 8 m (solo cuajan en sus manchas)
     pebblesPerCell: 24, // candidatas a grupo de piedrecitas (cuajan sobre todo en la orilla y al pie de las agujas)
+    godRaySamples: 48, // pasos hacia el sol por píxel en los rayos de luz
 });
 
 const MOBILE = Object.freeze({
@@ -23,6 +24,7 @@ const MOBILE = Object.freeze({
     pineRadius: 40,
     flowersPerCell: 20,
     pebblesPerCell: 12,
+    godRaySamples: 24,
 });
 
 /** Los ajustes para un dispositivo: { isMobile } lo da Babylon (engine.hostInformation.isMobile). */
