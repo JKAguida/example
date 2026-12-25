@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writeGlb } from './glb.js';
 import { encodePng } from './png.js';
+import { crystalModel } from './crystals.js';
 import { FLOWER_KINDS, flowerModel } from './flowers.js';
 import { NEEDLE_TEXTURE, needleTexturePixels, opaqueMean, pineModel } from './pines.js';
 import { boulderRecipe, buildRock, pebbleRecipe, spireRecipe } from './rocks.js';
@@ -62,9 +63,19 @@ function meadow(flowerSeeds, pebbleSeeds) {
     return { meshes: [...flowers, ...pebbles], materials: [{ name: 'flor', doubleSided: true }, { name: 'roca' }] };
 }
 
+/** Los cristales de las agujas: una malla por semilla, de radio 1 (el juego los escala al encaje de cada aguja). */
+function crystals(seeds) {
+    const meshes = seeds.map((seed, i) => {
+        const { mesh, extras } = crystalModel(seed);
+        return glbMesh(`crystal-${i}`, 'cristal', mesh, extras);
+    });
+    return { meshes, materials: [{ name: 'cristal' }] };
+}
+
 /** Cada archivo y cómo se arma. Las semillas son fijas: cambiar una cambia esa variante y nada más. */
 const FILES = [
     { file: 'spires.glb', build: () => rocks('spire', spireRecipe, [1101, 2202, 3303, 4404], 0.5) },
+    { file: 'crystals.glb', build: () => crystals([601, 602, 603]) },
     { file: 'boulders.glb', build: () => rocks('boulder', boulderRecipe, [51, 52, 53, 54, 55, 56], 0.11) },
     { file: 'pines.glb', build: () => pines([301, 302, 303]) },
     { file: 'meadow.glb', build: () => meadow([81, 82, 83], [71, 72, 73, 74]) },

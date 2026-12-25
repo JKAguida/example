@@ -268,6 +268,30 @@ cambio de atmósfera, que queda para después.
   chispa posible por celda de 0,8 m, más abundantes abajo, que titilan. Como están a distintas profundidades, al moverse se
   desplazan entre sí y parecen dentro. La altura dentro del cristal (0 a 1) llega como atributo propio por vértice
   (`crystalHeight`), calculado tras fusionar las mallas
+- **Los cristales no tienen luz propia (2026-12-23)**: lo vio el usuario, el halo cian cruzaba las rocas y los pinos que tapaban
+  al cristal. Lo pintaba un `GlowLayer` con `addIncludedOnlyMesh`: en su imagen aparte solo dibujaba los cristales, nada los
+  tapaba, y la sumaba encima de todo. Se quitó (eligió "Quitar el GlowLayer" frente a dibujar oclusores en él). Probado el bloom
+  en su lugar: no da halo (al doble agrandaba el sol; la emisión ×1,8 solo aclaraba el cuerpo). Al ofrecerle un aura con
+  profundidad, el usuario decidió que **no deben tener luz propia**: solo el moteado y el reflejo del sol. Fuera también la
+  emisión y su pulso; el color sale del difuso y el especular. Siguen sin bruma: con ella pierden el cian y el más lejano casi
+  desaparece. Las chispas que suben por fuera se quedan
+- **El cristal, un modelo generado (2026-12-23)**, pedido por el usuario con otra imagen de referencia: la punta se veía
+  "empalmada" (eran tres cilindros apilados, cada uno con sus tapas, y al ser translúcido las tapas de dentro se veían como
+  bandas). `tools/valley-assets/crystals.js` genera `crystals.glb` (tres variantes, 98 triángulos cada una): **una sola malla
+  cerrada**, prisma hexagonal de caras desiguales con estrías (4 franjas por cara, los puntos entre franjas hundidos hacia el
+  eje), unas 15 veces el radio de alto, y la punta con un filo corto desplazado del eje (una cara grande y tendida de un lado,
+  cortas y empinadas del otro), no una pirámide centrada. En los colores de los vértices, datos: altura, tono de la franja y
+  punta. Reemplaza al cristal de tres cilindros de arriba
+  - **Motitas en el shader** (eligió el usuario frente a pintarlas en una textura del modelo): el plugin de siempre, ahora con
+    cuatro colores (turquesa, verde, dorado y violeta), celdas más altas que anchas y más abundantes abajo. Se mezclan hacia su
+    color en vez de sumarse (sumadas salían blancas). Su titileo va de 0 a 1: con `0,45 + 0,55·sin` bajaba a −0,1 y dejaba
+    medias lunas oscuras
+  - **Degradado de la base a la punta**, con colores nuevos de la paleta (`--valle-cristal-hondo`, `--valle-cristal`,
+    `--valle-cristal-oro`, `--valle-cristal-punta`; las motitas, `--valle-mota-verde` y `--valle-mota-violeta`): tiñe la luz que
+    recibe, sin luz propia. Como es translúcido, suma la luz del sol que lo atraviesa, más cuanto más de frente se mira al sol a
+    través de él (sin eso, con el sol detrás salía casi negro). Alfa 0,9 (antes 0,78: se veía la cara de atrás y se lavaba)
+  - Se coloca con instancias finas por variante, escalado al radio del encaje y estirado en vertical al alto que pide el reparto
+    (el modelo ya es casi así de esbelto: se estira poco y la punta casi no se deforma)
 - **Paso 3, los pinos (2026-12-23)**: `tools/valley-assets/pines.js` genera tres variantes (`pines.glb`, 4 200 triángulos en
   total, 240 KB): tronco de siete lados algo curvo, verticilos de 4 a 6 ramas cada medio metro (más cortas hacia arriba, las de
   abajo caídas) y en cada rama de dos a cuatro tarjetas de agujas cruzadas. La silueta copia la del cono de lejos (unos 9 m de

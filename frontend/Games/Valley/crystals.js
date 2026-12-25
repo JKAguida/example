@@ -1,87 +1,83 @@
 /**
- * Los cristales de las agujas: prismas hexagonales con la punta biselada como la de un cuarzo (un chaflán y después la
- * pirámide, rematada por una cara pequeña), translúcidos y con chispas que titilan dentro. Todos van en una sola malla.
- * El brillo de alrededor lo da un GlowLayer que solo afecta a los cristales, y otras chispas suben por fuera.
+ * Los cristales de las agujas: un modelo generado (assets/crystals.glb, de tools/valley-assets/crystals.js), un prisma
+ * hexagonal largo con estrías y la punta cortada por una cara grande inclinada. Tres variantes repetidas con instancias
+ * finas (un dibujo por variante). Su color va de un azul hondo en la base al turquesa, al dorado y a un blanco cálido en la
+ * punta, con motitas de arcoíris que titilan dentro. Translúcidos.
+ * No tienen luz propia (decisión del usuario, 2026-12-23): el degradado tiñe la luz del sol que reciben y las motitas son
+ * destellos de esa luz; otras chispas suben por fuera. Antes llevaban emisión y un GlowLayer, que dibujaba los cristales en
+ * su propia imagen y la sumaba encima de todo: el halo cruzaba las rocas y los pinos que los tapaban.
  *
- * Las chispas de dentro las dibuja un plugin del material: en cada píxel mira unos cuantos puntos a lo largo de la línea de
- * vista, hacia el interior, y en cada uno busca si hay una chispa en esa celda del espacio (una por celda, en un sitio al
- * azar fijo). Como los puntos están a distintas profundidades, al mover la cámara se desplazan entre sí y parecen estar
- * dentro del cristal, no pintados en su superficie.
+ * Las motitas las dibuja un plugin del material: en cada píxel mira unos cuantos puntos a lo largo de la línea de vista,
+ * hacia el interior, y en cada uno busca si hay una motita en esa celda del espacio (una por celda, en un sitio al azar
+ * fijo). Como los puntos están a distintas profundidades, al mover la cámara se desplazan entre sí y parecen estar dentro
+ * del cristal, no pintados en su superficie.
  */
+import { modelMesh } from './rock-models.js';
 
 /**
  * crystalList: [{ x, y, z, radius, height, rotation }], con (x, y, z) el centro de la base (que queda escondida en el
- * encaje de la roca) y `height` el alto total, punta incluida.
+ * encaje de la roca) y `height` el alto total, punta incluida. crystalModels: las piezas de crystals.glb (parseGlb).
+ * Devuelve una malla por variante.
  */
-export function createCrystals(scene, palette, crystalList, BABYLON) {
-    const parts = [];
-    for (const crystal of crystalList) parts.push(...crystalParts(crystal, scene, BABYLON));
-    const crystals = BABYLON.Mesh.MergeMeshes(parts, true, true);
-    crystals.name = 'spire-crystals';
-    crystals.convertToFlatShadedMesh(); // caras planas: las facetas del bisel se ven
-    // A qué altura de su cristal está cada vértice (0 en la base, 1 en la punta): el degradado y las chispas lo usan.
-    // Los cristales están lejos entre sí: cada vértice es del más cercano en planta.
-    const positions = crystals.getVerticesData(BABYLON.VertexBuffer.PositionKind);
-    const heights = new Float32Array(positions.length / 3);
-    for (let v = 0; v < heights.length; v++) {
-        const [x, y, z] = [positions[3 * v], positions[3 * v + 1], positions[3 * v + 2]];
-        let nearest = crystalList[0];
-        for (const c of crystalList) if (Math.hypot(c.x - x, c.z - z) < Math.hypot(nearest.x - x, nearest.z - z)) nearest = c;
-        heights[v] = Math.min(Math.max((y - nearest.y) / nearest.height, 0), 1);
-    }
-    crystals.setVerticesData('crystalHeight', heights, false, 1);
-
+export function createCrystals(scene, palette, { crystalList, crystalModels }, BABYLON) {
     const material = new BABYLON.StandardMaterial('crystal-material', scene);
-    // Emisión moderada: con más, la suma de luz, emisión y brillo satura a blanco y se pierden las facetas.
-    material.diffuseColor = palette.cristal.scale(0.6);
-    material.emissiveColor = palette.cristal.scale(0.35);
-    material.specularColor = palette.cristal;
+    // Gris claro y sin emisión: el color lo pone el plugin tiñendo la luz que llega; el brillo especular, del sol.
+    material.diffuseColor = new BABYLON.Color3(0.75, 0.75, 0.75);
+    material.specularColor = new BABYLON.Color3(0.9, 0.9, 0.9);
     material.specularPower = 48;
-    material.alpha = 0.78;
+    // Casi opaco: con 0,78 se veían a través la cara de atrás y lo que hubiera detrás, y el color se lavaba.
+    material.alpha = 0.9;
     const Motes = motesPluginClass(BABYLON);
-    const motes = new Motes(material, { colorA: palette.cristal, colorB: palette.pastoLuz });
-    crystals.material = material;
-    crystals.applyFog = false; // brillan a través de la bruma, como en la imagen: son una fuente de luz
-    crystals.freezeWorldMatrix();
+    const sun = scene.getLightByName('sun-light');
+    const motes = new Motes(material, palette, sun ? sun.direction.scale(-1).normalize() : new BABYLON.Vector3(0, 1, 0));
 
-    const glow = new BABYLON.GlowLayer('crystal-glow', scene, { mainTextureSamples: 2, blurKernelSize: 48 });
-    glow.intensity = 0.5;
-    glow.addIncludedOnlyMesh(crystals);
+    const variants = Object.keys(crystalModels).sort();
+    const meshes = [];
+    variants.forEach((name, variant) => {
+        const mine = crystalList.filter((_, index) => index % variants.length === variant);
+        if (mine.length === 0) return;
+        const model = crystalModels[name];
+        const data = model.attributes.COLOR_0;
+        // Datos del modelo: rojo, la altura dentro del cristal (el degradado y las motitas); verde, el tono de la franja
+        // (las estrías, más claras u oscuras).
+        const count = data.length / 4;
+        const colors = new Float32Array(count * 4);
+        const heights = new Float32Array(count);
+        for (let v = 0; v < count; v++) {
+            const tone = 0.78 + 0.22 * (data[4 * v + 1] / 255);
+            colors.set([tone, tone, tone, 1], 4 * v);
+            heights[v] = data[4 * v] / 255;
+        }
+        const mesh = modelMesh(name, model, colors, material, scene, BABYLON);
+        mesh.setVerticesData('crystalHeight', heights, false, 1);
+        // Radio del encaje en planta y el alto que pidió el reparto: el modelo, de radio 1, se estira un poco en vertical
+        // (unas 15 veces el radio, casi lo que piden las agujas).
+        const matrices = new Float32Array(mine.length * 16);
+        mine.forEach((c, i) => BABYLON.Matrix.Compose(
+            new BABYLON.Vector3(c.radius, c.height / model.extras.height, c.radius),
+            BABYLON.Quaternion.RotationYawPitchRoll(c.rotation, 0, 0),
+            new BABYLON.Vector3(c.x, c.y, c.z),
+        ).copyToArray(matrices, i * 16));
+        mesh.thinInstanceSetBuffer('matrix', matrices, 16, true);
+        mesh.thinInstanceRefreshBoundingInfo(false);
+        mesh.applyFog = false; // sin bruma: con ella pierden el color y el más lejano casi desaparece (probado el 2026-12-23)
+        mesh.freezeWorldMatrix();
+        meshes.push(mesh);
+    });
 
-    // Un pulso lento del brillo (el cristal "respira") y el reloj de las chispas de dentro.
+    // El reloj de las motitas.
     let time = 0;
     scene.onBeforeRenderObservable.add(() => {
         time += scene.getEngine().getDeltaTime() / 1000;
-        glow.intensity = 0.5 + 0.15 * Math.sin(time * 1.3);
         motes.time = time;
     });
 
     for (const crystal of crystalList) sparkles(scene, palette, crystal, BABYLON);
-    return crystals;
+    return meshes;
 }
 
-/**
- * Las piezas de un cristal: el cuerpo, el chaflán (estrecha el hexágono al 70 %) y la pirámide hasta una cara pequeña.
- * Con la misma teselación de 6, las aristas de las tres piezas coinciden.
- */
-function crystalParts({ x, y, z, radius, height, rotation }, scene, BABYLON) {
-    const chamfer = radius * 0.35;
-    const point = radius * 1.1;
-    const body = height - chamfer - point;
-    const pieces = [
-        { height: body, bottom: radius, top: radius, at: body / 2 },
-        { height: chamfer, bottom: radius, top: radius * 0.7, at: body + chamfer / 2 },
-        { height: point, bottom: radius * 0.7, top: radius * 0.12, at: body + chamfer + point / 2 },
-    ];
-    return pieces.map((piece) => {
-        const mesh = BABYLON.MeshBuilder.CreateCylinder('crystal-part', {
-            height: piece.height, diameterBottom: piece.bottom * 2, diameterTop: piece.top * 2, tessellation: 6,
-        }, scene);
-        mesh.position.set(x, y + piece.at, z);
-        mesh.rotation.y = rotation;
-        return mesh;
-    });
-}
+/** Los colores que recibe el shader, en el orden de bindForSubMesh. */
+const COLOR_UNIFORMS = ['crystalDeep', 'crystalMid', 'crystalGold', 'crystalTip', 'moteGreen', 'moteViolet', 'sunLight'];
 
 let MotesPlugin = null;
 
@@ -89,9 +85,9 @@ let MotesPlugin = null;
 function motesPluginClass(BABYLON) {
     if (MotesPlugin) return MotesPlugin;
     MotesPlugin = class extends BABYLON.MaterialPluginBase {
-        constructor(material, { colorA, colorB }) {
+        constructor(material, palette, sunToward) {
             super(material, 'ValleyCrystalMotes', 200, { VALLEY_MOTES: false });
-            Object.assign(this, { colorA, colorB, time: 0 });
+            Object.assign(this, { palette, sunToward, time: 0 });
             this._enable(true);
         }
 
@@ -111,17 +107,19 @@ function motesPluginClass(BABYLON) {
             return {
                 ubo: [
                     { name: 'moteTime', size: 1, type: 'float' },
-                    { name: 'moteColorA', size: 3, type: 'vec3' },
-                    { name: 'moteColorB', size: 3, type: 'vec3' },
+                    { name: 'crystalSun', size: 3, type: 'vec3' },
+                    ...COLOR_UNIFORMS.map((name) => ({ name, size: 3, type: 'vec3' })),
                 ],
-                fragment: '#ifdef VALLEY_MOTES\nuniform float moteTime;\nuniform vec3 moteColorA;\nuniform vec3 moteColorB;\n#endif\n',
+                fragment: `#ifdef VALLEY_MOTES\nuniform float moteTime;\nuniform vec3 crystalSun;\n${COLOR_UNIFORMS.map((n) => `uniform vec3 ${n};`).join('\n')}\n#endif\n`,
             };
         }
 
         bindForSubMesh(uniformBuffer) {
             uniformBuffer.updateFloat('moteTime', this.time);
-            uniformBuffer.updateColor3('moteColorA', this.colorA);
-            uniformBuffer.updateColor3('moteColorB', this.colorB);
+            uniformBuffer.updateVector3('crystalSun', this.sunToward);
+            const p = this.palette;
+            const values = [p.cristalHondo, p.cristal, p.cristalOro, p.cristalPunta, p.motaVerde, p.motaVioleta, p.sol];
+            COLOR_UNIFORMS.forEach((name, i) => uniformBuffer.updateColor3(name, values[i]));
         }
 
         getCustomCode(shaderType) {
@@ -132,8 +130,8 @@ function motesPluginClass(BABYLON) {
                 };
             }
             return {
-                // Celdas de 0,8 m con una chispa de unos 20 cm en un sitio fijo, que titila a su ritmo. `plenty` es la
-                // parte de las celdas que tienen chispa: casi todas abajo, pocas arriba (como en la imagen).
+                // Celdas (más altas que anchas: motitas algo alargadas, como las estrías) con una motita en un sitio fijo,
+                // que titila a su ritmo. `plenty` es la parte de las celdas que la tienen: casi todas abajo, menos arriba.
                 CUSTOM_FRAGMENT_DEFINITIONS: `
 #ifdef VALLEY_MOTES
 varying float vCrystalHeight;
@@ -148,31 +146,45 @@ float moteAt(vec3 p, float plenty, out float tone) {
     tone = moteHash(cell + 7.7);
     float present = step(1.0 - plenty, moteHash(cell + 3.3));
     float rate = 1.5 + 2.5 * moteHash(cell + 11.1);
-    float twinkle = 0.45 + 0.55 * sin(moteTime * rate + tone * 6.2831);
+    float twinkle = 0.5 + 0.5 * sin(moteTime * rate + tone * 6.2831); // de 0 a 1: negativa, la motita oscurecía (medias lunas oscuras)
     return present * twinkle * smoothstep(0.26, 0.05, length(fract(p) - spot));
 }
 #endif
 `,
-                // El cuerpo: del color del cristal abajo a un blanco cálido arriba, y algo más luminoso donde la cara mira a
-                // la cámara (el "corazón" del cristal). Las chispas: seis puntos hacia dentro, los del fondo más apagados, y
-                // más opacas que el cristal, para que se vean por delante.
+                // El cuerpo: la luz que llega (ya calculada) se tiñe con el degradado de la altura,
+                // y se suma la del sol que lo atraviesa cuando está detrás (es translúcido): más cuanto más de frente se
+                // mira al sol a través de él. Sin luz propia: con el sol a la espalda y en sombra, se oscurece. Las motitas: seis puntos hacia dentro,
+                // los del fondo más apagados, de cuatro colores (arcoíris) algo mezclados con el del cristal a esa altura;
+                // se aclaran según la luz que llega y son más opacas que el cristal, para que se vean por delante.
                 CUSTOM_FRAGMENT_BEFORE_FOG: `
 #ifdef VALLEY_MOTES
-    float crystalUp = smoothstep(0.2, 0.95, vCrystalHeight);
-    vec3 crystalTint = mix(moteColorA, mix(moteColorB, vec3(1.0), 0.45), crystalUp);
-    float crystalCore = pow(max(dot(normalW, viewDirectionW), 0.0), 2.0);
-    color.rgb = mix(color.rgb, crystalTint, 0.35) + crystalTint * crystalCore * 0.25;
-    float plenty = mix(0.75, 0.15, smoothstep(0.1, 0.85, vCrystalHeight));
+    float h = vCrystalHeight;
+    vec3 crystalTint = mix(crystalDeep, crystalMid, smoothstep(0.15, 0.55, h));
+    crystalTint = mix(crystalTint, crystalGold, smoothstep(0.5, 0.85, h));
+    crystalTint = mix(crystalTint, crystalTip, smoothstep(0.86, 1.0, h));
+    const vec3 luma = vec3(0.299, 0.587, 0.114);
+    float lit = dot(color.rgb, luma);
+    color.rgb = mix(color.rgb, crystalTint * lit, 0.8);
+    float through = 0.15 + 0.85 * pow(max(dot(-viewDirectionW, crystalSun), 0.0), 3.0);
+    color.rgb += crystalTint * sunLight * through * 0.5;
+    lit = max(lit, through * 0.5);
+    float plenty = mix(0.9, 0.3, smoothstep(0.1, 0.9, h));
     vec3 moteSum = vec3(0.0);
+    float moteWeight = 0.0;
     float moteMax = 0.0;
     for (int i = 0; i < 6; i++) {
         float tone;
         vec3 inside = vPositionW - viewDirectionW * (0.3 + float(i) * 0.55);
-        float mote = moteAt(inside / 0.8, plenty, tone) * (1.0 - float(i) * 0.12);
-        moteSum += mix(moteColorA, moteColorB, tone) * mote;
+        float mote = moteAt(inside / vec3(0.7, 1.1, 0.7), plenty, tone) * (1.0 - float(i) * 0.12);
+        float pick = floor(tone * 4.0);
+        vec3 hue = pick < 1.0 ? crystalMid : pick < 2.0 ? moteGreen : pick < 3.0 ? crystalGold : moteViolet;
+        moteSum += mix(hue, crystalTint, 0.15) * mote;
+        moteWeight += mote;
         moteMax = max(moteMax, mote);
     }
-    color.rgb += moteSum * 1.1;
+    // Hacia el color de la motita, no sumado: sumado, sobre una cara ya clara salían blancas.
+    vec3 moteColor = moteSum / max(moteWeight, 0.001);
+    color.rgb = mix(color.rgb, moteColor * (0.7 + 0.8 * lit), min(moteMax * 0.9, 1.0));
     color.a = max(color.a, moteMax);
 #endif
 `,

@@ -1044,6 +1044,32 @@ Cierra la atmósfera. Decisiones en `docs/decisiones/frontend.md`.
   40; apagarlas y encenderlas no cambia los fps (54 y 54, dos veces cada uno, con user agent de móvil)
 - **Sin probar**: un móvil real y la página real con sesión
 
+## Cristales sin luz propia — 2026-12-23
+
+Lo vio el usuario: el halo de los cristales cruzaba rocas y pinos. Decisiones en `docs/decisiones/frontend.md`.
+
+- **Hecho**: fuera el `GlowLayer`, la emisión y su pulso en `crystals.js`
+- **Probado**: con Playwright, ninguna capa de efectos en la escena, emisión en 0, sin errores; en la vista inicial el pino de la
+  derecha tapa al cristal sin halo encima; 41 fps (como antes). `composer test-frontend` y PHPStan en verde (no había tests del brillo)
+- **Sin probar**: el punto exacto de la captura del usuario (pinos delante de un cristal de cerca) y un móvil real
+
+## El cristal, un modelo generado — 2026-12-23
+
+Pedido por el usuario con una imagen de referencia (la punta se veía empalmada). Decisiones en `docs/decisiones/frontend.md`.
+
+- **Hecho**: `tools/valley-assets/crystals.js` y `crystals.glb` (tres variantes, una malla cerrada cada una); `crystals.js` del
+  juego lo carga con instancias finas, con degradado y motitas de arcoíris en el shader; seis colores nuevos en `valley.css`.
+  Las otras cuatro .glb salen idénticas byte a byte al regenerar
+- **Probado**: `valley-crystals.test.mjs`, 34 comprobaciones (cerrada, hacia fuera, normales, esbelta, punta fuera del eje,
+  estrías, datos, determinista y el .glb subido igual al que genera el código). Mutaciones: una tapa interior deja 24 aristas
+  mal; una punta centrada y un archivo sin regenerar también fallan. `composer test-frontend` (29 archivos) y PHPStan en verde.
+  Con Playwright: tres variantes con dos copias cada una, sin errores; de cerca, la punta sin bandas, las estrías y las motitas
+  de cuatro colores; 43 fps en escritorio y 60 con user agent de móvil
+- **Arreglado al probar**: con el sol detrás salía casi negro (se sumó la luz que lo atraviesa); la cara al sol se quemaba a
+  blanco (el tinte se normalizaba); las motitas salían blancas (ahora se mezclan) y dejaban medias lunas oscuras (titileo negativo)
+- **Visto, sin tocar**: el cristal con la cara en sombra (sol a un lado) queda azul pizarra apagado, por no tener luz propia
+- **Sin probar**: un móvil real y la página real con sesión
+
 ---
 
 ## Excepciones al modo de trabajo
@@ -1086,3 +1112,6 @@ La regla general ("se trabaja en `main`, sin worktrees; Claude no hace commits")
   `feat/limite-intentos` en el worktree `.trees/limite-intentos`, con la base común escrita primero, y cinco agentes en sus worktrees con
   commit, push y PR contra esa rama (#18 a #22). Claude los fusionó ahí, con el plan aprobado, y abrió un solo PR a `main`, que fusiona el
   usuario. Tampoco cambia la regla general
+- Excepción del 2026-12-24, pedida por el usuario ("Make commit and push") para los cristales del valle (sin luz propia y el modelo
+  generado), escritos en `main` sin worktree: un commit de Claude con esos archivos y `git push origin main`. Tampoco cambia la regla
+  general

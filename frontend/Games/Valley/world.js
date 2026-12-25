@@ -31,6 +31,7 @@ export async function createWorld(canvas) {
     const BABYLON = window.BABYLON;
     const models = Promise.all([
         loadGlb(new URL('./assets/spires.glb', import.meta.url)),
+        loadGlb(new URL('./assets/crystals.glb', import.meta.url)),
         loadGlb(new URL('./assets/boulders.glb', import.meta.url)),
         loadGlb(new URL('./assets/pines.glb', import.meta.url)),
         loadGlb(new URL('./assets/meadow.glb', import.meta.url)),
@@ -47,14 +48,14 @@ export async function createWorld(canvas) {
     createAtmosphere(scene, palette, sunLight.direction.scale(-1), BABYLON); // hacia el sol
     const terrain = createTerrainMesh(scene, palette, BABYLON);
 
-    const [spireModels, boulderModels, pineModels, meadowModels] = await models;
+    const [spireModels, crystalModels, boulderModels, pineModels, meadowModels] = await models;
     const spireList = spires();
-    const { rocks, crystals } = createSpires(scene, palette, spireList, spireModels, BABYLON);
+    const { rocks, crystals } = createSpires(scene, palette, spireList, { spireModels, crystalModels }, BABYLON);
     const pines = createPines(scene, palette, { treeList: trees({ spireList }), pineModels, quality }, BABYLON);
     const boulderMeshes = createBoulders(scene, palette, { boulderList: boulders({ spireList }), boulderModels }, BABYLON);
 
     const solids = [terrain, ...rocks, ...pines.meshes, ...boulderMeshes];
-    createWater(scene, palette, BABYLON, { reflected: [sky, ...solids, crystals] });
+    createWater(scene, palette, BABYLON, { reflected: [sky, ...solids, ...crystals] });
     createShadows(scene, sunLight, { casters: solids, receivers: solids }, quality, BABYLON);
 
     const camera = provisionalCamera(scene, canvas, BABYLON);

@@ -13,7 +13,14 @@
     --valle-roca: #9C7B66;
     --valle-roca-oscura: #6E5546;
     --valle-agua: #3FD0C9;
+    /* El cristal, de la base a la punta (azul hondo, turquesa, dorado, blanco cálido) y sus motitas de arcoíris (con el
+       turquesa y el dorado). */
+    --valle-cristal-hondo: #3A9BEA;
     --valle-cristal: #8FF5FF;
+    --valle-cristal-oro: #F2D38A;
+    --valle-cristal-punta: #FFF4D6;
+    --valle-mota-verde: #A6F5A0;
+    --valle-mota-violeta: #C3A6FF;
     --valle-pino: #2F5A3A;
     --valle-pino-claro: #3F6E45;
     --valle-tronco: #5B3F2E;

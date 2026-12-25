@@ -9,8 +9,8 @@ import { createCrystals } from './crystals.js';
 import { heightAt } from './terrain.js';
 import { placeRocks, rockMaterial, rockMesh } from './rock-models.js';
 
-/** spireModels: las piezas de spires.glb (parseGlb). */
-export function createSpires(scene, palette, spireList, spireModels, BABYLON) {
+/** spireModels y crystalModels: las piezas de spires.glb y crystals.glb (parseGlb). */
+export function createSpires(scene, palette, spireList, { spireModels, crystalModels }, BABYLON) {
     const variants = Object.keys(spireModels).sort();
     const material = rockMaterial('spire-rock-material', scene, BABYLON, { tileSize: 5 });
     const rocks = [];
@@ -54,6 +54,6 @@ export function createSpires(scene, palette, spireList, spireModels, BABYLON) {
         });
     });
 
-    const crystals = createCrystals(scene, palette, crystalList, BABYLON);
+    const crystals = createCrystals(scene, palette, { crystalList, crystalModels }, BABYLON);
     return { rocks, crystals };
 }

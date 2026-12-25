@@ -67,7 +67,7 @@ quitar, propagar), `DayTemplateRepository` y `PlannedDayRepository` (con un cont
 controllers y sus dos listeners. Del front, en Node (`composer test-frontend`): el
 guard de `api.js`, el candado del refresh, el token de los enlaces, el generador de UUIDv7, el aviso de demasiados intentos, el buscador por nombre y las páginas de confirmar cuenta,
 ejercicios, rutinas, entrenar y estadísticas (con el progreso y la gráfica), "Mis plantillas" y "Mi semana" (con la colocación de los
-bloques, las fechas, el modelo de la semana y el detalle de una actividad), el relieve, la colocación, las texturas y el pasto del valle del juego, los shaders de su atmósfera y su generador de modelos (la base, las rocas, los pinos y las flores y piedrecitas). Lo demás se prueba levantando la app.
+bloques, las fechas, el modelo de la semana y el detalle de una actividad), el relieve, la colocación, las texturas y el pasto del valle del juego, los shaders de su atmósfera y su generador de modelos (la base, las rocas, los pinos, las flores y piedrecitas y los cristales). Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -220,7 +220,7 @@ src/
 public/index.php      bootstrap HTTP
 router-dev.php        router de `php -S` para desarrollo: /api a public/index.php, lo demás de frontend/
 deploy/               virtualhost.conf: el sitio de Apache (front en /, API en /api)
-tools/valley-assets/  generador de modelos del valle en Node, sin dependencias (PNG, .glb, surface nets, rocas, pinos, flores)
+tools/valley-assets/  generador de modelos del valle en Node, sin dependencias (PNG, .glb, surface nets, rocas, pinos, flores, cristales)
 bin/cli.php           bootstrap CLI (seed-roles, create-admin, purge-expired-tokens, migrate-status, migrate)
 config/auth.php       rutas de las llaves RSA
 database/migrations/  SQL numerado (MySQL)
