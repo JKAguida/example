@@ -9,12 +9,16 @@ import { createCrystals } from './crystals.js';
 import { heightAt } from './terrain.js';
 import { placeRocks, rockMaterial, rockMesh } from './rock-models.js';
 
-/** spireModels y crystalModels: las piezas de spires.glb y crystals.glb (parseGlb). */
+/**
+ * spireModels y crystalModels: las piezas de spires.glb y crystals.glb (parseGlb). Devuelve las mallas de roca y de
+ * cristal y, para la física, cada variante con dónde va cada copia (`colliders`).
+ */
 export function createSpires(scene, palette, spireList, { spireModels, crystalModels }, BABYLON) {
     const variants = Object.keys(spireModels).sort();
     const material = rockMaterial('spire-rock-material', scene, BABYLON, { tileSize: 5 });
     const rocks = [];
     const crystalList = [];
+    const colliders = []; // lo que necesita la física (physics.js): la pieza y dónde va cada copia
 
     variants.forEach((name, variant) => {
         // Las agujas se reparten las variantes por turno: con seis agujas, las cuatro salen y ninguna más de dos veces.
@@ -36,6 +40,7 @@ export function createSpires(scene, palette, spireList, { spireModels, crystalMo
         });
         const matrices = placeRocks(mesh, placements, BABYLON);
         rocks.push(mesh);
+        colliders.push({ name, model, placements });
 
         mine.forEach((spire, i) => {
             const { scale } = placements[i];
@@ -55,5 +60,5 @@ export function createSpires(scene, palette, spireList, { spireModels, crystalMo
     });
 
     const crystals = createCrystals(scene, palette, { crystalList, crystalModels }, BABYLON);
-    return { rocks, crystals };
+    return { rocks, crystals, colliders };
 }

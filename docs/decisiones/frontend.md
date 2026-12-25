@@ -378,3 +378,118 @@ antes de la siguiente: (1) más nubes y estrellas, (2) bruma por capas y sombras
     exposición +40 en las sombras se lavaban las rocas. Precio aceptado: teñir hacia un violeta oscuro oscurece el primer plano
     (el pasto en sombra baja de 96 a 68 de rojo): queda más sombrío, como la imagen de referencia
   - Descartada una LUT (`.cube` o `.3dl`): un archivo más que generar y nada que no den las curvas para dos tonos
+
+## La pícara en tercera persona (entrega 2 del valle, 2026-12-25)
+
+Con la física en Havok y la pícara de KayKit ya decididas (ver "El valle de cristales"), el usuario aprobó el plan y decidió,
+una cosa cada vez:
+
+- **Una sola entrega**, frente a partirla en tres (física y cámara con una cápsula, después el modelo, después obstáculos y
+  río) o en dos. Precio aceptado: un diff grande
+- **La cámara se gira arrastrando** (y la rueda acerca o aleja), como la cámara provisional y como será el táctil. Descartados
+  capturar el ratón con un clic (pointer lock: aviso del navegador, salir con Esc y otro camino para E4) y las dos cosas a la vez
+- **WASD o las flechas la mueven según la cámara**: W hacia donde mira la cámara, S hacia la cámara, A y D a los lados, y ella
+  se gira hacia donde camina. Descartado girarla con A y D y avanzar con W (rígido, y no casa con el joystick)
+- **Corre (Shift) y salta (Espacio)**, frente a solo correr o solo andar: el valle mide 400 m
+- **El río se vadea más lenta**: cuanto más hondo, más despacio (hasta la mitad a 1,2 m o más), y con el agua por encima de
+  0,3 m no corre ni salta. Descartados una pared en la orilla (partía el valle en dos) y nadar (el pack no trae animación).
+  Precio aceptado: el agua le llega al pecho y la superficie la corta
+- **Qué choca: el terreno, cada aguja con su malla exacta, cada piedra con su envoltura convexa y cada pino con un cilindro en
+  el tronco.** El pasto, las flores, las piedrecitas y los cristales no chocan. Descartadas las agujas con envoltura convexa
+  (rellena sus huecos) y chocar solo con el terreno y los troncos. **Precio, medido**: armar las seis agujas para Havok tarda
+  unos 440 ms al cargar en el equipo de pruebas (el terreno, 150 ms; los pinos, 6 ms)
+- **Las armas del modelo se ven todas** (dos cuchillos, dos ballestas, un arrojadizo y la capa), frente a esconderlas o dejar
+  solo un cuchillo
+
+Lo que se eligió al escribirlo, a la vista del navegador:
+
+- **Separación puro / Babylon**, como el resto del valle: `player-input.js` (teclas, velocidad según la cámara, el agua, el
+  giro), `player-anim.js` (qué animación toca y el fundido) y `colliders.js` (troncos y paredes del borde) se prueban en Node;
+  `follow-camera.js` también tiene sus cuentas puras (órbita, distancia, suelo). `physics.js` y `player.js` se prueban en el
+  navegador
+- **El suelo choca con la propia malla del terreno** (`PhysicsShapeMesh`), no con un campo de alturas: son exactamente los
+  triángulos que se ven. Havok no escala formas ni sus instancias finas, así que cada aguja y cada piedra tiene su forma, armada
+  con su escala desde una malla auxiliar que se tira después
+- **Cuatro paredes invisibles** a 10 m del borde del mundo, detrás de las montañas: sin ellas podía trepar y salirse
+- **La pendiente que sube llega a 40°.** Las colinas no pasan de 30°; las montañas del borde llegan a 46°, y con un límite de
+  45° trepaba despacio y daba tirones. Resbalar en una ladera demasiado empinada cuenta como suelo para la animación (se ve
+  quieta o andando, no la pose del salto), y como aire para la física (la gravedad la baja)
+- **Valores**: 2 m/s andando, 5,5 m/s corriendo, salto de 0,9 m con una gravedad de 18 m/s² (más fuerte que la real, para que el
+  salto no parezca a cámara lenta), cápsula de 1,7 × 0,35 m y modelo escalado a 1,75 m. Las animaciones son `Idle`, `Walking_A`, `Running_A` y
+  `Jump_Start`/`Jump_Idle`/`Jump_Land`; las otras 70 se tiran al cargar. Andar y correr van al ritmo de su velocidad, para que
+  en el río los pies no resbalen
+- **La animación sigue la velocidad que lleva de verdad**, no la que pide: pegada a una roca se queda quieta en vez de andar en
+  el sitio
+- **Al saltar, el suelo no cuenta durante 0,15 s**: en el primer fotograma la cápsula aún lo roza y la velocidad sobre el suelo
+  le quitaba el impulso (no despegaba)
+- **La cámara mira justo por encima de la cabeza (1,85 m) y no atraviesa nada**: un rayo de la física desde ese punto hasta
+  donde querría estar; si algo se mete en medio (una ladera, una aguja, una piedra), salta delante y después vuelve despacio.
+  Además nunca baja del suelo (`heightAt`). Las flechas ya no giran la cámara: mueven a la pícara
+- **El material del modelo pasa de PBR a estándar** con su misma textura: sin mapa de entorno (el valle no tiene), el PBR se
+  veía oscuro. Proyecta y recibe sombras y se refleja en el agua
+- **Las teclas se leen en el lienzo**, por `KeyboardEvent.code` (WASD en su sitio con cualquier distribución), sin desplazar la
+  página; al perder el foco se sueltan todas
+- **El modelo va en `assets/` sin modificar**, con `Rogue_Hooded.LICENSE.txt` (origen, SHA-256 y la licencia CC0 del pack)
+
+## La primera persona (entrega 3 del valle, 2026-12-25)
+
+Plan aprobado por el usuario, con cuatro decisiones, una cada vez:
+
+- **Se cambia con la tecla V y con un botón "Primera persona"** sobre la esquina del lienzo, un interruptor accesible
+  (`aria-pressed`, 44 px de alto para el dedo) que servirá igual en el táctil (entrega 4). Descartados solo la tecla (no se
+  descubre y E4 tendría que añadir el botón igual) y la rueda (acercar del todo para entrar: no se descubre, cuesta en un
+  trackpad y no sirve en el móvil). Tras pulsar el botón, el foco vuelve al lienzo
+- **Se mira arrastrando, como en tercera persona.** Descartado capturar el ratón solo en primera persona: dos formas de mirar
+  según la vista, el aviso del navegador y Esc
+- **El cuerpo es invisible para la cámara, pero conserva su sombra.** Va en su propia capa (`PLAYER_LAYER`, un bit que no usa
+  ninguna otra malla) y en primera persona la cámara la deja fuera. La sombra y el reflejo del agua usan su propia lista de
+  mallas, que Babylon no filtra por la capa de la cámara: la sombra se comprobó en el navegador; el reflejo, por el código.
+  Descartados ocultar el modelo entero (se siente como una cámara flotando) y verse los pies y las manos (con la cabeza grande
+  y los brazos cortos del modelo, la cámara choca con los hombros y la capa)
+- **Sin balanceo de la cabeza**: menos mareo, sobre todo en el móvil. Descartados un balanceo suave y uno con casilla para
+  quitarlo
+
+Lo que se eligió al escribirlo:
+
+- **Una sola cámara para las dos vistas**: la misma de E2, que en primera persona se coloca en los ojos (1,6 m) apuntando a un
+  punto que la deja justo ahí (`firstPersonTarget`). El postproceso, los rayos de luz, el pasto y los pinos cercanos,
+  enganchados a esa cámara, no se enteran del cambio. Descartada una segunda cámara (habría que enganchar todo dos veces)
+- **En primera persona la vista va del suelo al cielo** (beta 0,3 a 2,8) y la rueda no hace nada; la pícara mira siempre hacia
+  donde mira la cámara, así que A y D la llevan de lado. Al entrar, la vista sube hasta unos 7° bajo el horizonte si miraba más
+  abajo: heredar la inclinación de la tercera persona (que la mira desde arriba) la dejaba clavada en el suelo. Al volver a
+  tercera persona, la cámara recupera su distancia; si se miraba al cielo, queda en su inclinación más baja
+- **Empieza en tercera persona, no recuerda la vista entre visitas y el cambio es instantáneo**
+- **La tecla V la atiende `view-toggle.js`**, que también enciende y apaga el botón; la pícara no la ve como suya
+
+## El táctil (entrega 4 del valle, 2026-12-25)
+
+El joystick propio a la izquierda y arrastrar a la derecha para mirar ya estaban decididos (ver "El valle de cristales").
+Plan aprobado por el usuario, con cinco decisiones, una cada vez:
+
+- **Los controles táctiles salen solo en móviles**, según lo que Babylon detecta como móvil (`hostInformation.isMobile`, el
+  mismo dato que baja la calidad). Precio aceptado: en una tableta en modo escritorio o en un portátil táctil no salen.
+  Descartados mostrarlos al primer toque (o con `pointer: coarse`) y siempre
+- **El joystick aparece donde baja el pulgar**, en la mitad izquierda; en reposo, un círculo tenue abajo a la izquierda indica
+  dónde va. Descartado fijo en una esquina (si el pulgar cae fuera del centro arranca de golpe)
+- **Se corre empujando a fondo** (desde el 90 % del empuje); con menos anda, más despacio cuanto menos (a velocidad normal
+  desde el 60 %). En el río sigue sin correr. Descartado un botón de correr (ocupa otro dedo)
+- **Se salta con un botón redondo de 64 px abajo a la derecha**, que salta al bajar el dedo (el clic llega tarde); con un
+  teclado o un lector de pantalla, con el clic. Descartado el doble toque (no se descubre y se confunde con arrastrar)
+- **Botón "Pantalla completa" en todos los dispositivos**, junto al de primera persona: pone a pantalla completa el escenario
+  entero (lienzo, botones y joystick) y el motor ajusta su resolución al entrar y al salir. Donde el navegador no lo permite
+  (el iPhone, para algo que no sea un vídeo) no aparece. Descartados solo en móviles y no ponerlo
+
+Lo que se eligió al escribirlo, a la vista del navegador:
+
+- **El joystick es una capa de HTML sobre la mitad izquierda** (`touch-controls.js`), no el `VirtualJoystick` de Babylon (otro
+  lienzo a pantalla completa encima de todo). Los dedos que caen en ella no llegan a Babylon: no giran la cámara, y un dedo en el
+  joystick y otro mirando no se toman por un pellizco. La mitad derecha sigue siendo de la cámara: arrastrar mira y el pellizco
+  acerca o aleja en tercera persona. Sin `setPointerCapture`: con el dedo el navegador ya entrega el resto del toque al
+  elemento donde empezó (y con toques simulados lanzaba un error)
+- **Las cuentas del joystick son puras** (`touch-stick.js`): 56 px de recorrido para empujar a fondo y una zona muerta del 15 %
+  que se descuenta, para que el empuje crezca desde 0. `player-input.js` acepta el empuje con su intensidad; si hay teclas
+  pulsadas, mandan ellas
+- **Con el dedo la cámara es más sensible** (80 px por radián frente a 1500 con el ratón): Babylon gira unas cinco veces menos
+  con el dedo que con el ratón por el mismo gesto, y con 150 recorrer media pantalla giraba 46°; con 80, unos 86°
+- **Los botones y el de saltar van por encima de la zona del joystick** (`z-index`): en el móvil los dos botones de arriba caen
+  en parte sobre ella, y la zona, posicionada, se los tragaba

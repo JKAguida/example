@@ -1070,6 +1070,88 @@ Pedido por el usuario con una imagen de referencia (la punta se veía empalmada)
 - **Visto, sin tocar**: el cristal con la cara en sombra (sol a un lado) queda azul pizarra apagado, por no tener luz propia
 - **Sin probar**: un móvil real y la página real con sesión
 
+## El valle, entrega 2: la pícara en tercera persona — escrita el 2026-12-25
+
+Plan aprobado por el usuario, con siete decisiones. Decisiones en `docs/decisiones/frontend.md` ("La pícara en tercera persona").
+
+- **Hecho**: `player-input.js`, `player-anim.js` y `colliders.js` (puros), `physics.js` (Havok, el terreno, las agujas, las
+  piedras, los troncos y las paredes del borde), `player.js` (controlador de personaje, modelo y animaciones) y
+  `follow-camera.js` (cámara en tercera persona que no atraviesa nada). Se quita la cámara provisional. `spires.js` y
+  `boulders.js` devuelven también dónde va cada copia para la física. `valley.html` carga el cargador de glTF y Havok, y
+  explica los controles nuevos. `assets/Rogue_Hooded.glb` (3,6 MB, igual al del repositorio de KayKit por SHA-256) con su
+  licencia
+- **Probado**: `valley-player.test.mjs`, 56 comprobaciones (teclas, velocidad según la cámara, el río, el giro, los estados de
+  la animación y el fundido, troncos y paredes, órbita, distancia y suelo de la cámara). Mutaciones: invertir la derecha de la
+  cámara o el lado de la cámara hace fallar 3 cada una. `composer test-frontend` (30 archivos) y PHPStan en verde. Con
+  Playwright, en la página del scratchpad: sin errores en la consola; anda a 2 m/s y corre a 5,4; el salto sube 0,85-1 m; para
+  contra una aguja (a 5,6 m de su centro), una piedra y un tronco, y pegada a la roca queda quieta; cruza el río a 1 m/s en lo
+  hondo y no corre dentro; la ladera de 46° la frena a 39° y al soltar queda quieta; la pared del borde la para; la cámara se
+  acerca a 0,76 m si la tapa una aguja y vuelve a 5 m, y no baja del suelo (0,36 m como mínimo, con la ladera detrás); quieta
+  en una ladera no se desliza. 43-60 fps en escritorio y 60 con user agent de móvil; lista en 1,7-1,9 s; armar la física,
+  unos 0,6 s (0,44 las agujas). Con `router-dev.php`: el .glb, el .wasm y los scripts salen con 200 y su tipo, y sin sesión la
+  página manda al login sin errores propios
+- **Arreglado al probar**: el salto no despegaba (el suelo no cuenta 0,15 s al saltar); con 45° trepaba las montañas a tirones
+  (40°); empujando contra una ladera salía la pose del salto (resbalar cuenta como suelo para la animación); pegada a una roca
+  andaba en el sitio (la animación sigue la velocidad real)
+- **Visto, sin tocar**: al aterrizar en una ladera se ve un instante la animación de andar; empujando contra una ladera
+  demasiado empinada anda en el sitio (sube y resbala un poco); de cerca, con la cámara pegada, la capucha ocupa media pantalla
+- **Sin probar**: con una sesión iniciada en la página real (falta la `016`), en un móvil real (el tiempo de armar la física
+  allí) y a mano con un ratón y un teclado de verdad. Con Playwright, el ratón y el teclado se simularon: arrastrar 200 px gira la
+  cámara unos 78°, la rueda la lleva a 12 m y a 2,5 m y se queda ahí, tras arrastrar el lienzo tiene el foco y W va hacia donde
+  mira la cámara
+
+## El valle, entrega 3: la primera persona — escrita el 2026-12-25
+
+Plan aprobado por el usuario, con cuatro decisiones. Decisiones en `docs/decisiones/frontend.md` ("La primera persona").
+
+- **Hecho**: `follow-camera.js` con las dos vistas (los ojos, los límites de cada vista, la capa de la pícara y cómo se entra
+  en cada una, con sus cuentas puras); `player.js` mira hacia la cámara en primera persona y va en su capa; `view-toggle.js`
+  (tecla V y botón); `valley.js` lo engancha; `valley.html` lleva el botón y la ayuda nueva; `valley.css`, el estilo del botón
+- **Probado**: `valley-player.test.mjs`, ahora 75 comprobaciones (19 nuevas: la cámara queda en los ojos con cualquier giro y
+  mira hacia donde miraba, se mira al cielo y a los pies, la inclinación al entrar y al volver, la capa no se pisa con las
+  demás, V, y el interruptor con un DOM de mentira: aparece, se enciende y se apaga con la vista, devuelve el foco al lienzo y
+  mantener V no lo hace parpadear). Mutaciones: invertir el signo de `firstPersonTarget` hace fallar 5; quitar la vuelta del
+  foco, 1. `composer test-frontend` (30 archivos) y PHPStan en verde. Con Playwright, en la página del scratchpad (con el botón
+  y `view-toggle.js`): V y el botón cambian de vista y el botón sigue el estado; en primera persona la cámara queda a 1,6 m sobre
+  los pies y sin desplazarse en horizontal, la capa de la pícara queda fuera, la rueda no hace nada, se mira del suelo al cielo
+  arrastrando, D la lleva a la derecha sin girarla; al volver a tercera recupera la distancia (9,9 m tras alejarla); la sombra
+  sigue en primera persona (comparando capturas con y sin la pícara entre las que proyectan sombra); pegada a una aguja, la roca
+  queda a 1,1 m de los ojos, sin atravesarla; sin errores en la consola; 44-45 fps en escritorio y 60 con user agent de móvil;
+  el botón mide 142 × 44 px
+- **Arreglado al probar**: al entrar en primera persona la vista se quedaba mirando el suelo (sube hasta unos 7° bajo el
+  horizonte); el botón medía 35 px de alto (ahora 44)
+- **Visto, sin tocar**: el reflejo de la pícara en el agua sigue en primera persona según el código, pero mirando al agua apenas
+  se distingue en la captura; al volver a tercera tras mirar al cielo, la cámara queda baja (en su límite)
+- **Sin probar**: la página real con sesión (falta la `016`), un móvil real y a mano con un ratón y un teclado de verdad
+
+## El valle, entrega 4: el táctil — escrita el 2026-12-25
+
+Plan aprobado por el usuario, con cinco decisiones. Decisiones en `docs/decisiones/frontend.md` ("El táctil").
+
+- **Hecho**: `touch-stick.js` (puro: empuje del joystick y dónde se dibuja), `touch-controls.js` (joystick y botón de saltar,
+  solo en móviles), `fullscreen.js` (botón de pantalla completa); `player-input.js` acepta el empuje con su intensidad;
+  `player.js` recibe el joystick y el salto (`setStick`, `jump`); `follow-camera.js`, otra sensibilidad con el dedo;
+  `valley.html`, `valley.css` y `valley.js`, las piezas, su estilo y su enganche. Con eso el valle tiene sus cuatro entregas
+- **Probado**: `valley-player.test.mjs`, ahora 104 comprobaciones (29 nuevas: zona muerta, tope en el borde, dirección y
+  empuje intermedio del joystick; andar más despacio con poco empuje, correr a fondo salvo en el río, las teclas mandan; los
+  controles con un DOM de mentira: se centra en el pulgar, un segundo dedo no lo cambia, soltar y cancelar paran, saltar al
+  bajar el dedo sin repetir con el clic y con el clic de teclado; la pantalla completa: aparece donde se permite, entra, sale,
+  cambia el texto y ajusta el motor, y no aparece donde no se permite). Mutaciones: invertir el eje vertical del joystick hace
+  fallar 4; no correr a fondo, 1. `composer test-frontend` (30 archivos) y PHPStan en verde. Con Playwright, en las páginas del
+  scratchpad (con el escenario de `valley.html` y el mismo enganche que `valley.js`), con toques simulados (PointerEvent de tipo
+  touch) y user agent de móvil a 390 × 844: salen el joystick (la mitad izquierda) y el botón de saltar (64 × 64); medio empuje
+  anda (unos 1,4 m/s) y a fondo corre; al soltar queda quieta; el botón salta 0,95 m; arrastrar en la mitad izquierda no gira la
+  cámara; el joystick y un dedo mirando a la vez giran sin cambiar la distancia; el pellizco en la mitad derecha acerca (de 5 a
+  3,6 m); media pantalla gira unos 86°; los tres botones reciben el toque; la pantalla completa entra y sale y el motor pasa a
+  390 × 844 y vuelve; 60 fps. En escritorio no salen los controles táctiles, el teclado sigue andando y el ratón conserva su
+  sensibilidad. Sin errores en la consola
+- **Arreglado al probar**: `setPointerCapture` lanzaba un error con los toques simulados (se quitó: con el dedo no hace falta);
+  con el dedo se giraba poco (otra sensibilidad); la zona del joystick tapaba los botones de arriba en el móvil (`z-index`)
+- **Visto, sin tocar**: en vertical, con el campo de visión estrecho, la pícara ocupa bastante pantalla; el pellizco simulado
+  solo funcionó con un fotograma entre los dos dedos (como pasa con dedos de verdad)
+- **Sin probar**: un móvil real (cómo se siente con el pulgar, la sensibilidad, el pellizco y la pantalla completa de verdad),
+  la página real con sesión (falta la `016`) y el iPhone (donde el botón de pantalla completa no debería salir)
+
 ---
 
 ## Excepciones al modo de trabajo
@@ -1115,3 +1197,6 @@ La regla general ("se trabaja en `main`, sin worktrees; Claude no hace commits")
 - Excepción del 2026-12-24, pedida por el usuario ("Make commit and push") para los cristales del valle (sin luz propia y el modelo
   generado), escritos en `main` sin worktree: un commit de Claude con esos archivos y `git push origin main`. Tampoco cambia la regla
   general
+- Excepción del 2026-12-25, pedida por el usuario ("Ya está el commit y push?", y "Si" a hacerlo) para las entregas 2, 3 y 4 de la
+  pícara del valle (tercera persona con Havok, primera persona y táctil), escritas en `main` sin worktree: un solo commit de Claude con
+  esos archivos (comparten varios) y `git push origin main`. Tampoco cambia la regla general

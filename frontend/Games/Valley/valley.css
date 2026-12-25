@@ -79,6 +79,107 @@
     outline-offset: 2px;
 }
 
+/* Los botones sobre la esquina del lienzo (pantalla completa y primera persona). Blancos; el interruptor encendido, Uva.
+   Por encima de la zona del joystick (que está posicionada): en el móvil los dos botones caen en parte sobre ella y la
+   zona se los tragaba (visto en el navegador). */
+.valley__buttons {
+    place-self: start end;
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: .8rem;
+    margin: 1.2rem;
+}
+
+.valley__button {
+    min-height: 4.4rem; /* 44 px: se acierta con el dedo en el móvil */
+    padding: .8rem 1.6rem;
+    border: 1px solid var(--lavanda);
+    border-radius: 1.2rem;
+    background: var(--blanco);
+    color: var(--uva);
+    font-size: 1.4rem;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.valley__view[aria-pressed="true"] {
+    background: var(--uva);
+    color: var(--niebla);
+}
+
+/* El joystick: su zona tapa la mitad izquierda del lienzo (esos dedos no giran la cámara). En reposo, el círculo queda
+   abajo a la izquierda, tenue; al tocar, se centra en el pulgar (touch-controls.js pone left y top) y se ve entero. */
+.valley__stick-zone {
+    place-self: stretch start;
+    position: relative;
+    width: 50%;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+.valley__stick {
+    position: absolute;
+    left: 8rem;
+    top: calc(100% - 8rem);
+    width: 11.2rem; /* el doble de STICK_RADIUS (touch-stick.js): el borde es el empuje a fondo */
+    height: 11.2rem;
+    translate: -50% -50%;
+    border: 2px solid var(--blanco-translucido);
+    border-radius: 50%;
+    background: var(--blanco-tenue);
+    opacity: .5;
+    pointer-events: none;
+}
+
+.valley__stick--active {
+    opacity: 1;
+}
+
+.valley__stick-knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 4.8rem;
+    height: 4.8rem;
+    margin: -2.4rem 0 0 -2.4rem;
+    border-radius: 50%;
+    background: var(--blanco-translucido);
+}
+
+/* Saltar: redondo, de 64 px, abajo a la derecha, donde cae el pulgar derecho (por encima de todo, como los botones). */
+.valley__jump {
+    place-self: end end;
+    position: relative;
+    z-index: 1;
+    width: 6.4rem;
+    height: 6.4rem;
+    margin: 2rem;
+    border: 2px solid var(--blanco-translucido);
+    border-radius: 50%;
+    background: var(--velo);
+    color: var(--blanco);
+    font-size: 1.3rem;
+    font-weight: bold;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+}
+
+/* A pantalla completa, el lienzo ocupa toda la pantalla, sin borde ni esquinas redondeadas. */
+.valley__stage:fullscreen {
+    background: var(--uva);
+}
+
+.valley__stage:fullscreen .valley__canvas {
+    height: 100vh;
+    border: 0;
+    border-radius: 0;
+}
+
 .valley__status {
     place-self: center;
     padding: 1rem 1.6rem;

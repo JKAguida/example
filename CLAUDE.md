@@ -67,7 +67,7 @@ quitar, propagar), `DayTemplateRepository` y `PlannedDayRepository` (con un cont
 controllers y sus dos listeners. Del front, en Node (`composer test-frontend`): el
 guard de `api.js`, el candado del refresh, el token de los enlaces, el generador de UUIDv7, el aviso de demasiados intentos, el buscador por nombre y las páginas de confirmar cuenta,
 ejercicios, rutinas, entrenar y estadísticas (con el progreso y la gráfica), "Mis plantillas" y "Mi semana" (con la colocación de los
-bloques, las fechas, el modelo de la semana y el detalle de una actividad), el relieve, la colocación, las texturas y el pasto del valle del juego, los shaders de su atmósfera y su generador de modelos (la base, las rocas, los pinos, las flores y piedrecitas y los cristales). Lo demás se prueba levantando la app.
+bloques, las fechas, el modelo de la semana y el detalle de una actividad), el relieve, la colocación, las texturas y el pasto del valle del juego, los shaders de su atmósfera, su generador de modelos (la base, las rocas, los pinos, las flores y piedrecitas y los cristales) y la pícara (teclas, río, animaciones, choques, cámara en tercera y primera persona y su interruptor, joystick táctil y pantalla completa). Lo demás se prueba levantando la app.
 
 ```bash
 composer install                    # dependencias + autoload PSR-4 (App\ → src/, Tests\ → tests/)
@@ -157,8 +157,8 @@ chmod 600 src/Auth/Infrastructure/Security/keys/private.pem
 - **Despliegue en Apache: en curso desde el 2026-12-19.** Hecho: el front llama a `/api` en su mismo origen y desarrollo usa
   `router-dev.php`. Falta: la copia en `/var/www/my_app`, su `.env`, los permisos de la llave, las migraciones y activar el sitio
 - **El valle de cristales ("Juego", Babylon.js): entrega 1 de 4, el bioma, escrita el 2026-12-23** (reemplaza la página de prueba).
-  Después, texturas generadas, sombras, postproceso y matas de pasto. Atmósfera en cuatro entregas (cielo, bruma, rayos de luz y gradación de color), escrita el 2026-12-23. Faltan la pícara en tercera persona con Havok, la primera
-  persona y el táctil. Falta verla con una sesión iniciada y medir el rendimiento en un móvil real
+  Después, texturas generadas, sombras, postproceso y matas de pasto. Atmósfera en cuatro entregas (cielo, bruma, rayos de luz y gradación de color), escrita el 2026-12-23. La pícara en tercera persona con Havok, la primera
+  persona y el táctil, escritos el 2026-12-25: las cuatro entregas están. Falta verla con una sesión iniciada y medir el rendimiento en un móvil real
 - **Propuesto, sin aprobar**: la "doble progresión" en el dominio y sugerencias con una API de IA detrás de un
   puerto (choca con "sin API externa" de Training)
 
@@ -229,8 +229,9 @@ frontend/             Auth/{Register,Login,Me,...} + Training/{Exercises,Routine
                         detalle de actividad y colocación de bloques; la paleta, en shared/app.css)
                       + shared/{api,toast,error-message,form-validations,logout,link-token,uuidv7,time-zone,name-search}
                       + Games/Valley (el valle de cristales: módulos puros noise, river, terrain, layout, detail-textures,
-                        terrain-mix, grass, meadow, quality, glb-reader, model-colors, pine-lod, el texto de atmosphere y godrays + piezas de Babylon; assets/: los .glb
-                        generados) + lib/{babylon,havok} (Babylon.js, materiales, cargador glTF y Havok, copiados)
+                        terrain-mix, grass, meadow, quality, glb-reader, model-colors, pine-lod, player-input, player-anim, colliders, las cuentas de
+                        follow-camera, view-toggle, touch-stick, touch-controls, fullscreen y el texto de atmosphere y godrays + piezas de Babylon, entre ellas physics y player; assets/: los .glb
+                        generados y la pícara de KayKit) + lib/{babylon,havok} (Babylon.js, materiales, cargador glTF y Havok, copiados)
 tests/frontend/       tests del front en Node (run.mjs + un .test.mjs por pieza)
 ```
 

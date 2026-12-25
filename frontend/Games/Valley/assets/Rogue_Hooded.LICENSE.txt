@@ -1,0 +1,41 @@
+Rogue_Hooded.glb: la pícara del valle, sin modificar.
+Origen: https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0
+  (addons/kaykit_character_pack_adventures/Characters/gltf/Rogue_Hooded.glb)
+SHA-256: 93e6e25213009952276d9cf34f5d96a243767334c66f280db0433ddfabb91545
+Los demás .glb de esta carpeta los genera tools/valley-assets/ (composer valley-assets).
+
+Licencia del pack, tal como viene en su LICENSE.txt:
+
+
+	KayKit : Adventurers Character Pack (1.0)
+
+	Created/distributed by Kay Lousberg (www.kaylousberg.com)
+	Creation date: 13/03/2023 09:00
+
+			------------------------------
+
+	License: (Creative Commons Zero, CC0)
+	http://creativecommons.org/publicdomain/zero/1.0/
+
+	This content is free to use in personal, educational and commercial projects.
+
+	Support me by using a brand resource provided in this pack or by crediting Kay Lousberg, www.kaylousberg.com (this is not mandatory)
+
+			------------------------------
+
+    This asset pack is here thanks to all the wonderful people who support KayKit on Patreon and those who buy our EXTRA or SOURCE packs on itch.io.
+
+	And a big, special thank you to my Super Supporters:
+
+	- Brian McBarron
+	- Silva
+
+
+
+			------------------------------
+
+
+	Patreon:  http://patreon.com/kaylousberg
+
+	Follow on Twitter for updates:
+	http://twitter.com/KayLousberg

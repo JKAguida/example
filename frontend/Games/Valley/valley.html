@@ -15,22 +15,41 @@
     <main class="layout__main valley">
         <h1 class="heading">El valle de cristales</h1>
         <p class="valley__hint">
-            Por ahora solo el paisaje: WASD o flechas para moverte, E y Q para subir y bajar, arrastra para mirar.
+            Haz clic en el valle y camina con WASD o las flechas; Shift para correr, Espacio para saltar. Arrastra para
+            girar la cámara y usa la rueda para acercarla o alejarla. V cambia entre tercera y primera persona. En el móvil,
+            el pulgar izquierdo mueve (a fondo, corre), arrastrar a la derecha mira y el botón Saltar salta.
         </p>
-        <div class="valley__stage">
-            <!-- tabindex: recibe el foco con el teclado y las teclas mueven la cámara. touch-action: none (en valley.css)
-                 deja los gestos a Babylon en vez de desplazar la página. -->
+        <div class="valley__stage" id="valley-stage">
+            <!-- tabindex: recibe el foco (con el teclado o con un clic) y las teclas mueven a la pícara. touch-action: none
+                 (en valley.css) deja los gestos a Babylon en vez de desplazar la página. -->
             <canvas class="valley__canvas" id="valley-canvas" tabindex="0"
-                aria-label="Valle 3D al atardecer: colinas doradas, un río turquesa y agujas de roca con cristales que brillan"></canvas>
+                aria-label="Valle 3D al atardecer: una pícara encapuchada entre colinas doradas, un río turquesa y agujas de roca con cristales"></canvas>
             <p class="valley__status" id="valley-status" role="status">Generando el valle…</p>
+            <!-- Controles táctiles, solo en móviles (touch-controls.js los muestra): la zona del joystick tapa la mitad
+                 izquierda del lienzo para que esos dedos no giren la cámara. El joystick es solo dibujo (aria-hidden). -->
+            <div class="valley__stick-zone" id="valley-stick-zone" hidden>
+                <div class="valley__stick" id="valley-stick" aria-hidden="true">
+                    <div class="valley__stick-knob" id="valley-stick-knob"></div>
+                </div>
+            </div>
+            <button class="valley__jump" id="valley-jump" type="button" hidden>Saltar</button>
+            <!-- Ocultos hasta que el valle está listo. aria-pressed: encendido en primera persona (view-toggle.js); el de
+                 pantalla completa no sale donde el navegador no lo permite (fullscreen.js). -->
+            <div class="valley__buttons">
+                <button class="valley__button" id="valley-fullscreen" type="button" hidden>Pantalla completa</button>
+                <button class="valley__button valley__view" id="valley-view" type="button" aria-pressed="false" hidden>Primera persona</button>
+            </div>
         </div>
     </main>
 
     <jk-footer></jk-footer>
-    <!-- Babylon.js y su librería de materiales (cielo y agua), copiados en el repositorio: ver docs/decisiones/frontend.md.
-         Scripts clásicos (dejan la global BABYLON), antes del módulo: los módulos se ejecutan después. -->
+    <!-- Babylon.js, su librería de materiales (terreno y agua), su cargador de glTF (la pícara) y Havok (la física),
+         copiados en el repositorio: ver docs/decisiones/frontend.md. Scripts clásicos (dejan las globales BABYLON y
+         HavokPhysics), antes del módulo: los módulos se ejecutan después. -->
     <script src="../../lib/babylon/babylon.js"></script>
     <script src="../../lib/babylon/babylonjs.materials.min.js"></script>
+    <script src="../../lib/babylon/babylon.glTF2FileLoader.min.js"></script>
+    <script src="../../lib/havok/HavokPhysics_umd.js"></script>
     <script src="valley.js" type="module"></script>
 </body>
 
